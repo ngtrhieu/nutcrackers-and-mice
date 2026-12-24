@@ -1,0 +1,55 @@
+# Nutcrackers & Mice
+
+**[▶ Play it](https://ngtrhieu.github.io/nutcrackers-and-mice/)** (five to ten minutes a battle, sound on)
+
+A real-time war game on a Christmas board. Fifty-nine snowy tiles are dealt onto the table, the toys climb out of the box, and the Mouse King's army comes up from behind the skirting board. Take villages for sugar, spend it on squads, and knock down the other castle.
+
+It runs in the browser on a computer, a tablet or a phone. Nothing to install.
+
+## How to play
+
+1. **Drag a squad where it should go**, like any piece on a board. Drop it on an enemy to attack, or on a village to take it.
+2. Or select (click, or drag a box) and **right-click**. The label at the pointer says what will happen, and who has the upper hand.
+3. **Hold the right button and drag** to draw the line they should stand in.
+4. **Space** stops the clock. You can still look around and give orders.
+
+The first chapter of the story teaches the rest as you need it, and `?` lists every key. On a touch screen: drag a squad, or tap it and tap the board; hold still and drag to select several; pinch and twist for the view.
+
+## What is in the box
+
+| | The Toys | The Mice | Good against |
+| --- | --- | --- | --- |
+| Line | Nutcrackers | Sword Mice | pikes |
+| Pikes | Gingerbread Pikes | Fork Mice | riders, three to one |
+| Shooters | Tin Fusiliers | Match Archers | anyone who has to walk to them |
+| Riders | Rocking Lancers | Rat Riders | shooters and cannons |
+| Siege | Sugar-Plum Cannon | Mousetrap Catapult | castles |
+| Leader | The Nutcracker Prince | The Mouse King | everyone near him fights better |
+
+- **Ground matters.** Hills add range and weight, forests hide you from shots and slow riders, ice is quick and bare, mountains are in the way.
+- **So does nerve.** A squad that is losing, or hit from behind, breaks and runs. It comes back. Near home the fallen are stood up again, so pull out early.
+- **Villages** can hold a bakery, a watchtower or a workshop.
+- **Candles** pay for magic: a sugar rush, a blizzard, a squad dropped from Santa's sleigh (the mice dig a tunnel), and Clara's slipper (the mice gnaw through the string of a bauble).
+- **A story** in five chapters after E. T. A. Hoffmann, each with a different way to win.
+- **Three opponents**: Little Sister, Uncle Drosselmeyer and Grandmother, who has not lost since 1892.
+- **Every board has a number.** Send someone the link and they get the same one. There is a new one each day.
+
+## How it is made
+
+No libraries, no build step, no image or sound files. It is all JavaScript modules, WebGL 2 and Web Audio.
+
+- `src/sim` is the battle: twenty steps a second, no drawing, and the same result every time from the same seed and orders. The computer player gives the same orders you can. Uncle earns slightly less sugar than you, Grandmother a fifth more.
+- `src/gfx` builds every figure, tree and castle from code and draws them: soft shadows, a light map for the windows and candles, footprints that stay in the snow, and a shallow lens so it all looks small.
+- `src/view` turns the battle into things on a table, `src/ui` is the controls, the cards and the map, and `src/audio` is a toy orchestra playing Tchaikovsky. The music follows the fighting.
+
+```
+npm start          # http://localhost:4242
+npm test           # boards, battles, story and score
+npm run hands      # plays with a real mouse and real fingers in headless Chrome
+npm run duel       # the machine against itself, to check the balance
+npm run chapters   # can the story be won?
+```
+
+## Thanks
+
+The music is from *The Nutcracker* and the *Album for the Young* by P. I. Tchaikovsky. The march was read from [Mutopia's CC0 engraving](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1806). The story is Hoffmann's, from 1816. MIT licence.

@@ -1,0 +1,19 @@
+// Builds every mesh once and hands them to the renderer.
+import { Builder } from './kit.js';
+import { FIGURES, MOTION } from './figures.js';
+import { SCENERY, tile, conifer, peak, table, clutter, print } from './scenery.js';
+import { KINDS, hexNorm, smooth, rng } from '../sim/board.js';
+
+const make = (fn) => { const b = new Builder(); fn(b); return b.data; };
+export const TREES = 5;
+export function* stock(gfx) { // a generator, so that the page can breathe while it works
+  for (const [name, fn] of Object.entries(FIGURES)) { gfx.mesh(name, make(fn), { max: 420, ...MOTION[name] }); yield name; }
+  const many = { disc: 700, halo: 60, arrow: 200, flag: 24, pole: 12, house: 10, cork: 260, match: 260, ball: 40, chunk: 40, shard: 80, beam: 30, snowman: 12, rocks: 40, signpost: 20, parcel: 20, hole: 6 }, see = ['disc', 'halo', 'arrow', 'beam'];
+  for (const [name, fn] of Object.entries(SCENERY)) { gfx.mesh(name, make(fn), { max: many[name] ?? 8, clear: see.includes(name) }); yield name; }
+  const lift = { hill: (x, z) => 1.05 * smooth(1, 0.22, hexNorm(x, z)), pond: (x, z) => -0.05 * smooth(0.95, 0.8, hexNorm(x, z)) };
+  for (const kind of KINDS) { gfx.mesh(`tile-${kind}`, make((b) => tile(b, kind, lift[kind] ?? (() => 0))), { max: 64 }); yield kind; }
+  for (let i = 0; i < TREES; i++) { const r = rng(i + 40); gfx.mesh(`tree${i}`, make((b) => conifer(b, r, [1.05, 1.35, 1.7, 2.0, 1.5][i], { lights: i === 4 })), { max: 200 }); }
+  for (let i = 0; i < 3; i++) gfx.mesh(`peak${i}`, make((b) => peak(b, rng(i + 60))), { max: 20 }); yield 'trees';
+  gfx.mesh('table', make(table)); gfx.mesh('clutter', make(clutter)); yield 'table';
+  gfx.setPaper(print(document.createElement('canvas')) ?? null);
+}

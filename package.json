@@ -1,0 +1,14 @@
+{
+  "name": "nutcrackers-and-mice",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test",
+    "duel": "node tools/duel.mjs",
+    "hands": "node tools/hands.mjs",
+    "chapters": "node tools/chapters.mjs"
+  },
+  "description": "A real-time war game on a Christmas board",
+  "license": "MIT"
+}
