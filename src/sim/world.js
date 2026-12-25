@@ -11,7 +11,7 @@ const HX = 26, HZ = 20; // half the spatial hash, in units
 const BODY = { 0: 0.17, 1: 0.31, 1.4: 0.36, 1.5: 0.5 };
 
 export class World {
-  constructor({ seed = 1, layout = null, income = [1, 1], sugar = [RULES.start, RULES.start], goal = { kind: 'castle' }, squads = [['guard', 'guard'], ['guard', 'guard']], allow = [null, null], waves = [], owned = [[], []], castleHp = [1, 1], candles = [20, 20], king = 1 } = {}) {
+  constructor({ seed = 1, layout = null, income = [1, 1], sugar = [RULES.start, RULES.start], goal = { kind: 'castle' }, squads = [['guard', 'guard'], ['guard', 'guard']], allow = [null, null], waves = [], pieces = [], owned = [[], []], castleHp = [1, 1], candles = [20, 20], king = 1 } = {}) {
     this.king = king; // how much more the Mouse King can take, for the last chapter
     this.seed = seed; this.board = new Board(seed, { layout }); this.rand = rng(seed ^ 0x5eed);
     this.time = 0; this.tick = 0; this.nextId = 1; this.events = []; this.over = null; this.goal = { side: 0, ...goal }; this.waves = waves.map((w) => ({ ...w }));
@@ -25,8 +25,11 @@ export class World {
       const c = this.castles[side], a = Math.atan2(-c.x, -c.z), spots = arrange(this.board, list.map((type, i) => ({ id: i, type, u: UNITS[side][type], x: c.x, z: c.z, dir: a, figs: { length: UNITS[side][type].n } })), c.x + Math.sin(a) * 3.6, c.z + Math.cos(a) * 3.6, { face: a });
       for (const p of spots) this.spawn(side, list[p.id], p.x, p.z, a);
     });
+    this.lay(pieces);
   }
 
+  // Pieces set out by hand: [side, type, x, z, how many figures].
+  lay(pieces) { for (const [side, type, x, z, n] of pieces) { const s = this.spawn(side, type, x, z, side ? -Math.PI / 2 : Math.PI / 2); if (n) { s.figs.length = n; this.place(s); } } }
   emit(k, o) { this.events.push({ k, t: this.time, ...o }); }
   foes(side) { return this.squads.filter((s) => s.side !== side); }
   mine(side) { return this.squads.filter((s) => s.side === side); }
@@ -145,7 +148,7 @@ export class World {
   script() {
     while (this.waves.length && this.waves[0].at <= this.time) {
       const w = this.waves.shift(), c = this.castles[w.side ?? 1];
-      w.units.forEach((type, i) => { const a = Math.atan2(-c.x, -c.z) + (i - (w.units.length - 1) / 2) * 0.55, [x, z] = this.board.settle(c.x + Math.sin(a) * 3, c.z + Math.cos(a) * 3); this.spawn(w.side ?? 1, type, x, z, a); });
+      w.units.forEach((type, i) => { const a = Math.atan2(-c.x, -c.z) + (i - (w.units.length - 1) / 2) * 0.55, [x, z] = this.board.settle(c.x + Math.sin(a) * 3, c.z + Math.cos(a) * 3); const s = this.spawn(w.side ?? 1, type, x, z, a); if (w.raid) { s.raid = true; this.order(s.side, [s.id], { kind: 'attack', castle: true }); } });
       this.emit('wave', { side: w.side ?? 1, x: c.x, z: c.z, left: this.waves.length });
     }
   }
@@ -358,10 +361,11 @@ export class World {
     const G = this.goal, win = (winner, why) => { this.over = { winner, why }; this.emit('over', { winner, why }); };
     for (const c of this.castles) if (c.hp <= 0) return win(1 - c.side, 'castle');
     if (G.kind === 'survive' && this.time >= G.secs) return win(G.side, 'survive');
-    if (G.kind === 'hold') { G.done = this.held(G.side) >= G.n ? (G.done ?? 0) + DT : G.n && G.keep ? 0 : G.done ?? 0; if (G.done >= G.secs) return win(G.side, 'hold'); }
+    if (G.kind === 'hold') { G.done = (G.which ? G.which.filter((i) => this.villages[i].owner === G.side).length : this.held(G.side)) >= G.n ? (G.done ?? 0) + DT : G.n && G.keep ? 0 : G.done ?? 0; if (G.done >= G.secs) return win(G.side, 'hold'); }
     if (G.kind === 'slay') { const king = this.squads.some((s) => s.side !== G.side && s.type === 'hero'); if (king) G.seen = true; else if (G.seen) return win(G.side, 'slay'); }
     if (G.limit && this.time > G.limit) return win(1 - G.side, 'time');
-    for (const side of [0, 1]) if (G.kind !== 'survive' && !this.mine(side).length && !this.sites(side).some((s) => s.queue.length) && this.sides[side].sugar < 90 && this.sides[side].income < 0.1 && !this.waves.length) return win(1 - side, 'army');
+    for (const side of [0, 1]) if (G.kind !== 'survive' && !(G.only && side !== G.side) && // `only`: the goal itself, not just an empty board
+      !this.mine(side).length && !this.sites(side).some((s) => s.queue.length) && this.sides[side].sugar < 90 && this.sides[side].income < 0.1 && !this.waves.length) return win(1 - side, 'army');
   }
 }
 const s_cols = (s) => { s.cols = Math.max(1, Math.min(s.cols, s.figs.length)); };

@@ -7,7 +7,8 @@
     "test": "node --test",
     "duel": "node tools/duel.mjs",
     "hands": "node tools/hands.mjs",
-    "chapters": "node tools/chapters.mjs"
+    "chapters": "node tools/chapters.mjs",
+    "lessons": "node tools/lessons.mjs"
   },
   "description": "A real-time war game on a Christmas board",
   "license": "MIT"

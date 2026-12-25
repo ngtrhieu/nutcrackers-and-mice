@@ -13,7 +13,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,500;0,700;1,500&family=Grenze+Gotisch:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,500;0,700;1,500&family=Grenze+Gotisch:wght@500;700&family=Mynerve&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-state="load">
@@ -23,7 +23,7 @@
 <main id="title">
   <header><h1>Nutcrackers <i>&amp;</i> Mice</h1><p>A war game for the night before Christmas</p></header>
   <nav data-panel="home">
-    <button id="t-story" class="big"><b>Play the story</b><small>Five short battles. The first one shows you how.</small></button>
+    <button id="t-story" class="big"><b>Play the story</b><small>Seven short battles. The first three show you how.</small></button>
     <button id="t-battle" class="big"><b>Set up a battle</b><small>Pick a side, an opponent and a board.</small></button>
     <button id="t-help" class="plain">How to play</button>
   </nav>
@@ -51,17 +51,17 @@
   <div id="note" role="status"></div>
   <aside id="corner"><div id="squads"></div><canvas id="map" aria-label="Map"></canvas></aside>
   <div id="fingers"><button id="b-all" data-icon="all">All</button><button id="b-halt" data-icon="halt">Hold</button></div>
-  <div id="coach" hidden><p></p><button>No more hints</button></div>
   <div id="hand"></div>
   <div id="spells"><div id="candles" data-icon="candle"><span class="line"><b></b></span><i></i></div><div id="magic"></div></div>
   <div id="town" hidden></div>
+  <div id="coach" hidden><svg aria-hidden="true"><path class="halo"/><path pathLength="1"/></svg><i class="spot" aria-hidden="true"></i><i class="spot" aria-hidden="true"></i><p role="status"></p><button><small></small> Skip the lesson</button></div>
 </div>
 <div id="tip" hidden></div>
 
 <div id="shade" hidden></div>
 <section class="sheet" id="d-brief" role="dialog" hidden><small></small><h2></h2><p class="story"></p><p class="goal"></p><button id="b-begin" class="main">Begin</button></section>
 <section class="sheet" id="d-menu" role="dialog" hidden><h2>The game is waiting</h2><label>Music <input id="v-music" type="range" min="0" max="1" step="0.05"></label><label>Sound <input id="v-sound" type="range" min="0" max="1" step="0.05"></label><button id="m-back" class="main">Carry on</button><button id="m-again">Start this one again</button><button id="m-help">How to play</button><button id="m-leave">Put it back in the box</button></section>
-<section class="sheet" id="d-over" role="dialog" hidden><h2></h2><p class="story"></p><dl></dl><button id="o-next" class="main">Next chapter</button><button id="o-again"></button><button id="o-new">A new board</button><button id="o-link">Copy a link to this board</button><button id="o-leave">Back to the title</button></section>
+<section class="sheet" id="d-over" role="dialog" hidden><h2></h2><p class="story"></p><p class="tip" hidden></p><dl></dl><button id="o-next" class="main">Next level</button><button id="o-again"></button><button id="o-new">A new board</button><button id="o-link">Copy a link to this board</button><button id="o-leave">Back to the title</button></section>
 <section class="sheet wide" id="d-help" role="dialog" hidden>
   <h2>How to play</h2>
   <p>Take villages for sugar. Spend sugar on squads. Knock down the other castle. Press the loop above a card and the castle keeps making that squad by itself.</p>
@@ -91,7 +91,7 @@
       <li>Pikes beat riders, three to one</li><li>Riders beat shooters and cannons</li><li>Shooters beat anyone who has to walk to them</li><li>Swords beat pikes, and hold a line</li><li>Cannons beat castles</li></ul></div>
     <div><h3>Good to know</h3><p>Hit them from behind or from a hill. Squads with nothing to do go and help friends nearby, unless told to hold. Squads mend near home, so pull them out early. A squad that loses heart runs away and comes back later.</p></div>
   </div>
-  <div class="row"><button id="h-close" class="main">Right</button><button id="h-coach">Show the hints again</button></div>
+  <div class="row"><button id="h-close" class="main">Right</button></div>
 </section>
 
 <div id="veil"><h1>Nutcrackers <i>&amp;</i> Mice</h1><span class="line"><b></b></span><p>Opening the box</p></div>
