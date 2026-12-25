@@ -14,7 +14,7 @@ It runs in the browser on a computer, a tablet or a phone. Nothing to install.
 4. **Press the loop above a card** and the castle keeps making that squad by itself, so your hands are free for the battle.
 5. **Space** stops the clock. You can still look around and give orders.
 
-The first chapter of the story teaches the rest as you need it, and `?` lists every key. On a touch screen: drag a squad, or tap it and tap the board; hold still and drag to select several; pinch and twist for the view.
+The first three levels of the story teach the rest, one thing at a time, with a handwritten note and an arrow. `?` lists every key. On a touch screen: drag a squad, or tap it and tap the board; hold still and drag to select several; pinch and twist for the view.
 
 ## What is in the box
 
@@ -31,7 +31,7 @@ The first chapter of the story teaches the rest as you need it, and `?` lists ev
 - **So does nerve.** A squad that is losing, or hit from behind, breaks and runs. It comes back. Near home the fallen are stood up again, so pull out early.
 - **Villages** can hold a bakery, a watchtower or a workshop.
 - **Candles** pay for magic: a sugar rush, a blizzard, a squad dropped from Santa's sleigh (the mice dig a tunnel), and Clara's slipper (the mice gnaw through the string of a bauble).
-- **A story** in five chapters after E. T. A. Hoffmann, each with a different way to win.
+- **A story** in seven levels after E. T. A. Hoffmann. Three teach, the fourth is a skill check with no help, and then the war starts.
 - **Three opponents**: Little Sister, Uncle Drosselmeyer and Grandmother, who has not lost since 1892.
 - **Every board has a number.** Send someone the link and they get the same one. There is a new one each day.
 
@@ -41,12 +41,13 @@ No libraries, no build step, no image or sound files. It is all JavaScript modul
 
 - `src/sim` is the battle: twenty steps a second, no drawing, and the same result every time from the same seed and orders. The computer player gives the same orders you can. Uncle earns slightly less sugar than you, Grandmother a fifth more.
 - `src/gfx` builds every figure, tree and castle from code and draws them: soft shadows, a light map for the windows and candles, footprints that stay in the snow, and a shallow lens so it all looks small.
-- `src/view` turns the battle into things on a table, `src/ui` is the controls, the cards and the map, and `src/audio` is a toy orchestra playing Tchaikovsky. The music follows the fighting.
+- `src/view` turns the battle into things on a table, `src/ui` is the controls, the cards, the map and the lessons, and `src/audio` is a toy orchestra playing Tchaikovsky. The music follows the fighting.
 
 ```
 npm start          # http://localhost:4242
 npm test           # boards, battles, story and score
 npm run hands      # plays with a real mouse and real fingers in headless Chrome
+npm run lessons    # plays the teaching levels doing only what the handwriting says
 npm run duel       # the machine against itself, to check the balance
 npm run chapters   # can the story be won?
 ```

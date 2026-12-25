@@ -13,7 +13,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const strength = (s) => s.u.cost * Math.max(0.25, s.type === 'hero' ? s.figs[0].hp / s.u.hp : s.figs.length / s.u.n) * (0.65 + 0.35 * Math.max(0, s.morale) / 100) * (1 + s.rank * 0.1) * (s.mode === 'rout' ? 0.2 : 1);
 
 export class Commander {
-  constructor(world, side, level = 1, { charge = false, likes = null, patience = null, kingAt = 0 } = {}) { this.kingAt = kingAt; // until then he stays at home
+  constructor(world, side, level = 1, { charge = false, likes = null, patience = null, kingAt = 0, spells = true } = {}) { this.spells = spells; this.kingAt = kingAt; // until then he stays at home
     this.w = world; this.side = side; this.L = typeof level === 'number' ? LEVELS[level] : level; if (patience !== null) this.L = { ...this.L, patience }; this.next = 0.6; this.rand = rng(world.seed * 31 + side + 5); this.jobs = new Map(); this.pushing = charge; this.always = charge; this.likes = likes; this.want = null; }
 
   update() { if (this.w.time < this.next || this.w.over) return; this.next = this.w.time + this.L.think * (0.8 + this.rand() * 0.4); this.think(); }
@@ -22,7 +22,7 @@ export class Commander {
     const { w, side } = this, mine = w.mine(side), them = w.foes(side), sum = (l) => l.reduce((n, s) => n + strength(s), 0);
     const threat = (p, r) => sum(them.filter((s) => dist(s, p) < r)), home = w.castles[side], goal = w.castles[1 - side];
     const ratio = sum(mine) / Math.max(60, sum(them)); this.ratio = ratio;
-    this.shop(mine, them, ratio); if (this.L.craft) this.magic(mine, them);
+    this.shop(mine, them, ratio); if (this.L.craft && this.spells) this.magic(mine, them);
 
     const free = [];
     for (const s of mine) {
