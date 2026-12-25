@@ -13,7 +13,8 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const strength = (s) => s.u.cost * Math.max(0.25, s.type === 'hero' ? s.figs[0].hp / s.u.hp : s.figs.length / s.u.n) * (0.65 + 0.35 * Math.max(0, s.morale) / 100) * (1 + s.rank * 0.1) * (s.mode === 'rout' ? 0.2 : 1);
 
 export class Commander {
-  constructor(world, side, level = 1, { charge = false, likes = null } = {}) { this.w = world; this.side = side; this.L = typeof level === 'number' ? LEVELS[level] : level; this.next = 0.6; this.rand = rng(world.seed * 31 + side + 5); this.jobs = new Map(); this.pushing = charge; this.always = charge; this.likes = likes; this.want = null; }
+  constructor(world, side, level = 1, { charge = false, likes = null, patience = null, kingAt = 0 } = {}) { this.kingAt = kingAt; // until then he stays at home
+    this.w = world; this.side = side; this.L = typeof level === 'number' ? LEVELS[level] : level; if (patience !== null) this.L = { ...this.L, patience }; this.next = 0.6; this.rand = rng(world.seed * 31 + side + 5); this.jobs = new Map(); this.pushing = charge; this.always = charge; this.likes = likes; this.want = null; }
 
   update() { if (this.w.time < this.next || this.w.over) return; this.next = this.w.time + this.L.think * (0.8 + this.rand() * 0.4); this.think(); }
 
@@ -26,6 +27,7 @@ export class Commander {
     const free = [];
     for (const s of mine) {
       if (s.mode === 'rout') { this.jobs.delete(s.id); continue; }
+      if (s.type === 'hero' && this.kingAt) { if (w.time < this.kingAt) { if (!this.home) { this.home = true; w.order(side, [s.id], { kind: 'halt', hold: true }); } continue; } this.kingAt = 0; w.emit('king', { side, x: s.x, z: s.z }); }
       const left = s.type === 'hero' ? s.figs[0].hp / s.u.hp : s.figs.length / s.u.n, j = this.jobs.get(s.id);
       if (!this.always && this.L.craft && (left < 0.38 || (j?.key === 'mend' && left < 0.85 && w.sides[side].sugar > 15))) { const r = w.refuge(s); if (j?.key !== 'mend' || !w.safe(s) && s.mode === 'idle') { this.jobs.set(s.id, { key: 'mend' }); w.order(side, [s.id], { kind: 'go', x: r.x + Math.sign(home.x - r.x || 1) * 1.8, z: r.z + 1.2, run: true }); } continue; }
       free.push(s);

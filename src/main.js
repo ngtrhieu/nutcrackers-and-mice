@@ -6,7 +6,7 @@ import { Stage, TINT, mood } from './view/stage.js';
 import { World, DT } from './sim/world.js';
 import { Commander, LEVELS } from './sim/commander.js';
 import { CHAPTERS } from './sim/chapters.js';
-import { ORDER, POWERS, named } from './sim/units.js';
+import { UNITS, ORDER, POWERS, named } from './sim/units.js';
 import { Camera } from './ui/camera.js';
 import { Controls } from './ui/controls.js';
 import { Hud } from './ui/hud.js';
@@ -52,7 +52,7 @@ class Game {
 
   start(o) {
     this.last = o; this.closeDialog(); this.chapter = o.chapter === undefined ? null : CHAPTERS[o.chapter]; const C = this.chapter; this.you = C ? 0 : o.side; this.level = C ? C.level : o.foe; const L = LEVELS[this.level];
-    const setup = C ? C.setup : { seed: o.seed, income: this.you ? [L.income, 1] : [1, L.income] }, w = (this.world = new World(structuredClone(setup))); this.minds = C?.passive ? [] : [new Commander(w, 1 - this.you, this.level, { charge: C?.charge })]; if (C && !C.passive) this.minds[0].L = { ...L, income: 1 };
+    const setup = C ? C.setup : { seed: o.seed, income: this.you ? [L.income, 1] : [1, L.income] }, w = (this.world = new World(structuredClone(setup))); this.minds = C?.passive ? [] : [new Commander(w, 1 - this.you, this.level, { charge: C?.charge, patience: C?.patience, kingAt: C?.kingAt })];
     this.acc = 0; this.rate = 1; this.paused = false; this.told = false; document.body.classList.remove('paused'); this.stage.quiet = false; this.stage.you = this.you; this.stage.open(w); this.stage.night = 0; this.controls.sel.clear(); this.controls.groups = {}; this.controls.aim(null); this.controls.home = null; this.heat = 0; this.audio.heat = 0; this.show('play'); this.hud.open(); this.drawBar();
     const c = w.castles[this.you], yaw = this.you ? Math.PI : 0; this.cam.go({ x: 0, z: 2, yaw: yaw - 0.35, tilt: 0, dist: 50 }, true); this.cam.speed = 1.5; this.arrive = () => this.cam.go({ x: c.x * 0.62, z: c.z * 0.72 + (innerHeight < 500 ? 3 : 1) * (this.you ? -1 : 1), yaw, dist: innerWidth < innerHeight ? 26 : 23 }); clearTimeout(this.arriving); this.arriving = setTimeout(() => { this.arrive(); }, 2300); setTimeout(() => { this.cam.speed = 9; }, 5200); this.audio.play('march', true);
     if (C) { this.briefed = false; this.brief(C, o.chapter); } else history.replaceState(null, '', `?board=${o.seed}&foe=${o.foe}&side=${o.side}`);
@@ -95,6 +95,7 @@ class Game {
   hide() { document.body.classList.toggle('bare'); this.stage.quiet = document.body.classList.contains('bare'); }
   home() { const c = this.world.castles[this.you]; this.cam.go({ x: c.x * 0.7, z: c.z * 0.75 }); }
   train(type) { if (!this.playing) return; if (!this.hud.cards.some((c) => c.type === type)) return; const why = this.world.train(this.you, type); if (why) { this.hud.note(why); this.audio.sound('no'); } else { this.audio.sound('card'); this.did('train'); } }
+  loop(type) { if (!this.playing || !this.hud.cards.some((c) => c.type === type && c.loop)) return; const on = this.world.repeat(this.you, type, !this.world.sides[this.you].repeat.includes(type)); this.audio.sound(on ? 'ready' : 'card'); this.hud.note(on ? `The castle will keep making ${UNITS[this.you][type].plural}` : `No more ${UNITS[this.you][type].plural} unless you ask`); this.hud.refresh(); if (on) this.did('repeat'); }
   untrain(type) { for (const site of this.world.sites(this.you)) { const i = site.queue.findLastIndex((q) => q.type === type); if (i >= 0) { this.world.cancel(this.you, site, i); this.audio.sound('card'); this.hud.note('Put back in the box. Sugar returned.'); return; } } }
   build(v, what) { const why = this.world.build(this.you, v.id, what); if (why) { this.hud.note(why); this.audio.sound('no'); } else { this.audio.sound('built'); this.did('build'); } }
   arm(key) { if (!this.playing) return; const P = POWERS.find((p) => p.key === key), S = this.world.sides[this.you]; if (this.controls.aiming !== key && S.candles < P.cost) { this.hud.note(`${named(P.name, this.you)} needs ${P.cost} candles`); this.audio.sound('no'); return; } this.controls.aim(key); this.audio.sound('pick'); }
@@ -108,7 +109,7 @@ class Game {
   hear(e) {
     const S = (n, k) => this.sound(n, e.x, e.z, k), A = (n) => this.state === 'play' && this.audio.sound(n), mine = e.side === this.you;
     if (e.k === 'hit') { S('hit'); this.heat += 0.012; } else if (e.k === 'die') { S('die'); if (e.side === 1 && Math.random() < 0.5) S('squeak'); this.heat += 0.05; } else if (e.k === 'shoot') { S(e.type === 'gun' ? (e.side ? 'twang' : 'cannon') : e.side ? 'match' : 'shoot'); this.heat += 0.012; } else if (e.k === 'boom') { S('boom'); this.heat += 0.1; } else if (e.k === 'crumble') S('boom', 0.5);
-    else if (e.k === 'taken') A(mine ? 'taken' : 'lost'); else if (e.k === 'lost' && mine) A('lost'); else if (e.k === 'trained' && mine) A('ready'); else if (e.k === 'built' && mine) A('built'); else if (e.k === 'siege' && mine) A('alarm'); else if (e.k === 'wave') A('alarm'); else if (e.k === 'rout') S('rout'); else if (e.k === 'rank' && mine) A('rank'); else if (e.k === 'crash') { S('crash'); if (e.side) S('glass'); } else if (e.k === 'cast') { S({ rush: 'rush', frost: 'frost', gift: e.side ? 'dig' : 'bells', drop: 'whistle' }[e.key]); }
+    else if (e.k === 'taken') A(mine ? 'taken' : 'lost'); else if (e.k === 'lost' && mine) A('lost'); else if (e.k === 'trained' && mine) A('ready'); else if (e.k === 'built' && mine) A('built'); else if (e.k === 'siege' && mine) A('alarm'); else if (e.k === 'wave' || e.k === 'king') A('alarm'); else if (e.k === 'rout') S('rout'); else if (e.k === 'rank' && mine) A('rank'); else if (e.k === 'crash') { S('crash'); if (e.side) S('glass'); } else if (e.k === 'cast') { S({ rush: 'rush', frost: 'frost', gift: e.side ? 'dig' : 'bells', drop: 'whistle' }[e.key]); }
   }
 
   // ---------- the loop ----------

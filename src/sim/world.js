@@ -18,7 +18,7 @@ export class World {
     this.squads = []; this.byId = new Map(); this.shots = []; this.effects = [];
     this.castles = this.board.castles.map((t, side) => ({ castle: true, side, x: t.x, z: t.z, r: 1.5, hp: RULES.castleHp * castleHp[side], max: RULES.castleHp * castleHp[side], cd: 0, queue: [], rally: null, hurt: -99 }));
     this.villages = this.board.villages.map((t, id) => ({ village: true, id, x: t.x, z: t.z, grade: t.grade, owner: -1, hold: 0, by: -1, build: null, making: null, left: 0, cd: 0, queue: [], rally: null, crowd: [0, 0] }));
-    this.sides = [0, 1].map((i) => ({ sugar: sugar[i], candles: candles[i], rate: income[i], income: 0, allow: allow[i], kills: 0, lost: 0, trained: 0, taken: 0, held: 0, spent: 0 }));
+    this.sides = [0, 1].map((i) => ({ sugar: sugar[i], candles: candles[i], rate: income[i], income: 0, allow: allow[i], kills: 0, lost: 0, trained: 0, taken: 0, held: 0, spent: 0, repeat: [] }));
     owned.forEach((list, side) => list.forEach((i) => { this.villages[i].owner = side; this.villages[i].hold = 1; this.villages[i].by = side; }));
     this.cells = Array.from({ length: HX * 2 * HZ * 2 }, () => []);
     squads.forEach((list, side) => {
@@ -81,6 +81,12 @@ export class World {
     if (S.sugar < u.cost) return 'Not enough sugar';
     return null;
   }
+  repeat(side, type, on) { // a standing order: whenever a workshop has nothing to do, make another of these
+    const S = this.sides[side], l = S.repeat.filter((t) => t !== type); if (on && !UNITS[side][type].one && (!S.allow || S.allow.includes(type))) l.push(type); S.repeat = l; return l.includes(type);
+  }
+  restock(side) { // they take turns, and wait for the sugar, so a dear one is never passed over for ever
+    const S = this.sides[side]; for (const site of this.sites(side)) for (let k = S.repeat.length; k > 0 && !site.queue.length; k--) { const type = S.repeat[0], why = this.train(side, type, site); if (why === 'Not enough sugar') return; S.repeat.push(S.repeat.shift()); }
+  }
   cancel(side, site, i) { const q = site.queue[i]; if (!q) return; site.queue.splice(i, 1); const u = UNITS[side][q.type]; this.sides[side].sugar += u.cost; this.sides[side].spent -= u.cost; }
   build(side, id, what) {
     const v = this.villages[id], B = BUILDS[what], S = this.sides[side]; if (v.owner !== side) return 'Not yours'; if (v.build === what || v.making) return 'Already building'; if (S.sugar < B.cost) return 'Not enough sugar';
@@ -113,6 +119,7 @@ export class World {
       const S = this.sides[side]; let v = RULES.income;
       for (const t of this.villages) if (t.owner === side) v += (t.grade === 2 ? RULES.market : RULES.village) + (t.build === 'bakery' ? RULES.bakery : 0);
       S.income = v * S.rate; S.sugar += S.income * DT; S.candles = Math.min(RULES.candleMax, S.candles + RULES.candles * DT); S.held += this.held(side) * DT;
+      this.restock(side);
       for (const site of this.sites(side)) {
         const q = site.queue[0]; if (!q) continue; q.left -= DT; if (q.left > 0) continue;
         site.queue.shift(); const out = site.rally ?? (site.castle ? [site.x - Math.sign(site.x) * 3.4, site.z - Math.sign(site.z) * 1.6] : [site.x, site.z + (site.z > 0 ? -2.4 : 2.4)]), a = Math.atan2(out[0] - site.x, out[1] - site.z);
@@ -176,6 +183,9 @@ export class World {
       if (s.type === 'gun' && d < s.u.least) score += 50; if (s.type === 'shot') score -= (BONUS.shot[o.type] ?? 1) - 1;
       if (score < best) { best = score; foe = o; }
     }
+    let helping = false; if (!foe && !O && !s.hold) for (const o of this.squads) { // nothing to do, and friends in trouble close by
+      if (o.side !== s.side || o === s || o.mode !== 'fight' || !o.foe?.figs?.length || Math.hypot(o.x - s.post[0], o.z - s.post[1]) > 8) continue; foe = o.foe; helping = true; break;
+    }
     const wall = this.castles[1 - s.side];
     if (!run && !foe && (O?.kind === 'attack' && O.castle || this.gap(s, wall) < (s.u.ranged ? range : 2.6))) foe = wall;
     if (O?.kind === 'attack' && !O.castle && !this.byId.has(O.target)) { this.finish(s); return; }
@@ -184,7 +194,7 @@ export class World {
     if (!foe) { if (s.mode === 'fight' || s.mode === 'shoot') { s.mode = 'idle'; this.reslot(s); if (O?.kind === 'go') s.path = this.board.path(s.x, s.z, O.x, O.z) ?? []; else if (!O && Math.hypot(s.x - s.post[0], s.z - s.post[1]) > 0.8) s.path = this.board.path(s.x, s.z, ...s.post); } return; }
     if (s.u.ranged) {
       if (s.far <= range) { if (s.mode !== 'shoot') { s.mode = 'shoot'; } s.path = null; }
-      else if (O?.kind === 'attack') { s.mode = 'march'; this.chase(s, foe); } else s.mode = O ? 'march' : 'idle';
+      else if (O?.kind === 'attack' || helping) { s.mode = 'march'; this.chase(s, foe); } else s.mode = O ? 'march' : 'idle';
     } else if (s.far > 4.8) { s.mode = 'march'; this.chase(s, foe); } else { s.mode = 'fight'; if (s.far > (foe.castle ? 0.9 : 1.2)) this.chase(s, foe); else s.path = null; }
   }
   chase(s, foe) {

@@ -11,7 +11,8 @@ It runs in the browser on a computer, a tablet or a phone. Nothing to install.
 1. **Drag a squad where it should go**, like any piece on a board. Drop it on an enemy to attack, or on a village to take it.
 2. Or select (click, or drag a box) and **right-click**. The label at the pointer says what will happen, and who has the upper hand.
 3. **Hold the right button and drag** to draw the line they should stand in.
-4. **Space** stops the clock. You can still look around and give orders.
+4. **Press the loop above a card** and the castle keeps making that squad by itself, so your hands are free for the battle.
+5. **Space** stops the clock. You can still look around and give orders.
 
 The first chapter of the story teaches the rest as you need it, and `?` lists every key. On a touch screen: drag a squad, or tap it and tap the board; hold still and drag to select several; pinch and twist for the view.
 
