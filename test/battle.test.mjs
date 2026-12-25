@@ -35,3 +35,12 @@ test('the shop keeps its rules', () => {
 test('nobody leaves the board, and no number goes bad', () => {
   for (const seed of [4, 9]) { const w = new World({ seed }), a = new Commander(w, 0, 2), b = new Commander(w, 1, 2); for (let i = 0; i < 20 * 200 && !w.over; i++) { a.update(); b.update(); w.step(); w.events.length = 0; if (i % 50 === 0) for (const s of w.squads) for (const f of s.figs) assert.ok(Number.isFinite(f.x + f.z + f.hp) && w.board.tileAt(f.x, f.z), `seed ${seed} at ${w.time}`); } }
 });
+test('a standing order keeps the castle busy, in turn, and never beyond the sugar', () => {
+  const w = new World({ seed: 5, sugar: [600, 0], income: [2, 0] }); assert.ok(w.repeat(0, 'guard', true)); assert.ok(w.repeat(0, 'shot', true)); assert.ok(!w.repeat(0, 'hero', true), 'there is only one of him');
+  while (w.time < 70) { w.step(); w.events.length = 0; assert.ok(w.sides[0].sugar >= 0); assert.ok(w.castles[0].queue.length <= 1); } const n = (t) => w.mine(0).filter((s) => s.type === t).length; assert.ok(n('guard') > 2 && n('shot') > 0, `${n('guard')} and ${n('shot')}`);
+  w.repeat(0, 'guard', false); w.repeat(0, 'shot', false); until(w, () => !w.castles[0].queue.length, 200); const had = w.sides[0].trained; for (let i = 0; i < 400; i++) w.step(); assert.equal(w.sides[0].trained, had);
+});
+test('squads with nothing to do help a friend, unless told to hold', () => {
+  const run = (hold) => { const w = new World({ seed: 3, squads: [[], []], income: [0, 0] }); for (const t of w.board.tiles) t.kind = 'field'; w.board.height = () => 0; w.board.solid = () => false; w.spawn(0, 'guard', 0, 0, 0); const idle = w.spawn(0, 'guard', -6.5, 0, 0), foe = w.spawn(1, 'guard', 2.5, 0, 0); if (hold) w.order(0, [idle.id], { kind: 'halt', hold: true }); w.order(1, [foe.id], { kind: 'attack', target: w.squads[0].id }); for (let i = 0; i < 20 * 5; i++) w.step(); return Math.hypot(idle.x + 6.5, idle.z); };
+  assert.ok(run(false) > 2); assert.ok(run(true) < 0.5);
+});
