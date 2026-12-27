@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test",
     "smoke": "npm run build && node tools/smoke.mjs",
+    "share": "npm run build && node tools/share.mjs",
     "format": "prettier --write .",
     "lint": "prettier --check . && eslint .",
     "duel": "node tools/duel.mjs",
