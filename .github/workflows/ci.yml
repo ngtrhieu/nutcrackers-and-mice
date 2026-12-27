@@ -26,7 +26,7 @@ jobs:
           node-version: 24
       - run: npm test
 
-  # Opens the game in the runner's own Chrome. The ruleset on main should require this one too.
+  # Opens the game in the runner's own Chrome, then follows a shared link. The ruleset on main requires this one too.
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -36,6 +36,7 @@ jobs:
         with:
           node-version: 24
       - run: npm run smoke
+      - run: npm run share
 
   lint:
     runs-on: ubuntu-latest

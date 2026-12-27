@@ -47,6 +47,7 @@ The game has no libraries, no build step, no image or sound files. It is all Jav
 npm start          # http://localhost:4242
 npm test           # boards, battles, story and score
 npm run smoke      # opens the game in headless Chrome and starts a battle
+npm run share      # copies a link to a battle and checks that it opens the same one
 npm run hands      # plays with a real mouse and real fingers in headless Chrome
 npm run lessons    # plays the teaching levels doing only what the handwriting says
 npm run duel       # the machine against itself, to check the balance
@@ -60,7 +61,7 @@ npm run format     # rewrites the files in the shared style
 npm run lint       # checks the style and looks for common mistakes
 ```
 
-Changes arrive as pull requests. Each one runs `npm test`, `npm run smoke` and `npm run lint`, and gets a Vercel preview to play. Merging to `main` runs the tests again, then puts the game on GitHub Pages (`.github/workflows/ci.yml`).
+Changes arrive as pull requests. Each one runs `npm test`, `npm run smoke`, `npm run share` and `npm run lint`, and gets a Vercel preview to play. Merging to `main` runs the tests again, then puts the game on GitHub Pages (`.github/workflows/ci.yml`).
 
 ## Thanks
 
