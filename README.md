@@ -37,7 +37,7 @@ The first three levels of the story teach the rest, one thing at a time, with a 
 
 ## How it is made
 
-No libraries, no build step, no image or sound files. It is all JavaScript modules, WebGL 2 and Web Audio.
+No libraries, no build step, no image or sound files. It is all JavaScript modules, WebGL 2 and Web Audio. Changing something? Read the [builder guide](AGENTS.md) first.
 
 - `src/sim` is the battle: twenty steps a second, no drawing, and the same result every time from the same seed and orders. The computer player gives the same orders you can. Uncle earns slightly less sugar than you, Grandmother a fifth more.
 - `src/gfx` builds every figure, tree and castle from code and draws them: soft shadows, a light map for the windows and candles, footprints that stay in the snow, and a shallow lens so it all looks small.
