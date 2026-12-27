@@ -7,13 +7,13 @@ import { join } from 'node:path';
 const CHROMES = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
 
-export async function launch({ width = 1600, height = 900 } = {}) {
+export async function launch({ width = 1600, height = 900, args = [] } = {}) {
   const exe = CHROMES.find((p) => p && existsSync(p));
   const dir = mkdtempSync(join(tmpdir(), 'mx-chrome-'));
   const proc = spawn(exe, ['--headless=new', '--mute-audio', `--user-data-dir=${dir}`, '--remote-debugging-port=0', '--no-first-run',
     '--force_high_performance_gpu', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu', '--disable-gpu-watchdog',
     '--force-device-scale-factor=1', '--hide-scrollbars', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
-    `--window-size=${width},${height}`, 'about:blank'], { stdio: 'ignore' });
+    `--window-size=${width},${height}`, ...args, 'about:blank'], { stdio: 'ignore' });
   const portFile = join(dir, 'DevToolsActivePort');
   for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(100);
   await sleep(150);
