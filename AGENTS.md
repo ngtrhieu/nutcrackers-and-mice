@@ -36,6 +36,7 @@ You need Node 22 or newer. Only `format` and `lint` need anything installed: run
 | Command | What it checks | When |
 | --- | --- | --- |
 | `npm test` | Boards, battles, story, score. About a minute. | Always |
+| `npm run smoke` | The game opens in a real browser and a quick battle runs, with no errors in the console. About a minute. | Always |
 | `npm run format` | Nothing; it rewrites the files in the shared style (not Markdown) | Before every commit |
 | `npm run lint` | The style (Prettier) and common mistakes (ESLint) | Always |
 | `npm run hands` | Mouse, keys and touch in a real browser | Anything a player sees or touches |
@@ -47,7 +48,9 @@ You need Node 22 or newer. Only `format` and `lint` need anything installed: run
 
 `hands` and `lessons` need Chrome with WebGL 2, and in practice a graphics card. If Chrome isn't found, put its path in `CHROME`. "did not load" often means there is no WebGL 2, as in most cloud containers. Chrome's software drawing (`--use-angle=swiftshader --enable-unsafe-swiftshader`, added in a small wrapper script that `CHROME` points to) gets the game open, but it is slow enough to fail checks that depend on timing. `npm run hands -- fingers` is the lightest one to try. Pictures land in `.shots/`. A run that fails can leave Chrome open; close it before trying again.
 
-CI (`.github/workflows/ci.yml`) runs `npm test` and `npm run lint` on every pull request and again on `main`, where passing tests put the game live on GitHub Pages. It doesn't open a browser, so the other checks are yours to run.
+`smoke` needs Chrome too, but no graphics card: it always uses software drawing, and waits for things to happen instead of counting on speed. When it fails, it names the step and prints what the console said.
+
+CI (`.github/workflows/ci.yml`) runs `npm test`, `npm run smoke` and `npm run lint`, on every pull request and again on `main`, where a pass of `npm test` puts the game live on GitHub Pages. The other checks are yours to run.
 
 If a check can't run where you are, say so in the pull request. Never report it as passed.
 

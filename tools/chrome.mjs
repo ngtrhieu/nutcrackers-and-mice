@@ -12,7 +12,7 @@ const CHROMES = [
   '/usr/bin/chromium',
 ];
 
-export async function launch({ width = 1600, height = 900 } = {}) {
+export async function launch({ width = 1600, height = 900, args = [] } = {}) {
   const exe = CHROMES.find((p) => p && existsSync(p));
   const dir = mkdtempSync(join(tmpdir(), 'mx-chrome-'));
   const proc = spawn(
@@ -33,12 +33,13 @@ export async function launch({ width = 1600, height = 900 } = {}) {
       '--disable-background-timer-throttling',
       '--disable-renderer-backgrounding',
       `--window-size=${width},${height}`,
+      ...args,
       'about:blank',
     ],
     { stdio: 'ignore' },
   );
   const portFile = join(dir, 'DevToolsActivePort');
-  for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(100);
+  for (let i = 0; i < 300 && !existsSync(portFile); i++) await sleep(100);
   await sleep(150);
   const port = readFileSync(portFile, 'utf8').split('\n')[0];
   const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();

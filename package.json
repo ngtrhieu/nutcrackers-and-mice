@@ -5,6 +5,7 @@
   "scripts": {
     "start": "node tools/serve.mjs",
     "test": "node --test",
+    "smoke": "node tools/smoke.mjs",
     "format": "prettier --write .",
     "lint": "prettier --check . && eslint .",
     "duel": "node tools/duel.mjs",
