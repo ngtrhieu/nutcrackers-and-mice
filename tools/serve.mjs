@@ -1,10 +1,11 @@
-// A tiny static server, so there is nothing to install.
+// A tiny static server for the built game in dist, the same files that go live.
 import { createServer } from 'node:http';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, extname, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
+const root = fileURLToPath(new URL('../dist/', import.meta.url));
 const types = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -13,6 +14,11 @@ const types = {
   '.svg': 'image/svg+xml',
 };
 const port = Number(process.env.PORT) || 4242;
+
+if (!existsSync(join(root, 'index.html'))) {
+  console.error('There is no built game yet. Run `npm run build` first.');
+  process.exit(1);
+}
 
 createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(

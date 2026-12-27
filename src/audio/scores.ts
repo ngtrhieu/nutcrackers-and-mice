@@ -1,7 +1,20 @@
 // Tchaikovsky, written down in sixteenths. A bar is "note+note:length ..." and "r" is a rest; every piece is in 2/4.
 // The march is op. 39 no. 5, read from the CC0 Mutopia engraving of the 1904 Schirmer edition (mutopiaproject.org, 1806).
 // The other two are from The Nutcracker, op. 71: the tunes are his, the accompaniments are cut down for a toy orchestra.
-const list = (o, s) =>
+export interface Song<Bar> {
+  name: string;
+  bpm: number;
+  tune: Bar[];
+  bass: Bar[];
+  drum: string[] | null;
+}
+/** Where it starts and how long it lasts, in sixteenths, and what sounds. */
+export interface Note {
+  at: number;
+  len: number;
+  notes: number[];
+}
+const list = (o: Record<string, string>, s: string) =>
   s
     .trim()
     .split(/\s+/)
@@ -56,7 +69,7 @@ const L = {
   u: 'G4+B4:2 r:2 A4+C#5:2 r:2',
   z: 'D4:2 r:6',
 };
-export const march = {
+export const march: Song<string> = {
   name: 'March of the Wooden Soldiers',
   bpm: 126,
   tune: list(
@@ -87,7 +100,7 @@ const B = {
   d: 'D3:2 C4+F#3:2 A2:2 C4+F#3:2',
   x: 'G2:2 D4+B3:2 G2:2 r:2',
 };
-export const trepak = {
+export const trepak: Song<string> = {
   name: 'Trepak',
   bpm: 152,
   tune: list(T, 'a b c d a b c d  a b c d a b c e  f g h i f g h i  a b c d a b c d'),
@@ -113,7 +126,7 @@ const P = {
   c: 'A2:2 E3+C4:2 E3:2 G3+B3:2',
   d: 'B2:2 F#3+D#4:2 B2:2 r:2',
 };
-export const plum = {
+export const plum: Song<string> = {
   name: 'Dance of the Sugar Plum Fairy',
   bpm: 58,
   tune: list(S, 'o o o o  a b c d  a e f g  a b c d  a e f g'),
@@ -121,15 +134,15 @@ export const plum = {
   drum: null,
 };
 
-const STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-export const hertz = (n) => {
+const STEP: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+export const hertz = (n: string) => {
   const m = /^([A-G])(#?)(\d)$/.exec(n);
   if (!m) throw new Error('no note ' + n);
-  return 440 * 2 ** ((STEP[m[1]] + (m[2] ? 1 : 0) + (m[3] - 4) * 12 - 9) / 12);
+  return 440 * 2 ** ((STEP[m[1]] + (m[2] ? 1 : 0) + (Number(m[3]) - 4) * 12 - 9) / 12);
 };
-export const read = (bar) => {
+export const read = (bar: string) => {
   let at = 0;
-  const out = [];
+  const out: Note[] = [];
   for (const w of bar.trim().split(/\s+/)) {
     const [n, d] = w.split(':'),
       len = Number(d);

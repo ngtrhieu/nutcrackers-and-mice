@@ -37,30 +37,29 @@ The first three levels of the story teach the rest, one thing at a time, with a 
 
 ## How it is made
 
-The game has no libraries, no build step, no image or sound files. It is all JavaScript modules, WebGL 2 and Web Audio. Changing something? Read the [builder guide](AGENTS.md) first.
+The game has no libraries, no image or sound files. It is all TypeScript modules, WebGL 2 and Web Audio. A small build turns the TypeScript into JavaScript, file for file; the result, in `dist`, is the whole site. Changing something? Read the [builder guide](AGENTS.md) first.
 
 - `src/sim` is the battle: twenty steps a second, no drawing, and the same result every time from the same seed and orders. The computer player gives the same orders you can. Uncle earns slightly less sugar than you, Grandmother a fifth more.
 - `src/gfx` builds every figure, tree and castle from code and draws them: soft shadows, a light map for the windows and candles, footprints that stay in the snow, and a shallow lens so it all looks small.
 - `src/view` turns the battle into things on a table, `src/ui` is the controls, the cards, the map and the lessons, and `src/audio` is a toy orchestra playing Tchaikovsky. The music follows the fighting.
 
+You need Node 22.18 or newer. Run `npm install` once: it gets the developer tools (TypeScript, Prettier and ESLint), none of which end up in the game.
+
 ```
-npm start          # http://localhost:4242
+npm start          # builds the game and serves it at http://localhost:4242
+npm run build      # only builds it, into dist; do this after a change, then reload the page
+npm run typecheck  # finds wrong names and mismatched arguments, without building
 npm test           # boards, battles, story and score
 npm run smoke      # opens the game in headless Chrome and starts a battle
 npm run hands      # plays with a real mouse and real fingers in headless Chrome
 npm run lessons    # plays the teaching levels doing only what the handwriting says
 npm run duel       # the machine against itself, to check the balance
 npm run chapters   # can the story be won?
-```
-
-Formatting and linting need two developer tools, Prettier and ESLint. Get them once with `npm install`; the game itself never uses them.
-
-```
 npm run format     # rewrites the files in the shared style
 npm run lint       # checks the style and looks for common mistakes
 ```
 
-Changes arrive as pull requests. Each one runs `npm test`, `npm run smoke` and `npm run lint`, and gets a Vercel preview to play. Merging to `main` runs the tests again, then puts the game on GitHub Pages (`.github/workflows/ci.yml`).
+Changes arrive as pull requests. Each one runs `npm test`, `npm run smoke`, `npm run typecheck` and `npm run lint`, and gets a Vercel preview to play. Merging to `main` runs the tests again, then builds the game and puts it on GitHub Pages (`.github/workflows/ci.yml`).
 
 ## Thanks
 

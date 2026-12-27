@@ -1,6 +1,6 @@
 // The playing pieces. Each stands on y = 0 and looks along +z, so its right hand is at -x.
 // Whatever swings (a sabre, a barrel, a throwing arm) is moving part 1; wheels are part 2.
-import { MAT, mix } from './kit.js';
+import { MAT, mix, type Builder, type Colour, type Vec3 } from './kit.ts';
 
 const TAU = Math.PI * 2,
   B = MAT.bare,
@@ -19,7 +19,7 @@ const GOLD = '#e9b44c',
   ICING = '#fff6ea',
   NAVY = '#27365e';
 
-const stand = (b, rx = 0.165, rz = rx, seg = 20) =>
+const stand = (b: Builder, rx = 0.165, rz = rx, seg = 20) =>
   b.at(
     0,
     0,
@@ -49,20 +49,25 @@ const stand = (b, rx = 0.165, rz = rx, seg = 20) =>
     },
     { s: [rx, 1, rz] },
   );
-const eyes = (b, y, z, gap = 0.032, r = 0.015) => {
+const eyes = (b: Builder, y: number, z: number, gap = 0.032, r = 0.015) => {
   for (const s of [-1, 1]) {
     b.ball(s * gap, y, z, r * 1.5, W, B, 0, 6);
     b.gem(s * gap, y, z + r * 1.2, r, INK, B);
   }
 };
 
-function boots(b, trousers = CREAM, s = 1) {
+function boots(b: Builder, trousers = CREAM, s = 1) {
   for (const k of [-1, 1]) {
     b.box(k * 0.048 * s, 0.04, 0.012, 0.066 * s, 0.075, 0.1 * s, INK, B);
     b.box(k * 0.048 * s, 0.11, 0, 0.06 * s, 0.1, 0.062 * s, trousers, B);
   }
 }
-function coat(b, col, mat, { skirt = 0.118, y0 = 0.19, belt = GOLD } = {}) {
+function coat(
+  b: Builder,
+  col: Colour,
+  mat: number,
+  { skirt = 0.118, y0 = 0.19, belt = GOLD } = {},
+) {
   b.lathe(
     [
       [skirt, y0],
@@ -89,11 +94,17 @@ function coat(b, col, mat, { skirt = 0.118, y0 = 0.19, belt = GOLD } = {}) {
     b.ball(s * 0.1, y0 + 0.175, 0, 0.036, GOLD, M, 0, 7, 0.55);
   }
 }
-const arm = (b, a, e, col, mat = T, t = 0.048) => {
+const arm = (b: Builder, a: Vec3, e: Vec3, col: Colour, mat = T, t = 0.048) => {
   b.bar(a, e, t, col, mat);
   b.ball(...e, 0.026, CREAM, B, 0, 6);
 };
-function shako(b, y, col, plume = W, { tall = 0.14, r = 0.082, mat = B, plumeMat = T } = {}) {
+function shako(
+  b: Builder,
+  y: number,
+  col: Colour,
+  plume = W,
+  { tall = 0.14, r = 0.082, mat = B, plumeMat = T } = {},
+) {
   b.cyl(0, y, 0, r, r * 1.14, tall, 12, col, mat);
   b.cyl(0, y, 0, r * 1.06, r * 1.06, 0.022, 12, GOLD, M);
   b.cyl(0, y + tall - 0.018, 0, r * 1.17, r * 1.17, 0.02, 12, GOLD, M);
@@ -101,7 +112,7 @@ function shako(b, y, col, plume = W, { tall = 0.14, r = 0.082, mat = B, plumeMat
   b.gem(0, y + tall * 0.5, r * 1.12, 0.026, GOLD, M);
   b.ball(0, y + tall + 0.035, r * 0.75, 0.03, plume, plumeMat, 0, 7, 1.5);
 }
-function nutHead(b, y, { crown = false } = {}) {
+function nutHead(b: Builder, y: number, { crown = false } = {}) {
   // the jaw is the point of him
   b.cyl(0, y, 0, 0.078, 0.082, 0.15, 12, SKIN, B);
   b.box(0, y - 0.045, 0.045, 0.085, 0.075, 0.05, SKIN, B);
@@ -118,7 +129,7 @@ function nutHead(b, y, { crown = false } = {}) {
   eyes(b, y + 0.108, 0.076, 0.032, 0.012);
   if (crown) coronet(b, y + 0.15, 0.085);
 }
-function coronet(b, y, r, pts = 6) {
+function coronet(b: Builder, y: number, r: number, pts = 6) {
   b.lathe(
     [
       [r, y],
@@ -136,14 +147,15 @@ function coronet(b, y, r, pts = 6) {
     });
   }
 }
-const sabre = (b, h, l = 0.36) => {
+const sabre = (b: Builder, h: Vec3, l = 0.36) => {
   b.bar(h, [h[0], h[1] + l * 0.55, h[2] + 0.02], 0.022, STEEL, M);
   b.bar([h[0], h[1] + l * 0.55, h[2] + 0.02], [h[0], h[1] + l, h[2] - 0.03], 0.018, STEEL, M);
   b.box(h[0], h[1] + 0.015, h[2], 0.075, 0.016, 0.05, GOLD, M);
 };
 
-export const FIGURES = {
-  guard0(b) {
+/** By name: the kind of squad and its side. */
+export const FIGURES: Record<string, (b: Builder) => void> = {
+  guard0(b: Builder) {
     stand(b);
     boots(b);
     coat(b, W, T);
@@ -155,10 +167,10 @@ export const FIGURES = {
       sabre(b, [-0.14, 0.25, 0.095]);
     });
   },
-  pike0(b) {
+  pike0(b: Builder) {
     // a gingerbread man, iced by somebody in a hurry
     stand(b);
-    const flat = (x, y, w, h, rz = 0) =>
+    const flat = (x: number, y: number, w: number, h: number, rz = 0) =>
       b.at(
         x,
         y,
@@ -220,16 +232,16 @@ export const FIGURES = {
         z = 0.045;
       for (let i = 0; i < 13; i++)
         b.cyl(x, 0.06 + i * 0.07, z, 0.019, 0.019, 0.07, 7, i % 2 ? '#e2332a' : W, B);
-      let p = [x, 0.97, z];
+      let p: Vec3 = [x, 0.97, z];
       for (let i = 1; i <= 6; i++) {
         const a = (i / 6) * Math.PI * 1.05,
-          n = [x, 0.97 + Math.sin(a) * 0.075, z + 0.07 - Math.cos(a) * 0.07];
+          n: Vec3 = [x, 0.97 + Math.sin(a) * 0.075, z + 0.07 - Math.cos(a) * 0.07];
         b.bar(p, n, 0.036, i % 2 ? '#e2332a' : W, B);
         p = n;
       }
     });
   },
-  shot0(b) {
+  shot0(b: Builder) {
     // tin, painted; one of them has only one leg, but he will not say which
     stand(b);
     boots(b, '#dfe4ea', 0.95);
@@ -250,7 +262,7 @@ export const FIGURES = {
       b.bar([-0.03, 0.72, 0.16], [-0.02, 0.83, 0.165], 0.01, W, M);
     });
   },
-  rider0(b) {
+  rider0(b: Builder) {
     stand(b, 0.2, 0.36);
     const H = '#e9e4da',
       spot = '#a9a096';
@@ -270,10 +282,10 @@ export const FIGURES = {
       b.at(s * 0.035, 0.76, 0.27, () => b.cyl(0, 0, 0, 0.02, 0.002, 0.07, 5, H, B));
       for (const z of [-0.15, 0.17])
         b.bar([s * 0.07, 0.36, z], [s * 0.1, 0.13, z * 1.45], 0.05, z > 0 ? spot : H, B);
-      let p = null;
+      let p: Vec3 | null = null;
       for (let i = 0; i <= 8; i++) {
         const t = i / 4 - 1,
-          q = [s * 0.105, 0.075 + t * t * 0.09, t * 0.38];
+          q: Vec3 = [s * 0.105, 0.075 + t * t * 0.09, t * 0.38];
         if (p) b.bar(p, q, 0.042, W, T);
         p = q;
       }
@@ -312,7 +324,7 @@ export const FIGURES = {
       });
     });
   },
-  gun0(b) {
+  gun0(b: Builder) {
     stand(b, 0.42, 0.52, 24);
     for (const s of [-1, 1]) b.bar([s * 0.075, 0.2, 0.05], [s * 0.05, 0.08, -0.42], 0.06, W, T);
     b.box(0, 0.17, 0.02, 0.2, 0.05, 0.12, GOLD, M);
@@ -419,7 +431,7 @@ export const FIGURES = {
         8,
       );
   },
-  hero0(b) {
+  hero0(b: Builder) {
     stand(b, 0.3, 0.3, 28);
     b.lathe(
       [
@@ -469,7 +481,7 @@ export const FIGURES = {
     );
   },
 
-  guard1(b) {
+  guard1(b: Builder) {
     stand(b);
     mouse(b, 0.42, { hat: 'acorn' });
     b.at(
@@ -520,7 +532,7 @@ export const FIGURES = {
       b.box(-0.13, 0.245, 0.1, 0.07, 0.014, 0.03, GOLD, M);
     });
   },
-  pike1(b) {
+  pike1(b: Builder) {
     stand(b);
     mouse(b, 0.42, { hat: 'thimble', fur: '#a58f7c' });
     arm(b, [0.09, 0.3, 0.01], [-0.04, 0.3, 0.13], '#a58f7c', B, 0.04);
@@ -535,7 +547,7 @@ export const FIGURES = {
         b.bar([x + (i - 1.5) * 0.032, 0.77, z], [x + (i - 1.5) * 0.03, 0.93, z], 0.014, STEEL, M);
     });
   },
-  shot1(b) {
+  shot1(b: Builder) {
     stand(b);
     mouse(b, 0.42, { hat: 'hood', fur: '#6f6a78' });
     b.box(0.05, 0.22, -0.13, 0.09, 0.15, 0.05, '#c9a45c', B);
@@ -547,10 +559,10 @@ export const FIGURES = {
       arm(b, [-0.085, 0.3, 0.02], [-0.03, 0.31, 0.13], '#6f6a78', B, 0.038);
       arm(b, [0.085, 0.3, 0.02], [0.01, 0.31, 0.17], '#6f6a78', B, 0.038);
       b.bar([-0.01, 0.31, 0.02], [-0.01, 0.33, 0.27], 0.03, WOOD, B);
-      let p = null;
+      let p: Vec3 | null = null;
       for (let i = 0; i <= 8; i++) {
         const t = i / 4 - 1,
-          q = [-0.01 + t * 0.17, 0.335, 0.25 - t * t * 0.08];
+          q: Vec3 = [-0.01 + t * 0.17, 0.335, 0.25 - t * t * 0.08];
         if (p) b.bar(p, q, 0.02, WOOD, B);
         p = q;
       }
@@ -560,7 +572,7 @@ export const FIGURES = {
       b.gem(-0.01, 0.35, 0.33, 0.02, '#ff9a3c', MAT.bulb, 0);
     });
   },
-  rider1(b) {
+  rider1(b: Builder) {
     stand(b, 0.2, 0.36);
     const F = '#5d5048',
       G = '#7d6d60';
@@ -581,9 +593,9 @@ export const FIGURES = {
       for (let i = -1; i <= 1; i++)
         b.bar([s * 0.03, 0.245, 0.42], [s * 0.13, 0.25 + i * 0.03, 0.4], 0.004, W, B);
     }
-    let p = [0, 0.22, -0.28];
+    let p: Vec3 = [0, 0.22, -0.28];
     for (let i = 1; i <= 7; i++) {
-      const q = [
+      const q: Vec3 = [
         Math.sin(i * 0.9) * 0.05,
         0.22 - i * 0.012 + Math.sin(i * 0.6) * 0.05,
         -0.28 - i * 0.035,
@@ -613,7 +625,7 @@ export const FIGURES = {
       });
     });
   },
-  gun1(b) {
+  gun1(b: Builder) {
     // a mousetrap, turned on the household
     stand(b, 0.42, 0.52, 24);
     const P = '#c79a62';
@@ -692,7 +704,7 @@ export const FIGURES = {
       b.quad([0, 0, 0], [0, 0.09, 0], [0, 0.09, 0.07], [0, 0, 0.07], '#f0b83a', B);
     });
   },
-  hero1(b) {
+  hero1(b: Builder) {
     // Hoffmann gave him seven heads and seven crowns, so he has them
     stand(b, 0.32, 0.32, 28);
     b.lathe(
@@ -744,7 +756,7 @@ export const FIGURES = {
           GOLD,
           M,
         );
-        const head = (x, y, z, k, ry, rz = 0) =>
+        const head = (x: number, y: number, z: number, k: number, ry: number, rz = 0) =>
           b.at(
             x,
             y,
@@ -795,9 +807,9 @@ export const FIGURES = {
             6,
           );
         }
-        let p = [0, 0.1, -0.15];
+        let p: Vec3 = [0, 0.1, -0.15];
         for (let i = 1; i <= 7; i++) {
-          const q = [Math.sin(i * 0.7) * 0.1, 0.1 - i * 0.007, -0.15 - i * 0.035];
+          const q: Vec3 = [Math.sin(i * 0.7) * 0.1, 0.1 - i * 0.007, -0.15 - i * 0.035];
           b.bar(p, q, 0.032 - i * 0.003, PINK, B);
           p = q;
         }
@@ -813,7 +825,7 @@ export const FIGURES = {
     );
   },
 };
-function muzzle(b, fur, ears = true) {
+function muzzle(b: Builder, fur: Colour, ears = true) {
   b.at(0, 0, 0, () => b.ball(0, 0, 0, 1, fur, B, 0, 11), { s: [0.082, 0.078, 0.092] });
   b.at(0, -0.016, 0.07, () => b.cyl(0, 0, 0, 0.044, 0.014, 0.07, 8, mix(fur, '#ffffff', 0.25), B), {
     rx: Math.PI / 2,
@@ -837,7 +849,7 @@ function muzzle(b, fur, ears = true) {
       b.bar([s * 0.02, -0.018, 0.115], [s * 0.095, -0.018 + k * 0.018, 0.1], 0.004, W, B);
   }
 }
-function mouse(b, y, { hat = 'acorn', fur = '#8d8792', tail = true } = {}) {
+function mouse(b: Builder, y: number, { hat = 'acorn', fur = '#8d8792', tail = true } = {}) {
   for (const s of [-1, 1]) b.ball(s * 0.05, 0.055, 0.03, 0.034, PINK, B, 0, 6, 0.55);
   b.lathe(
     [
@@ -874,9 +886,9 @@ function mouse(b, y, { hat = 'acorn', fur = '#8d8792', tail = true } = {}) {
   b.gem(0, 0.178, 0.13, 0.018, GOLD, M);
   b.at(0, y, 0.02, () => muzzle(b, fur));
   if (tail) {
-    let p = [0, 0.08, -0.1];
+    let p: Vec3 = [0, 0.08, -0.1];
     for (let i = 1; i <= 6; i++) {
-      const q = [
+      const q: Vec3 = [
         Math.sin(i * 0.8) * 0.045,
         0.08 + (i > 3 ? (i - 3) * 0.035 : -i * 0.006),
         -0.1 - i * 0.024,
@@ -936,7 +948,21 @@ function mouse(b, y, { hat = 'acorn', fur = '#8d8792', tail = true } = {}) {
 }
 
 // What each one's weapon does: where it turns, how it is carried, how it is held ready, and how far it swings.
-export const MOTION = {
+export interface Motion {
+  /** What the moving parts turn about. */
+  p1: Vec3;
+  p2?: Vec3;
+  carry: number;
+  ready: number;
+  swing: number;
+  thrust?: number;
+  recoil?: number;
+  /** How far a horse rocks. */
+  rock?: number;
+  /** How big its wheels are. */
+  wheel?: number;
+}
+export const MOTION: Record<string, Motion> = {
   guard0: { p1: [-0.105, 0.35, 0], carry: -0.15, ready: -0.35, swing: 1.9 },
   pike0: { p1: [-0.165, 0.32, 0.045], carry: 0.08, ready: 1.2, swing: 0.32, thrust: 0.3 },
   shot0: { p1: [-0.07, 0.33, 0.1], carry: -0.1, ready: 1.4, swing: -0.18, recoil: 0.07 },

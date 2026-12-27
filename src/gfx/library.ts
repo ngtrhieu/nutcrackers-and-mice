@@ -1,22 +1,24 @@
 // Builds every mesh once and hands them to the renderer.
-import { Builder } from './kit.js';
-import { FIGURES, MOTION } from './figures.js';
-import { SCENERY, tile, conifer, peak, table, clutter, print } from './scenery.js';
-import { KINDS, hexNorm, smooth, rng } from '../sim/board.js';
+import { Builder } from './kit.ts';
+import { FIGURES, MOTION } from './figures.ts';
+import { SCENERY, tile, conifer, peak, table, clutter, print } from './scenery.ts';
+import type { Renderer } from './renderer.ts';
+import type { Kind } from '../sim/types.ts';
+import { KINDS, hexNorm, smooth, rng } from '../sim/board.ts';
 
-const make = (fn) => {
+const make = (fn: (b: Builder) => unknown) => {
   const b = new Builder();
   fn(b);
   return b.data;
 };
 export const TREES = 5;
-export function* stock(gfx) {
+export function* stock(gfx: Renderer) {
   // a generator, so that the page can breathe while it works
   for (const [name, fn] of Object.entries(FIGURES)) {
     gfx.mesh(name, make(fn), { max: 420, ...MOTION[name] });
     yield name;
   }
-  const many = {
+  const many: Record<string, number> = {
       disc: 700,
       halo: 60,
       arrow: 200,
@@ -40,7 +42,7 @@ export function* stock(gfx) {
     gfx.mesh(name, make(fn), { max: many[name] ?? 8, clear: see.includes(name) });
     yield name;
   }
-  const lift = {
+  const lift: Partial<Record<Kind, (x: number, z: number) => number>> = {
     hill: (x, z) => 1.05 * smooth(1, 0.22, hexNorm(x, z)),
     pond: (x, z) => -0.05 * smooth(0.95, 0.8, hexNorm(x, z)),
   };

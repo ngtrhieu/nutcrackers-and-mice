@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "game",
-      "runtimeExecutable": "node",
-      "runtimeArgs": ["tools/serve.mjs"],
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["start"],
       "port": 4242
     }
   ]

@@ -1,4 +1,6 @@
 // What is in the box. Numbers are per figure unless they say otherwise.
+import type { Building, BuildKey, Named, Power, Side, Stats, Unit, UnitKey } from './types.ts';
+
 export const TOYS = 0,
   MICE = 1;
 export const SIDES = [
@@ -6,7 +8,7 @@ export const SIDES = [
   { name: 'The Mice', short: 'Mice', castle: 'Cheese Keep', color: '#6b55d8' },
 ];
 
-const base = {
+const base: Record<UnitKey, Stats> = {
   guard: {
     n: 12,
     cols: 4,
@@ -104,7 +106,13 @@ const base = {
     one: true,
   },
 };
-const kind = (key, over, name, plural, text) => ({
+const kind = (
+  key: UnitKey,
+  over: Partial<Stats>,
+  name: string,
+  plural: string,
+  text: string,
+): Unit => ({
   ...base[key],
   ...over,
   key,
@@ -113,7 +121,7 @@ const kind = (key, over, name, plural, text) => ({
   text,
 });
 
-export const UNITS = [
+export const UNITS: Record<UnitKey, Unit>[] = [
   {
     guard: kind(
       'guard',
@@ -203,10 +211,10 @@ export const UNITS = [
     ),
   },
 ];
-export const ORDER = ['guard', 'pike', 'shot', 'rider', 'gun', 'hero'];
+export const ORDER: UnitKey[] = ['guard', 'pike', 'shot', 'rider', 'gun', 'hero'];
 
 // attacker -> defender
-export const BONUS = {
+export const BONUS: Record<UnitKey, Partial<Record<UnitKey, number>>> = {
   guard: { pike: 1.35 },
   pike: { rider: 3, hero: 1.2 },
   shot: { pike: 1.25, gun: 0.6 },
@@ -214,9 +222,16 @@ export const BONUS = {
   gun: {},
   hero: {},
 };
-export const VS_WALL = { guard: 0.2, pike: 0.16, shot: 0.07, rider: 0.16, gun: 3.6, hero: 0.45 };
+export const VS_WALL: Record<UnitKey, number> = {
+  guard: 0.2,
+  pike: 0.16,
+  shot: 0.07,
+  rider: 0.16,
+  gun: 3.6,
+  hero: 0.45,
+};
 
-export const POWERS = [
+export const POWERS: Power[] = [
   {
     key: 'rush',
     name: 'Sugar Rush',
@@ -253,7 +268,7 @@ export const POWERS = [
     ],
   },
 ];
-export const BUILDS = {
+export const BUILDS: Record<BuildKey, Building> = {
   bakery: { name: 'Bakery', cost: 150, time: 12, text: 'Bakes 2.5 more sugar a second.' },
   tower: { name: 'Watchtower', cost: 120, time: 10, text: 'Shoots at any enemy who comes near.' },
   workshop: {
@@ -285,4 +300,4 @@ export const RULES = {
   candleMax: 100,
   mend: 2.2,
 };
-export const named = (v, side) => (Array.isArray(v) ? v[side] : v);
+export const named = (v: Named, side: Side) => (Array.isArray(v) ? v[side] : v);

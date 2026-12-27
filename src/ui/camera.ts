@@ -1,10 +1,21 @@
 // The camera on its invisible stalk. Far away it looks down on a board; come close and it stoops to the figures' height.
-import { lens, rayOf, project } from '../gfx/renderer.js';
-import { HALF_W, HALF_H, smooth } from '../sim/board.js';
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v)),
-  lerp = (a, b, t) => a + (b - a) * t;
+import { lens, rayOf, project, type Lens } from '../gfx/renderer.ts';
+import type { Point, ScreenPoint } from '../sim/types.ts';
+import { HALF_W, HALF_H, smooth } from '../sim/board.ts';
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)),
+  lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+type View = { x: number; z: number; yaw: number; tilt: number; dist: number };
+type Ground = (x: number, z: number) => number;
 
 export class Camera {
+  now: View;
+  want: View;
+  aspect: number;
+  jolt: number;
+  speed: number;
+  y?: number;
+  lens!: Lens;
+
   constructor() {
     this.now = { x: 0, z: 0, yaw: 0, tilt: 0, dist: 40 };
     this.want = { ...this.now };
@@ -12,10 +23,10 @@ export class Camera {
     this.jolt = 0;
     this.speed = 9;
   }
-  pitch(c) {
+  pitch(c: View) {
     return clamp(lerp(0.36, 1.02, smooth(4, 30, c.dist)) + c.tilt, 0.16, 1.45);
   }
-  go(o, snap = false) {
+  go(o: Partial<View>, snap = false) {
     Object.assign(this.want, o);
     if (snap) Object.assign(this.now, this.want);
     this.limit();
@@ -27,7 +38,7 @@ export class Camera {
     w.z = clamp(w.z, -HALF_H, HALF_H + 4);
     w.tilt = clamp(w.tilt, -0.5, 0.45);
   }
-  slide(dx, dz) {
+  slide(dx: number, dz: number) {
     const w = this.want,
       c = Math.cos(w.yaw),
       s = Math.sin(w.yaw);
@@ -35,7 +46,7 @@ export class Camera {
     w.z += dz * c - dx * s;
     this.limit();
   } // right and towards you, as seen
-  zoom(k, at) {
+  zoom(k: number, at?: Point | null) {
     const w = this.want,
       before = w.dist;
     w.dist = clamp(w.dist * k, 4, 58);
@@ -46,12 +57,12 @@ export class Camera {
     }
     this.limit();
   }
-  update(dt, aspect, shake = 0, height = null) {
+  update(dt: number, aspect: number, shake = 0, height: Ground | null = null) {
     this.aspect = aspect;
     const k = 1 - Math.exp(-dt * this.speed),
       n = this.now,
       w = this.want;
-    for (const i of ['x', 'z', 'yaw', 'tilt', 'dist']) n[i] += (w[i] - n[i]) * k;
+    for (const i of ['x', 'z', 'yaw', 'tilt', 'dist'] as const) n[i] += (w[i] - n[i]) * k;
     const y = 0.3 + (height ? height(n.x, n.z) : 0) * smooth(16, 5, n.dist),
       t = performance.now() / 1000,
       j = shake * 0.012 * n.dist;
@@ -68,14 +79,14 @@ export class Camera {
     });
     return this.lens;
   }
-  ground(px, py, w, h, height) {
+  ground(px: number, py: number, w: number, h: number, height: Ground): Point | null {
     // the point on the board under this pixel
     const c = this.lens,
       d = rayOf(c, (px / w) * 2 - 1, 1 - (py / h) * 2);
     if (d[1] >= -0.01) return null;
     let y = 0,
-      x,
-      z;
+      x!: number,
+      z!: number;
     for (let i = 0; i < 4; i++) {
       const t = (y - c.pos[1]) / d[1];
       x = c.pos[0] + d[0] * t;
@@ -84,7 +95,7 @@ export class Camera {
     }
     return [x, z];
   }
-  screen(x, y, z, w, h) {
+  screen(x: number, y: number, z: number, w: number, h: number): ScreenPoint | null {
     const p = project(this.lens, x, y, z);
     return p[2] <= 0 ? null : [(p[0] * 0.5 + 0.5) * w, (0.5 - p[1] * 0.5) * h, p[2]];
   }

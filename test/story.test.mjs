@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAPTERS, ALL, advice } from '../src/sim/chapters.js';
+import { CHAPTERS, ALL, advice } from '../src/sim/chapters.ts';
 import { play } from '../tools/chapters.mjs';
-import { march, trepak, plum, read } from '../src/audio/scores.js';
+import { march, trepak, plum, read } from '../src/audio/scores.ts';
 
 for (const [i, C] of CHAPTERS.entries())
   test(`chapter ${i + 1} can be won, and does not win itself`, () => {

@@ -3,13 +3,85 @@
 //   2. With squads selected, right-click (or tap) does the obvious thing: march, attack, take the village, regroup.
 //   3. Hold that and drag to draw the line they should form.
 // Nothing needs a key, but there is a key for everything.
-import { arrange, faceAcross } from '../sim/arrange.js';
-import { POWERS, ORDER, BONUS, named } from '../sim/units.js';
-import { TINT } from '../view/stage.js';
+import { arrange, faceAcross } from '../sim/arrange.ts';
+import { POWERS, ORDER, BONUS, named } from '../sim/units.ts';
+import { TINT } from '../view/stage.ts';
+import type { Game } from '../main.ts';
+import type { Castle, Point, PowerKey, Squad, UnitKey, Village } from '../sim/types.ts';
+import type { Verb } from './coach.ts';
 
-const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+type Pixel = [x: number, y: number];
+/** What is under the pointer. Only one of these. */
+type Hit = { squad?: Squad; castle?: Castle; village?: Village };
+/** What would happen there. */
+interface Aim {
+  verb: Verb;
+  x: number;
+  z: number;
+  target?: number;
+  castle?: boolean;
+  squad?: Squad;
+  village?: Village;
+}
+interface Line {
+  x: number;
+  z: number;
+  face: number;
+  width: number;
+}
+/** A button or finger that is down. */
+interface Press {
+  at: Pixel;
+  last: Pixel;
+  spot: Point | null;
+  hit: Hit | null;
+  button: number;
+  moved: boolean;
+  add: boolean;
+  t: number;
+  kind?: 'turn' | 'cast' | 'order' | 'pan' | 'piece' | 'box';
+  /** Who is being dragged, and what letting go would do. */
+  team?: Squad[];
+  aim?: Aim;
+  /** The line being drawn. */
+  line?: Line | null;
+}
+export interface How {
+  queue?: boolean;
+  run?: boolean;
+  face?: number;
+  width?: number;
+}
+
+const far = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export class Controls {
-  constructor(game, el) {
+  g: Game;
+  el: HTMLCanvasElement;
+  /** The squads the player has chosen, by id. The stage draws them. */
+  sel: Set<number>;
+  keys: Set<string>;
+  mouse: Pixel | null;
+  press: Press | null;
+  touches: Map<number, Pixel>;
+  /** Two fingers: how far apart, at what angle, and the point between them. */
+  pinch?: { d: number; a: number; m: Pixel } | null;
+  hold?: number;
+  groups: Record<string, number[]>;
+  aiming: PowerKey | null;
+  touchAim?: Pixel;
+  lastClick: { t: number; type?: UnitKey };
+  lastOrder: { t: number; at?: Pixel };
+  lastDigit?: string;
+  digitAt?: number;
+  box: number[] | null;
+  verb: null;
+  touch: boolean;
+  /** The castle whose gathering place is being chosen. */
+  home?: Castle | null;
+  /** What the label last said, and where. */
+  said?: { a: Aim; at: Pixel; t: number };
+
+  constructor(game: Game, el: HTMLCanvasElement) {
     this.g = game;
     this.el = el;
     this.sel = game.stage.select;
@@ -62,7 +134,7 @@ export class Controls {
     return this.g.you;
   }
   chosen() {
-    const out = [];
+    const out: Squad[] = [];
     for (const id of this.sel) {
       const s = this.w.byId.get(id);
       if (s && s.side === this.you) out.push(s);
@@ -70,15 +142,15 @@ export class Controls {
     }
     return out;
   }
-  spot(e) {
+  spot(e: MouseEvent) {
     return this.g.cam.ground(e.clientX, e.clientY, innerWidth, innerHeight, (x, z) =>
       this.w.board.tileAt(x, z) ? this.w.board.height(x, z) : 0,
     );
   }
 
   // What is under the finger? Figures first, generously, then buildings.
-  under(x, y) {
-    let best = null,
+  under(x: number, y: number): Hit | null {
+    let best: Hit | null = null,
       bd = this.touch ? 34 : 24;
     const { cam } = this.g;
     for (const s of this.w.squads) {
@@ -111,7 +183,7 @@ export class Controls {
   }
 
   // ---------- pointers ----------
-  down(e) {
+  down(e: PointerEvent) {
     this.g.wake();
     if (!this.on) {
       if (this.g.stage.dealing) this.g.stage.hurry();
@@ -119,7 +191,7 @@ export class Controls {
     }
     this.el.setPointerCapture?.(e.pointerId);
     this.touch = e.pointerType !== 'mouse';
-    const at = [e.clientX, e.clientY];
+    const at: Pixel = [e.clientX, e.clientY];
     if (e.pointerType === 'mouse') this.mouse = at;
     if (this.touch) {
       this.touches.set(e.pointerId, at);
@@ -140,7 +212,7 @@ export class Controls {
     }
     const spot = this.spot(e),
       hit = this.under(...at),
-      P = (this.press = {
+      P: Press = (this.press = {
         at,
         last: at,
         spot,
@@ -182,8 +254,8 @@ export class Controls {
         }
       }, 380);
   }
-  move(e) {
-    const at = [e.clientX, e.clientY];
+  move(e: PointerEvent) {
+    const at: Pixel = [e.clientX, e.clientY];
     if (e.pointerType === 'mouse') this.mouse = e.target === this.el || this.press ? at : null;
     if (!this.on) return;
     if (this.touches.has(e.pointerId)) this.touches.set(e.pointerId, at);
@@ -191,7 +263,7 @@ export class Controls {
       const [a, b] = [...this.touches.values()],
         d = far(a, b),
         t = Math.atan2(b[1] - a[1], b[0] - a[0]),
-        m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+        m: Pixel = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
         c = this.g.cam;
       c.zoom(this.pinch.d / d);
       let turn = t - this.pinch.a;
@@ -221,16 +293,16 @@ export class Controls {
     } else if (P.kind === 'box') this.box = [P.at[0], P.at[1], ...at];
     else if (P.kind === 'piece' && spot) {
       if (!P.team) {
-        if (!this.sel.has(P.hit.squad.id)) {
+        if (!this.sel.has(P.hit!.squad!.id)) {
           if (!P.add) this.sel.clear();
-          this.sel.add(P.hit.squad.id);
+          this.sel.add(P.hit!.squad!.id);
         }
         P.team = this.chosen();
         this.g.say('pick');
       }
       const aim = this.meaning(this.under(...at), spot);
       P.aim = aim;
-      const s = P.hit.squad;
+      const s = P.hit!.squad!;
       this.g.stage.drag = [s.x, s.z, ...spot, aim.verb === 'attack' ? [1, 0.3, 0.2] : undefined];
       this.preview(P.team, aim.verb === 'attack' ? null : aim, {});
       this.label(aim, at);
@@ -253,7 +325,7 @@ export class Controls {
       }
     }
   }
-  up(e) {
+  up(e: PointerEvent) {
     clearTimeout(this.hold);
     this.touches.delete(e.pointerId);
     if (this.pinch) {
@@ -264,12 +336,12 @@ export class Controls {
     const P = this.press;
     this.press = null;
     if (!P || !this.on) return;
-    const at = [e.clientX, e.clientY],
+    const at: Pixel = [e.clientX, e.clientY],
       spot = this.spot(e);
     this.quiet();
     const add = e.shiftKey;
     if (P.kind === 'cast') {
-      if (spot) this.g.cast(this.aiming, ...spot);
+      if (spot) this.g.cast(this.aiming!, ...spot);
       return;
     }
     if (P.kind === 'box' && P.moved) {
@@ -299,7 +371,7 @@ export class Controls {
         this.g.hud.openTown(P.hit.village);
         return;
       }
-      const twice = performance.now() - this.lastOrder.t < 340 && far(at, this.lastOrder.at) < 30;
+      const twice = performance.now() - this.lastOrder.t < 340 && far(at, this.lastOrder.at!) < 30;
       this.lastOrder = { t: performance.now(), at };
       this.command(this.promised(P.at) ?? this.meaning(P.hit, spot), { queue: add, run: twice });
       return;
@@ -307,7 +379,7 @@ export class Controls {
     if (P.moved) return;
     this.click(P.hit, at, add);
   }
-  drop(e) {
+  drop(e: PointerEvent) {
     this.touches.delete(e.pointerId);
     clearTimeout(this.hold);
     this.press = null;
@@ -324,7 +396,7 @@ export class Controls {
     return (c.dist * 0.54) / innerHeight;
   }
 
-  click(hit, at, add) {
+  click(hit: Hit | null, at: Pixel, add: boolean) {
     const now = performance.now(),
       s = hit?.squad,
       twice = s && now - this.lastClick.t < 380 && this.lastClick.type === s.type;
@@ -355,11 +427,11 @@ export class Controls {
     }
     if (!add && !this.touch) this.sel.clear();
   }
-  seen(s) {
+  seen(s: Squad) {
     const p = this.g.cam.screen(s.x, 0.3, s.z, innerWidth, innerHeight);
     return p && p[0] > 0 && p[1] > 0 && p[0] < innerWidth && p[1] < innerHeight;
   }
-  gather(a, b, add) {
+  gather(a: Pixel, b: Pixel, add: boolean) {
     const [x0, x1] = [Math.min(a[0], b[0]), Math.max(a[0], b[0])],
       [y0, y1] = [Math.min(a[1], b[1]), Math.max(a[1], b[1])];
     if (!add) this.sel.clear();
@@ -382,7 +454,7 @@ export class Controls {
   }
 
   // ---------- what would happen here? ----------
-  meaning(hit, spot) {
+  meaning(hit: Hit | null, spot: Point): Aim {
     if (!hit) {
       let best = 1.1;
       for (const s of this.w.foes(this.you))
@@ -415,26 +487,30 @@ export class Controls {
     if (hit?.castle) return { verb: 'regroup', x: spot[0], z: spot[1] };
     return { verb: 'march', x: spot[0], z: spot[1] };
   }
-  promised(at) {
+  promised(at: Pixel) {
     const s = this.said;
     return s &&
       s.a.verb === 'attack' &&
       performance.now() - s.t < 350 &&
       far(at, s.at) < 16 &&
-      (s.a.castle || this.w.byId.has(s.a.target))
+      (s.a.castle || this.w.byId.has(s.a.target!))
       ? s.a
       : null;
   } // if the label said attack, it is an attack, however fast they run
-  preview(team, at, o) {
+  preview(
+    team: Squad[],
+    at: { x: number; z: number; verb?: Verb } | null,
+    o: { face?: number; width?: number },
+  ) {
     this.g.stage.ghosts = at
       ? arrange(this.w.board, team, at.x, at.z, o).map((p) => ({
           ...p,
-          u: this.w.byId.get(p.id).u,
+          u: this.w.byId.get(p.id)!.u,
           col: at.verb === 'take' ? TINT[this.you] : undefined,
         }))
       : [];
   }
-  command(a, o = {}) {
+  command(a: Aim, o: How = {}) {
     const ids = this.chosen()
       .filter((s) => s.mode !== 'rout')
       .map((s) => s.id);
@@ -460,16 +536,16 @@ export class Controls {
         run: o.run,
         queue: o.queue,
       });
-    this.g.say(a.verb, this.w.byId.get(ids[0]), o);
+    this.g.say(a.verb, this.w.byId.get(ids[0]));
     this.g.did(a.verb, o);
   }
-  advice(squad) {
+  advice(squad: Squad): [text: string, tone: '' | 'good' | 'bad'] {
     // who is good against whom, said out loud
     const mine = this.chosen();
     let good = 1,
       bad = 1,
-      who = null,
-      fear = null;
+      who: Squad | null = null,
+      fear: Squad | null = null;
     for (const s of mine) {
       const g = BONUS[s.type]?.[squad.type] ?? 1,
         b = BONUS[squad.type]?.[s.type] ?? 1;
@@ -486,7 +562,7 @@ export class Controls {
     if (fear) return [`They hit your ${fear.u.plural} ×${bad}`, 'bad'];
     return ['An even fight', ''];
   }
-  label(a, at) {
+  label(a: Aim, at: Pixel) {
     const T = this.g.hud;
     if (a.verb === 'attack' && a.squad) {
       const [t, k] = this.advice(a.squad);
@@ -506,10 +582,10 @@ export class Controls {
     } else if (a.verb === 'take')
       T.tip(
         at,
-        a.village.owner < 0 ? 'Take this village' : 'Take it from them',
+        a.village!.owner < 0 ? 'Take this village' : 'Take it from them',
         !this.g.has('sugar')
           ? ''
-          : a.village.grade === 2
+          : a.village!.grade === 2
             ? 'The market pays almost double'
             : 'More sugar, and a place to recover',
       );
@@ -519,7 +595,7 @@ export class Controls {
   }
 
   // ---------- powers ----------
-  aim(key) {
+  aim(key: PowerKey | null) {
     this.aiming = this.aiming === key ? null : key;
     const P = POWERS.find((p) => p.key === this.aiming);
     this.g.hud.lit(this.aiming);
@@ -528,8 +604,8 @@ export class Controls {
   }
 
   // ---------- keys ----------
-  key(e) {
-    if (e.target.matches?.('input,select,textarea') || !this.g.world) return;
+  key(e: KeyboardEvent) {
+    if ((e.target as Partial<Element>).matches?.('input,select,textarea') || !this.g.world) return;
     if (e.code === 'Escape') {
       if (this.g.hud.escape()) return;
       if (!this.on) return;
@@ -553,7 +629,7 @@ export class Controls {
       } else {
         const ids = (this.groups[digit] ?? []).filter((i) => this.w.byId.has(i));
         if (ids.length) {
-          const again = this.lastDigit === digit && performance.now() - this.digitAt < 400;
+          const again = this.lastDigit === digit && performance.now() - this.digitAt! < 400;
           if (!e.shiftKey) this.sel.clear();
           ids.forEach((i) => this.sel.add(i));
           if (again) this.look();
@@ -611,7 +687,7 @@ export class Controls {
       this.g.say('halt');
     }
   }
-  next(back) {
+  next(back: boolean) {
     const l = this.w.mine(this.you),
       i = l.findIndex((s) => this.sel.has(s.id));
     if (!l.length) return;
@@ -629,7 +705,7 @@ export class Controls {
       });
   }
 
-  update(dt) {
+  update(dt: number) {
     if (!this.on) {
       this.el.style.cursor = 'default';
       return;
@@ -639,7 +715,7 @@ export class Controls {
       v = c.want.dist * 0.95 * dt;
     let dx = 0,
       dz = 0;
-    const has = (...l) => l.some((q) => k.has(q));
+    const has = (...l: string[]) => l.some((q) => k.has(q));
     if (has('KeyA', 'ArrowLeft')) dx--;
     if (has('KeyD', 'ArrowRight')) dx++;
     if (has('KeyW', 'ArrowUp')) dz--;
@@ -659,7 +735,7 @@ export class Controls {
       T = this.g.hud;
     st.hover = 0;
     if (this.aiming) {
-      const P = POWERS.find((p) => p.key === this.aiming),
+      const P = POWERS.find((p) => p.key === this.aiming)!,
         at = m ?? this.touchAim,
         spot = at && c.ground(...at, innerWidth, innerHeight, () => 0);
       st.aim = spot

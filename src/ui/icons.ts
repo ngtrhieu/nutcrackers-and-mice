@@ -38,5 +38,6 @@ export const ICON = {
   halt: 'M8 2.500h8L21.500 8v8L16 21.500H8L2.500 16V8z',
   dice: 'M4 4h16v16H4zM8 6.500a1.600 1.600 0 1 0 0 3.200 1.600 1.600 0 0 0 0-3.200zm8 7.800a1.600 1.600 0 1 0 0 3.200 1.600 1.600 0 0 0 0-3.200zm-4-3.900a1.600 1.600 0 1 0 0 3.200 1.600 1.600 0 0 0 0-3.200z',
 };
-export const svg = (k) =>
+export type IconKey = keyof typeof ICON;
+export const svg = (k: IconKey) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${ICON[k]}"/></svg>`;

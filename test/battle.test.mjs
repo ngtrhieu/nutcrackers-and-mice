@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { World } from '../src/sim/world.js';
-import { Commander } from '../src/sim/commander.js';
-import { UNITS, RULES } from '../src/sim/units.js';
+import { World } from '../src/sim/world.ts';
+import { Commander } from '../src/sim/commander.ts';
+import { UNITS, RULES } from '../src/sim/units.ts';
 
 const until = (w, fn, secs = 120) => {
   while (!fn() && w.time < secs && !w.over) {

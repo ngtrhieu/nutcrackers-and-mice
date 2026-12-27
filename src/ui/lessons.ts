@@ -1,37 +1,41 @@
 // What each level teaches, in the order it is needed. One thing at a time, and nothing is on the table before it has been explained.
-const touch = () => matchMedia('(pointer: coarse)').matches,
-  far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+import type { Game } from '../main.ts';
+import type { LessonKey, Spot, Squad, UnitKey, Village } from '../sim/types.ts';
+import type { Mark, Step, Sum } from './coach.ts';
 
-function eyes(g) {
+const touch = () => matchMedia('(pointer: coarse)').matches,
+  far = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
+
+function eyes(g: Game) {
   // where things are on the screen
-  const inside = (p) => {
+  const inside = (p: number[] | null) => {
     const W = innerWidth,
       H = innerHeight,
       x = Math.min(W - 44, Math.max(44, p?.[0] ?? W / 2)),
       y = Math.min(H - 150, Math.max(W < 760 ? 140 : 112, p?.[1] ?? 0)),
-      q = [x, y];
+      q: Mark = [x, y];
     q.off = !p || Math.hypot(x - p[0], y - p[1]) > 40;
     q.edge = !p || p[0] < W * 0.2 || p[0] > W * 0.8 || p[1] < H * 0.28 || p[1] > H * 0.7;
     return q;
   };
-  const spot = (x, z, up = 0.4) => {
+  const spot = (x: number, z: number, up = 0.4) => {
       const q = inside(
         g.cam.screen(x, g.world.board.height(x, z) + up, z, innerWidth, innerHeight),
       );
       q.world = [x, z];
       return q;
     },
-    thing = (o, up = 0.9) => o && spot(o.x, o.z, up);
-  const el = (q, k = 0.2) => {
+    thing = (o: Spot | undefined, up = 0.9) => o && spot(o.x, o.z, up);
+  const el = (q: string, k = 0.2) => {
     const r = document.querySelector(q)?.getBoundingClientRect();
     return r?.width ? [r.left + r.width / 2, r.top + r.height * k] : null;
   };
-  const around = (list) => {
+  const around = (list: Squad[]) => {
     const P = list
         .flatMap((s) => s.figs.map((f) => g.cam.screen(f.x, 0.4, f.z, innerWidth, innerHeight)))
         .filter(Boolean),
-      X = P.map((p) => p[0]),
-      Y = P.map((p) => p[1]);
+      X = P.map((p) => p![0]),
+      Y = P.map((p) => p![1]);
     return P.length
       ? [
           Math.max(12, Math.min(...X) - 42),
@@ -41,8 +45,9 @@ function eyes(g) {
         ]
       : null;
   };
-  const aim = (o, up, n = 1) => (touch() && g.controls.sel.size < n ? el('#b-all') : thing(o, up)); // nobody chosen: point at the button that chooses them
-  let was = null;
+  const aim = (o: Spot | undefined, up?: number, n = 1) =>
+    touch() && g.controls.sel.size < n ? el('#b-all') : thing(o, up); // nobody chosen: point at the button that chooses them
+  let was: [number, number] | null = null;
   const looked = () => {
     const c = g.cam.want;
     was ??= [c.x, c.z];
@@ -52,14 +57,14 @@ function eyes(g) {
 }
 const send = () => (touch() ? 'tap' : 'right-click'),
   Send = () => (touch() ? 'Tap' : 'Right-click'),
-  first = (g, text) =>
+  first = (g: Game, text: string) =>
     g.controls.sel.size
       ? text
       : touch()
         ? 'Press All first, to choose your squads.'
         : 'Choose your squads first. F takes them all.';
 
-export const LESSONS = {
+export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
   // ---------- one: move, fight, take a village ----------
   steps(g) {
     const w = g.world,
@@ -67,7 +72,7 @@ export const LESSONS = {
       v = w.villages[2],
       mice = () => w.foes(0).filter((s) => s.mode !== 'rout' && far(s, v) < 7),
       beaten = () => !mice().length,
-      moved = (s) => s.march || s.attack || s.take || s.regroup;
+      moved = (s: Sum) => s.march || s.attack || s.take || s.regroup;
     return [
       {
         say: () =>
@@ -117,9 +122,9 @@ export const LESSONS = {
       { thing, el, aim, looked } = eyes(g),
       [a, , b] = w.villages,
       m = w.villages[6],
-      ours = (v) => v.owner === 0,
-      card = (t) => `.card[data-type=${t}]`,
-      going = (v) => ours(v) || (v.by === 0 && v.hold > 0);
+      ours = (v: Village) => v.owner === 0,
+      card = (t: UnitKey) => `.card[data-type=${t}]`,
+      going = (v: Village) => ours(v) || (v.by === 0 && v.hold > 0);
     return [
       {
         say: 'Villages earn sugar. Take this one!',

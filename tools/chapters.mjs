@@ -1,10 +1,10 @@
 // Can the story be won? The machine plays the toys, as each of the three opponents would. usage: node tools/chapters.mjs [tries] [people]
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
-import { World } from '../src/sim/world.js';
-import { Commander, LEVELS } from '../src/sim/commander.js';
-import { CHAPTERS } from '../src/sim/chapters.js';
-import { rng } from '../src/sim/board.js';
+import { World } from '../src/sim/world.ts';
+import { Commander, LEVELS } from '../src/sim/commander.ts';
+import { CHAPTERS } from '../src/sim/chapters.ts';
+import { rng } from '../src/sim/board.ts';
 // A person has one pair of hands: one thing every few seconds, and the whole army goes together.
 export class Person {
   constructor(world, { every = 8, repeat = false, lazy = false } = {}) {

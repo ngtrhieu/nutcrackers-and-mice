@@ -1,16 +1,46 @@
 // A few handwritten words, and an arrow drawn from them to the thing they are about.
 // Lessons belong to a level (lessons.js). Nothing about them is remembered: play the level again and here they are again.
 // Each one ends when it has been done rather than when it has been read.
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v)),
-  pt = (x, y) => `${x.toFixed(1)} ${y.toFixed(1)}`,
-  of = (v) => (typeof v === 'function' ? v() : v);
-function arrow(a, c, b, s = 1) {
+import type { Game } from '../main.ts';
+import type { TableItem } from '../sim/types.ts';
+
+/** What an order comes to. */
+export type Verb = 'march' | 'attack' | 'take' | 'regroup';
+/** What a lesson can wait for the player to do. */
+export type Deed = Verb | 'line' | 'pause' | 'train' | 'repeat' | 'build' | 'cast' | 'taken';
+/** How often each has been done since the step began. */
+export type Sum = Partial<Record<Deed, number>>;
+/** A place on the screen, or the four sides of a box. */
+export interface Mark extends Array<number> {
+  /** It is out of sight, or close to it; this is the nearest point that isn't. */
+  off?: boolean;
+  edge?: boolean;
+  /** Where it is on the board. */
+  world?: [x: number, z: number];
+}
+type MarkOrNot = Mark | null | undefined;
+export interface Step {
+  say: string | (() => string);
+  move?: 'tap' | 'box' | 'carry';
+  at: MarkOrNot | (() => MarkOrNot);
+  from?: MarkOrNot | (() => MarkOrNot);
+  done?: (sum: Sum) => unknown;
+  skip?: boolean;
+  last?: number;
+  reveal?: TableItem[];
+}
+type Pt = [x: number, y: number];
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)),
+  pt = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`,
+  of = <T>(v: T | (() => T)): T => (v instanceof Function ? v() : v);
+function arrow(a: Pt, c: Pt, b: Pt, s = 1) {
   // from a, bending towards c, to a head at b
   const t = Math.atan2(b[1] - c[1], b[0] - c[0]),
-    barb = (o) => pt(b[0] - Math.cos(t + o) * 15 * s, b[1] - Math.sin(t + o) * 15 * s);
+    barb = (o: number) => pt(b[0] - Math.cos(t + o) * 15 * s, b[1] - Math.sin(t + o) * 15 * s);
   return `M${pt(...a)}Q${pt(...c)} ${pt(...b)}M${barb(0.55)}L${pt(...b)}L${barb(-0.6)}`;
 }
-function carry(a, b) {
+function carry(a: number[], b: number[]) {
   // pick it up here, put it down there
   const dx = b[0] - a[0],
     dy = b[1] - a[1],
@@ -23,32 +53,52 @@ function carry(a, b) {
     1.2,
   );
 }
-function frame([x0, y0, x1, y1]) {
+function frame([x0, y0, x1, y1]: number[]) {
   // a box pulled open from one corner to the other
   return `M${pt(x0, y0)}L${pt(x1 + 3, y0 + 4)}L${pt(x1, y1 - 24)}M${pt(x0, y0)}L${pt(x0 - 3, y1 + 2)}L${pt(x1 - 26, y1)}${arrow([x0 + 16, y0 + 14], [(x0 + x1) / 2 + 12, (y0 + y1) / 2 - 12], [x1, y1])}`;
 }
 
 export class Coach {
-  constructor(game) {
+  g: Game;
+  box: HTMLElement;
+  text: HTMLElement;
+  count: HTMLElement;
+  ink: SVGSVGElement;
+  paths: SVGPathElement[];
+  spots: HTMLElement[];
+  calm: boolean;
+  steps: Step[] | null;
+  i!: number;
+  t: number;
+  sum!: Sum;
+  since!: number;
+  asked!: number;
+  /** When to go on to the next step, once this one is done. */
+  passed!: number;
+  key!: string | null;
+  away?: boolean;
+  size!: [width: number, height: number];
+
+  constructor(game: Game) {
     this.g = game;
-    this.box = document.querySelector('#coach');
-    const q = (s) => [...this.box.querySelectorAll(s)];
+    this.box = document.querySelector<HTMLElement>('#coach')!;
+    const q = <T extends Element = HTMLElement>(s: string) => [...this.box.querySelectorAll<T>(s)];
     this.text = q('p')[0];
     this.count = q('small')[0];
-    this.ink = q('svg')[0];
-    this.paths = q('path');
+    this.ink = q<SVGSVGElement>('svg')[0];
+    this.paths = q<SVGPathElement>('path');
     this.spots = q('.spot');
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.steps = null;
     this.t = 0;
-    this.box.querySelector('button').addEventListener('click', () => this.stop());
+    this.box.querySelector('button')!.addEventListener('click', () => this.stop());
   }
   get step() {
     return this.steps?.[this.i] ?? null;
   }
   // Each step: { say, move, at, from, done }. All may be functions, so that a step can follow what the player does.
   // `at` is what it is about; `reveal` puts something new on the table; `last` is for news, which goes by itself; `skip` means not to ask for what is done already.
-  start(steps) {
+  start(steps: Step[]) {
     this.steps = steps;
     this.i = -1;
     this.next();
@@ -58,7 +108,7 @@ export class Coach {
       this.i++;
       if (this.step?.reveal) this.g.reveal(this.step.reveal);
       this.sum = {};
-    } while (this.step?.skip && this.step.done(this.sum));
+    } while (this.step?.skip && this.step.done!(this.sum));
     this.since = this.asked = this.t;
     this.passed = 0;
     this.key = null;
@@ -74,17 +124,17 @@ export class Coach {
     this.steps = null;
     this.box.hidden = true;
   }
-  did(what) {
+  did(what: Deed) {
     if (this.steps) this.sum[what] = (this.sum[what] ?? 0) + 1;
   }
-  update(dt) {
+  update(dt: number) {
     if (!this.steps) return;
     if (!this.g.playing) {
       this.box.hidden = true;
       return;
     }
     this.t += dt;
-    const s = this.step,
+    const s = this.step!,
       age = this.t - this.since;
     if (this.passed) {
       if (this.t > this.passed) this.next();
@@ -169,15 +219,15 @@ export class Coach {
         back = this.calm ? 0 : (0.5 + 0.5 * Math.cos(age / 0.175)) * 11,
         down = p[1] > y ? 1 : -1,
         go = [((p[0] - x) / f) * -back, ((p[1] - y) / f) * -back],
-        a = [x + clamp(p[0] - x, -w * 0.3, w * 0.3), y + down * (h / 2 + 5)],
+        a: Pt = [x + clamp(p[0] - x, -w * 0.3, w * 0.3), y + down * (h / 2 + 5)],
         bow = Math.abs(p[0] - a[0]) < 24 ? side * Math.abs(p[1] - a[1]) * 0.3 : 0,
-        c = [a[0] + bow, a[1] + (p[1] - a[1]) * (bow ? 0.5 : 0.75)],
+        c: Pt = [a[0] + bow, a[1] + (p[1] - a[1]) * (bow ? 0.5 : 0.75)],
         l = Math.hypot(p[0] - c[0], p[1] - c[1]) || 1;
       d = arrow(
-        ...[a, c, [p[0] - ((p[0] - c[0]) / l) * 9, p[1] - ((p[1] - c[1]) / l) * 9]].map((q) => [
+        ...([a, c, [p[0] - ((p[0] - c[0]) / l) * 9, p[1] - ((p[1] - c[1]) / l) * 9]].map((q) => [
           q[0] + go[0],
           q[1] + go[1],
-        ]),
+        ]) as [Pt, Pt, Pt]),
       );
     }
     for (const q of this.paths) q.setAttribute('d', d);

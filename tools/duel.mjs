@@ -2,8 +2,8 @@
 // usage: node tools/duel.mjs [games] [levelToys] [levelMice]
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
-import { World } from '../src/sim/world.js';
-import { Commander, LEVELS } from '../src/sim/commander.js';
+import { World } from '../src/sim/world.ts';
+import { Commander, LEVELS } from '../src/sim/commander.ts';
 
 function play(seed, a, b) {
   const w = new World({ seed, income: [LEVELS[a].income, LEVELS[b].income] }),
