@@ -6,6 +6,7 @@
     "start": "node tools/serve.mjs",
     "test": "node --test",
     "smoke": "node tools/smoke.mjs",
+    "share": "node tools/share.mjs",
     "format": "prettier --write .",
     "lint": "prettier --check . && eslint .",
     "duel": "node tools/duel.mjs",

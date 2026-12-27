@@ -4,7 +4,7 @@ Read this before changing anything. The [README](README.md) says what the game i
 
 ## What must never break
 
-1. **A board number always deals the same board.** Links look like `?board=27&foe=1&side=0` and have already been sent to people. Dealing happens in `src/sim/board.js`; one extra call to its random numbers changes every board. `npm test` can miss this, so if you touch that file, run this before and after. The two lines must match:
+1. **A board number always deals the same board.** Links look like `?board=27&foe=1&side=0` and have already been sent to people. Dealing happens in `src/sim/board.js`; one extra call to its random numbers changes every board. `npm test` can miss this and `npm run share` only looks at one old board, so if you touch that file, run this before and after. The two lines must match:
 
    ```
    node --input-type=module -e "import { Board } from './src/sim/board.js'; import { createHash } from 'node:crypto'; const h = createHash('sha1'); for (let n = 1; n <= 300; n++) h.update(JSON.stringify(new Board(n).tiles)); console.log(h.digest('hex'))"
@@ -37,6 +37,7 @@ You need Node 22 or newer. Only `format` and `lint` need anything installed: run
 | --- | --- | --- |
 | `npm test` | Boards, battles, story, score. About a minute. | Always |
 | `npm run smoke` | The game opens in a real browser and a quick battle runs, with no errors in the console. About a minute. | Always |
+| `npm run share` | A copied link, and one from the past, open the same battle: board, opponent and side. About a minute. | Always |
 | `npm run format` | Nothing; it rewrites the files in the shared style (not Markdown) | Before every commit |
 | `npm run lint` | The style (Prettier) and common mistakes (ESLint) | Always |
 | `npm run hands` | Mouse, keys and touch in a real browser | Anything a player sees or touches |
@@ -48,9 +49,9 @@ You need Node 22 or newer. Only `format` and `lint` need anything installed: run
 
 `hands` and `lessons` need Chrome with WebGL 2, and in practice a graphics card. If Chrome isn't found, put its path in `CHROME`. "did not load" often means there is no WebGL 2, as in most cloud containers. Chrome's software drawing (`--use-angle=swiftshader --enable-unsafe-swiftshader`, added in a small wrapper script that `CHROME` points to) gets the game open, but it is slow enough to fail checks that depend on timing. `npm run hands -- fingers` is the lightest one to try. Pictures land in `.shots/`. A run that fails can leave Chrome open; close it before trying again.
 
-`smoke` needs Chrome too, but no graphics card: it always uses software drawing, and waits for things to happen instead of counting on speed. When it fails, it names the step and prints what the console said.
+`smoke` and `share` need Chrome too, but no graphics card: they always use software drawing, and wait for things to happen instead of counting on speed. What they have in common is in `tools/browser.mjs`. When one fails, it names the step and prints what the console said.
 
-CI (`.github/workflows/ci.yml`) runs `npm test`, `npm run smoke` and `npm run lint`, on every pull request and again on `main`, where a pass of `npm test` puts the game live on GitHub Pages. The other checks are yours to run.
+CI (`.github/workflows/ci.yml`) runs `npm test`, `npm run smoke`, `npm run share` and `npm run lint`, on every pull request and again on `main`, where a pass of `npm test` puts the game live on GitHub Pages. The other checks are yours to run.
 
 If a check can't run where you are, say so in the pull request. Never report it as passed.
 
