@@ -1,0 +1,2 @@
+# Prettier pads Markdown tables, so changing one cell would rewrite every row.
+*.md
