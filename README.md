@@ -52,6 +52,8 @@ npm run duel       # the machine against itself, to check the balance
 npm run chapters   # can the story be won?
 ```
 
+Changes arrive as pull requests. Each one runs `npm test` and gets a Vercel preview to play. Merging to `main` runs the tests again, then puts the game on GitHub Pages (`.github/workflows/ci.yml`).
+
 ## Thanks
 
 The music is from *The Nutcracker* and the *Album for the Young* by P. I. Tchaikovsky. The march was read from [Mutopia's CC0 engraving](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1806). The story is Hoffmann's, from 1816. MIT licence.
