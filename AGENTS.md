@@ -45,6 +45,8 @@ You need Node 22 or newer. There is nothing to install. Run these from the top o
 
 `hands` and `lessons` need Chrome with WebGL 2, and in practice a graphics card. If Chrome isn't found, put its path in `CHROME`. "did not load" often means there is no WebGL 2, as in most cloud containers. Chrome's software drawing (`--use-angle=swiftshader --enable-unsafe-swiftshader`, added in a small wrapper script that `CHROME` points to) gets the game open, but it is slow enough to fail checks that depend on timing. `npm run hands -- fingers` is the lightest one to try. Pictures land in `.shots/`. A run that fails can leave Chrome open; close it before trying again.
 
+CI (`.github/workflows/ci.yml`) runs only `npm test`, on every pull request and again on `main`, where a pass puts the game live on GitHub Pages. It doesn't open a browser, so the other checks are yours to run.
+
 If a check can't run where you are, say so in the pull request. Never report it as passed.
 
 ## Pull requests
