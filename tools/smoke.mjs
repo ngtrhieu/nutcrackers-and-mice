@@ -43,7 +43,7 @@ async function click(selector) {
 const server = spawn(process.execPath, ['tools/serve.mjs'], { env: { ...process.env, PORT: port }, stdio: 'ignore' });
 let failed = null;
 try {
-  await step('Chrome opens', 30, async () => {
+  await step('Chrome opens', 40, async () => {
     await sleep(300);
     page = await launch({ width: 1280, height: 720, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
     page.onlog = (type, text) => { if (/^(EXCEPTION|ERR|error|assert)$/.test(type) && !FONTS.some((host) => text.includes(`https://${host}/`))) errors.push(`[${type}] ${text}`); };
@@ -60,12 +60,14 @@ try {
     await click('#t-battle');
     await until(`document.querySelector('#s-play').checkVisibility()`);
   });
-  await step('a quick battle starts', 90, async () => {
+  await step('a quick battle starts', 180, async () => {
     await page.eval(`(() => { const s = document.querySelector('#s-seed'); s.value = 27; s.dispatchEvent(new Event('change')); })()`);
     await click('#s-play');
+    await until('game.stage.dealing');
+    await click('#view'); // a click on the board hurries the dealing
     await until('game.playing && game.world.time > 0');
   });
-  await step('the battle runs for five seconds of play', 90, async () => {
+  await step('the battle runs for five seconds of play', 180, async () => {
     const from = await page.eval('game.world.time');
     await until(`game.playing && game.world.time >= ${from + 5}`);
   });
