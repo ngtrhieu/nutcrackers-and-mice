@@ -41,7 +41,7 @@ The game has no libraries, no image or sound files. It is all TypeScript modules
 
 - `src/sim` is the battle: twenty steps a second, no drawing, and the same result every time from the same seed and orders. The computer player gives the same orders you can. Uncle earns slightly less sugar than you, Grandmother a fifth more.
 - `src/gfx` builds every figure, tree and castle from code and draws them: soft shadows, a light map for the windows and candles, footprints that stay in the snow, and a shallow lens so it all looks small.
-- `src/view` turns the battle into things on a table, `src/ui` is the controls, the cards, the map and the lessons, and `src/audio` is a toy orchestra playing Tchaikovsky. The music follows the fighting.
+- `src/view` turns the battle into things on a table, `src/ui` is the controls, the cards, the map, the menus and the lessons, `src/app` holds it all together, and `src/audio` is a toy orchestra playing Tchaikovsky. The music follows the fighting.
 
 You need Node 22.18 or newer. Run `npm install` once: it gets the developer tools (TypeScript, Prettier and ESLint), none of which end up in the game.
 

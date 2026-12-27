@@ -6,7 +6,7 @@
 import { arrange, faceAcross } from '../sim/arrange.ts';
 import { POWERS, ORDER, BONUS, named } from '../sim/units.ts';
 import { TINT } from '../view/stage.ts';
-import type { Game } from '../main.ts';
+import type { Game } from '../app/game.ts';
 import type { Castle, Point, PowerKey, Squad, UnitKey, Village } from '../sim/types.ts';
 import type { Verb } from './coach.ts';
 
@@ -298,7 +298,7 @@ export class Controls {
           this.sel.add(P.hit!.squad!.id);
         }
         P.team = this.chosen();
-        this.g.say('pick');
+        this.g.orders.say('pick');
       }
       const aim = this.meaning(this.under(...at), spot);
       P.aim = aim;
@@ -341,7 +341,7 @@ export class Controls {
     this.quiet();
     const add = e.shiftKey;
     if (P.kind === 'cast') {
-      if (spot) this.g.cast(this.aiming!, ...spot);
+      if (spot) this.g.orders.cast(this.aiming!, ...spot);
       return;
     }
     if (P.kind === 'box' && P.moved) {
@@ -364,7 +364,7 @@ export class Controls {
       }
       if (!spot) return;
       if (this.home) {
-        this.g.rally(this.home, spot);
+        this.g.orders.rally(this.home, spot);
         return;
       }
       if (this.touch && P.hit?.village?.owner === this.you && this.g.has('shops')) {
@@ -412,7 +412,7 @@ export class Controls {
         this.sel.clear();
         this.sel.add(s.id);
       }
-      this.g.say('pick', s);
+      this.g.orders.say('pick', s);
       return;
     }
     if (hit?.village) {
@@ -450,7 +450,7 @@ export class Controls {
         })
       )
         this.sel.add(s.id);
-    if (this.sel.size) this.g.say('pick');
+    if (this.sel.size) this.g.orders.say('pick');
   }
 
   // ---------- what would happen here? ----------
@@ -536,8 +536,8 @@ export class Controls {
         run: o.run,
         queue: o.queue,
       });
-    this.g.say(a.verb, this.w.byId.get(ids[0]));
-    this.g.did(a.verb, o);
+    this.g.orders.say(a.verb, this.w.byId.get(ids[0]));
+    this.g.orders.did(a.verb, o);
   }
   advice(squad: Squad): [text: string, tone: '' | 'good' | 'bad'] {
     // who is good against whom, said out loud
@@ -615,7 +615,7 @@ export class Controls {
         this.box = null;
         this.quiet();
       } else if (this.sel.size) this.sel.clear();
-      else this.g.menu();
+      else this.g.menus.menu();
       return;
     }
     if (!this.on || e.metaKey) return;
@@ -654,8 +654,9 @@ export class Controls {
     }
     const train = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN'].indexOf(k),
       power = ['KeyR', 'KeyT', 'KeyG', 'KeyY'].indexOf(k);
-    if (train >= 0) return e.shiftKey ? this.g.loop(ORDER[train]) : this.g.train(ORDER[train]);
-    if (power >= 0) return this.g.arm(POWERS[power].key);
+    if (train >= 0)
+      return e.shiftKey ? this.g.orders.loop(ORDER[train]) : this.g.orders.train(ORDER[train]);
+    if (power >= 0) return this.g.orders.arm(POWERS[power].key);
     if (k === 'Space') {
       e.preventDefault();
       this.g.pause();
@@ -677,14 +678,14 @@ export class Controls {
   all() {
     this.sel.clear();
     for (const s of this.w.mine(this.you)) this.sel.add(s.id);
-    this.g.say('pick');
+    this.g.orders.say('pick');
   }
   halt() {
     const ids = this.chosen().map((s) => s.id);
     if (ids.length) {
       this.w.order(this.you, ids, { kind: 'halt', hold: true });
       this.g.hud.note('Holding this ground');
-      this.g.say('halt');
+      this.g.orders.say('halt');
     }
   }
   next(back: boolean) {

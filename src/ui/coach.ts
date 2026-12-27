@@ -1,7 +1,7 @@
 // A few handwritten words, and an arrow drawn from them to the thing they are about.
 // Lessons belong to a level (lessons.js). Nothing about them is remembered: play the level again and here they are again.
 // Each one ends when it has been done rather than when it has been read.
-import type { Game } from '../main.ts';
+import type { Game } from '../app/game.ts';
 import type { TableItem } from '../sim/types.ts';
 
 /** What an order comes to. */
