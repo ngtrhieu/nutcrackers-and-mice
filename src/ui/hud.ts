@@ -2,7 +2,7 @@
 import { UNITS, ORDER, POWERS, BUILDS, RULES, SIDES, BONUS, named } from '../sim/units.ts';
 import { HALF_W, HALF_H, R as TILE } from '../sim/board.ts';
 import { ICON, svg, type IconKey } from './icons.ts';
-import type { Game } from '../main.ts';
+import type { Game } from '../app/game.ts';
 import type {
   Building,
   BuildKey,
@@ -97,7 +97,7 @@ export class Hud {
     on('#b-speed', () => game.pace(0));
     on('#b-sound', () => game.mute());
     on('#b-help', () => this.help());
-    on('#b-menu', () => game.menu());
+    on('#b-menu', () => game.menus.menu());
     on('#b-all', () => game.controls.all());
     on('#b-halt', () => game.controls.halt());
     on('#alert', () => this.visit());
@@ -151,11 +151,11 @@ export class Hud {
         .drawImage(g.faces[type + side], 0, 0, 180, 216);
       b.addEventListener('click', () => {
         b.blur();
-        g.train(type);
+        g.orders.train(type);
       });
       b.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        g.untrain(type);
+        g.orders.untrain(type);
       });
       this.explain(b, () => {
         const why = g.world.cannot(side, type),
@@ -178,7 +178,7 @@ export class Hud {
         loop.setAttribute('aria-label', `Keep making ${u.name}`);
         loop.addEventListener('click', () => {
           loop!.blur();
-          g.loop(type);
+          g.orders.loop(type);
         });
         this.explain(
           loop,
@@ -206,7 +206,7 @@ export class Hud {
       b.innerHTML = `${svg(P.key)}<kbd>${MAGIC[i]}</kbd><span class="cost">${svg('candle')}<i>${P.cost}</i></span>`;
       b.addEventListener('click', () => {
         b.blur();
-        g.arm(P.key);
+        g.orders.arm(P.key);
       });
       this.explain(
         b,
@@ -330,7 +330,7 @@ export class Hud {
           b.disabled = S.sugar < B.cost;
           b.innerHTML = `${svg(k)}<span><b>${v.build ? 'Change to ' : ''}${named(B.name, side)}</b><small>${B.text}</small></span><em>${B.cost}</em>`;
           b.addEventListener('click', () => {
-            g.build(v, k);
+            g.orders.build(v, k);
             this.townKey = null;
             if (matchMedia('(pointer: coarse)').matches) this.closeTown();
           });
@@ -533,7 +533,7 @@ export class Hud {
           if (!e.shiftKey) C.sel.clear();
           C.sel.add(s.id);
           if (had) C.look();
-          g.say('pick', s);
+          g.orders.say('pick', s);
         });
         box.append(b);
         c = { b, bar: b.querySelector('b')!, i: b.querySelector('i')! };
@@ -792,8 +792,20 @@ export class Hud {
     }
   }
 
+  /** The buttons for the clock and the sound. */
+  drawBar() {
+    const swap = (q: string, k: IconKey) => {
+      const b = $(q);
+      if (b.dataset.now === k) return;
+      b.dataset.now = k;
+      b.innerHTML = svg(k);
+    };
+    swap('#b-pause', this.g.paused ? 'play' : 'pause');
+    swap('#b-sound', this.g.audio.muted ? 'quiet' : 'sound');
+    $('#b-speed').textContent = `×${this.g.rate === 0.5 ? '½' : this.g.rate}`;
+  }
   help() {
-    this.g.dialog('help');
+    this.g.menus.dialog('help');
   }
   escape() {
     if (this.town) {

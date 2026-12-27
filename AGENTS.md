@@ -4,26 +4,27 @@ Read this before changing anything. The [README](README.md) says what the game i
 
 ## What must never break
 
-1. **A board number always deals the same board.** Links look like `?board=27&foe=1&side=0` and have already been sent to people. Dealing happens in `src/sim/board.ts`; one extra call to its random numbers changes every board. `npm test` can miss this and `npm run share` only looks at one old board, so if you touch that file, run this before and after. The two lines must match:
+1. **A board number always deals the same board.** Links look like `?board=27&foe=1&side=0` and have already been sent to people. Links are written and read in `src/app/share.ts`. Dealing happens in `src/sim/board.ts`; one extra call to its random numbers changes every board. `npm test` can miss this and `npm run share` only looks at one old board, so if you touch that file, run this before and after. The two lines must match:
 
    ```
    node --input-type=module -e "import { Board } from './src/sim/board.ts'; import { createHash } from 'node:crypto'; const h = createHash('sha1'); for (let n = 1; n <= 300; n++) h.update(JSON.stringify(new Board(n).tiles)); console.log(h.digest('hex'))"
    ```
 
    Keep the meaning of `foe` (0 to 2) and `side` (0 toys, 1 mice) too. Battles on an old board may play out differently after a balance change; the board may not.
-2. **Saves keep loading.** They sit in the browser under `nutcrackers.save`, read and written in `src/main.ts`. Don't rename the key or its fields, and give any new field a default. `chapter` counts the levels won, so adding or reordering levels moves players' stars.
+2. **Saves keep loading.** They sit in the browser under `nutcrackers.save`, read and written in `src/app/save.ts`. Don't rename the key or its fields, and give any new field a default. `chapter` counts the levels won, so adding or reordering levels moves players' stars.
 3. **A newcomer can finish the story with one pair of hands**, about one order every eight seconds. `test/story.test.mjs` plays every level that way. If it fails, make the level easier; don't loosen the test.
 
 ## Where things go
 
 | Folder | What belongs there |
 | --- | --- |
-| `src/sim` | The rules, the board, the opponent, the story levels. No drawing, no browser, no clock, no `Math.random`: the same seed and orders must give the same battle. Imports nothing from the other folders. The shapes of everything in a battle are in `types.ts`. |
+| `src/sim` | The rules, the board, the opponent, the story levels, and how a battle is set up and stepped (`battle.ts`). No drawing, no browser, no clock, no `Math.random`: the same seed and orders must give the same battle. Imports nothing from the other folders. The shapes of everything in a battle are in `types.ts`. |
 | `src/gfx` | Shapes and the WebGL 2 renderer. |
 | `src/view` | Turns the state of the battle into things on the table. Never changes who wins. |
-| `src/ui` | Controls, camera, cards, map, lessons. |
+| `src/ui` | Controls, camera, cards, map, menus, lessons. `orders.ts` passes on what the player asks of the battle. |
 | `src/audio` | Music and sounds. |
-| `src/main.ts` | Starts the game and wires the rest together: menus, sharing, saves. Put new code in one of the folders above when it fits. |
+| `src/app` | What holds the rest together: loading (`load.ts`), starting and ending battles (`game.ts`), the clock (`loop.ts`), saves (`save.ts`), links (`share.ts`). |
+| `src/main.ts` | Starts the game. Nothing else goes here; put new code in one of the folders above. |
 | `test` | Fast checks without a browser. A new rule gets a test here. |
 | `tools` | The build, the local server, the browser checks and the balance runs. |
 
@@ -42,7 +43,7 @@ You need Node 22.18 or newer. Run `npm install` once; only `test`, `chapters` an
 
 | Command | What it checks | When |
 | --- | --- | --- |
-| `npm test` | Boards, battles, story, score. About a minute. | Always |
+| `npm test` | Boards, battles, story, score, saves and links. About a minute. | Always |
 | `npm run smoke` | The game opens in a real browser and a quick battle runs, with no errors in the console. About a minute. | Always |
 | `npm run share` | A copied link, and one from the past, open the same battle: board, opponent and side. About a minute. | Always |
 | `npm run typecheck` | Wrong names, mismatched arguments and forgotten empty cases, in all of `src`. A few seconds. | Always |

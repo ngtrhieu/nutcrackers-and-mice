@@ -1,5 +1,5 @@
 // What each level teaches, in the order it is needed. One thing at a time, and nothing is on the table before it has been explained.
-import type { Game } from '../main.ts';
+import type { Game } from '../app/game.ts';
 import type { LessonKey, Spot, Squad, UnitKey, Village } from '../sim/types.ts';
 import type { Mark, Step, Sum } from './coach.ts';
 

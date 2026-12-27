@@ -20,7 +20,11 @@ export default [
     },
   },
   // The type check knows every name, so ESLint needn't. Except here: the rules of the game must not touch the page,
-  // and this fails on any name that belongs to the browser.
-  { files: ['src/sim/**'], rules: { 'no-undef': 'error' } },
+  // and this fails on any name that belongs to the browser. `structuredClone` is in Node too.
+  {
+    files: ['src/sim/**'],
+    languageOptions: { globals: { structuredClone: 'readonly' } },
+    rules: { 'no-undef': 'error' },
+  },
   { files: ['tools/**', 'test/**'], languageOptions: { globals: globals.node } },
 ];
