@@ -1,10 +1,9 @@
 // Turns the state of the battle into things standing on a table. Nothing here changes who wins.
 import { rng, hexNorm, R as TILE, TW } from '../sim/board.js';
-import { UNITS, POWERS, RULES } from '../sim/units.js';
+import { POWERS } from '../sim/units.js';
 import { slot, forward, rightOf } from '../sim/arrange.js';
 import { MOTION } from '../gfx/figures.js';
-import { TILE_H, LAMPS } from '../gfx/scenery.js';
-import { TREES } from '../gfx/library.js';
+import { LAMPS } from '../gfx/scenery.js';
 import { rgb } from '../gfx/kit.js';
 
 const TAU = Math.PI * 2,
@@ -446,8 +445,7 @@ export class Stage {
   update(dt, rate) {
     // dt: real seconds; rate: how fast the battle is running (0 when paused)
     this.time += dt;
-    const go = dt * rate,
-      G = this.gfx;
+    const go = dt * rate;
     this.go = go;
     this.shake *= Math.exp(-dt * 5);
     this.parts = this.parts.filter((p) => {

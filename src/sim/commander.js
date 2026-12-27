@@ -1,6 +1,6 @@
 // The opponent across the table. It sees what you see and gives the same orders you can give; no cheating beyond the
 // pocket money its level allows. It looks at the board every second or so, writes a list of jobs, and hands them out.
-import { UNITS, POWERS, RULES, BUILDS } from './units.js';
+import { POWERS, RULES, BUILDS } from './units.js';
 import { rng } from './board.js';
 
 export const LEVELS = [

@@ -782,8 +782,7 @@ export class World {
 
   march(s) {
     const before = [s.x, s.z];
-    let face = null,
-      rate = 0;
+    let face = null;
     if (s.path?.length) {
       const [tx, tz] = s.path[0],
         dx = tx - s.x,
@@ -796,7 +795,7 @@ export class World {
         lag += Math.hypot(f.x - x, f.z - z);
       }
       lag /= s.figs.length;
-      rate =
+      const rate =
         this.pace(s) * (s.mode === 'fight' ? 1 : Math.max(0.12, 1 - Math.max(0, lag - 0.35) * 1.1));
       if (d < Math.max(0.12, rate * DT)) {
         s.x = tx;
@@ -957,7 +956,7 @@ export class World {
       f.act = this.time;
       f.cd = u.cd * (0.85 + this.rand() * 0.3);
       s.calm = this.time;
-      this.batter(s.foe, u.dmg * VS_WALL[s.type] * (1 + s.rank * 0.1), s.side, f.x, f.z);
+      this.batter(s.foe, u.dmg * VS_WALL[s.type] * (1 + s.rank * 0.1));
     }
   }
   shoot(s, f) {
@@ -1006,12 +1005,12 @@ export class World {
       }
       if (b.kind === 'gun') {
         this.emit('boom', { x: b.x1, z: b.z1, side: b.side, wall: !!b.wall });
-        if (b.wall) this.batter(b.wall, b.dmg * VS_WALL.gun, b.side, b.x0, b.z0);
+        if (b.wall) this.batter(b.wall, b.dmg * VS_WALL.gun);
         else this.blast(b.x1, b.z1, b.squad.u.splash, b.dmg, b.squad, b.side, 1);
         continue;
       }
       if (b.wall) {
-        this.batter(b.wall, b.dmg * (b.squad ? VS_WALL.shot : 0), b.side, b.x0, b.z0);
+        this.batter(b.wall, b.dmg * (b.squad ? VS_WALL.shot : 0));
         continue;
       }
       let g = b.foe;
@@ -1144,7 +1143,7 @@ export class World {
     }
     if (T.morale <= 0 && T.mode !== 'rout' && T.figs.length && T.type !== 'hero') this.rout(T);
   }
-  batter(c, dmg, side, x, z) {
+  batter(c, dmg) {
     if (c.hp <= 0) return;
     c.hp -= dmg;
     if (this.time - c.hurt > 12) this.emit('siege', { side: c.side, x: c.x, z: c.z });
@@ -1240,7 +1239,7 @@ export class World {
         this.hash();
         this.blast(e.x, e.z, e.r, 150, null, e.side, 2.2);
         const c = this.castles[1 - e.side];
-        if (Math.hypot(c.x - e.x, c.z - e.z) < e.r + c.r) this.batter(c, 900, e.side, e.x, e.z);
+        if (Math.hypot(c.x - e.x, c.z - e.z) < e.r + c.r) this.batter(c, 900);
       }
     }
     this.effects = this.effects.filter((e) => this.time < e.end);

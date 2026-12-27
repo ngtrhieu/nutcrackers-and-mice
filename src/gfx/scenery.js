@@ -1,6 +1,6 @@
 // Everything that is not a playing piece: the tiles, castles, villages, trees, and what else is lying on the table.
 import { MAT, mix } from './kit.js';
-import { R, TW, hexNorm, smooth, rng } from '../sim/board.js';
+import { R, hexNorm, rng } from '../sim/board.js';
 import { HALF_W, HALF_H } from '../sim/board.js';
 
 const TAU = Math.PI * 2,

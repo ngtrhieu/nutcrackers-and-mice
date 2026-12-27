@@ -27,15 +27,17 @@ Read this before changing anything. The [README](README.md) says what the game i
 | `test` | Fast checks without a browser. A new rule gets a test here. |
 | `tools` | The local server, the browser checks and the balance runs. |
 
-The game has no libraries, no build step, and no image or sound files. Don't add any unless the issue asks for it.
+The game has no libraries, no build step, and no image or sound files. Don't add any unless the issue asks for it. Prettier and ESLint are developer tools only; nothing in `src` may import a package.
 
 ## Run the checks
 
-You need Node 22 or newer. There is nothing to install. Run these from the top of the repo:
+You need Node 22 or newer. Only `format` and `lint` need anything installed: run `npm install` once. Run these from the top of the repo:
 
 | Command | What it checks | When |
 | --- | --- | --- |
 | `npm test` | Boards, battles, story, score. About a minute. | Always |
+| `npm run format` | Nothing; it rewrites the files in the shared style (not Markdown) | Before every commit |
+| `npm run lint` | The style (Prettier) and common mistakes (ESLint) | Always |
 | `npm run hands` | Mouse, keys and touch in a real browser | Anything a player sees or touches |
 | `npm run lessons` | Levels 1 to 3, doing only what the notes say | Lessons, story, controls, cards |
 | `npm run chapters` | How often simulated players win each level (a report, it doesn't fail) | Story or balance |
@@ -45,7 +47,7 @@ You need Node 22 or newer. There is nothing to install. Run these from the top o
 
 `hands` and `lessons` need Chrome with WebGL 2, and in practice a graphics card. If Chrome isn't found, put its path in `CHROME`. "did not load" often means there is no WebGL 2, as in most cloud containers. Chrome's software drawing (`--use-angle=swiftshader --enable-unsafe-swiftshader`, added in a small wrapper script that `CHROME` points to) gets the game open, but it is slow enough to fail checks that depend on timing. `npm run hands -- fingers` is the lightest one to try. Pictures land in `.shots/`. A run that fails can leave Chrome open; close it before trying again.
 
-CI (`.github/workflows/ci.yml`) runs only `npm test`, on every pull request and again on `main`, where a pass puts the game live on GitHub Pages. It doesn't open a browser, so the other checks are yours to run.
+CI (`.github/workflows/ci.yml`) runs `npm test` and `npm run lint` on every pull request and again on `main`, where passing tests put the game live on GitHub Pages. It doesn't open a browser, so the other checks are yours to run.
 
 If a check can't run where you are, say so in the pull request. Never report it as passed.
 

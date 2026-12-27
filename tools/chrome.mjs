@@ -98,7 +98,9 @@ export async function launch({ width = 1600, height = 900 } = {}) {
       while (Date.now() < end) {
         try {
           if (await page.eval(expression)) return true;
-        } catch {}
+        } catch {
+          /* not there yet */
+        }
         await sleep(100);
       }
       return false;
@@ -112,13 +114,17 @@ export async function launch({ width = 1600, height = 900 } = {}) {
     async close() {
       try {
         await send('Browser.close');
-      } catch {}
+      } catch {
+        /* already gone */
+      }
       ws.close();
       await sleep(400);
       proc.kill();
       try {
         rmSync(dir, { recursive: true, force: true });
-      } catch {}
+      } catch {
+        /* still locked; it is only a temporary folder */
+      }
     },
   };
   await send('Runtime.enable');
