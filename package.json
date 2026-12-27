@@ -6,11 +6,19 @@
     "start": "node tools/serve.mjs",
     "test": "node --test",
     "smoke": "node tools/smoke.mjs",
+    "format": "prettier --write .",
+    "lint": "prettier --check . && eslint .",
     "duel": "node tools/duel.mjs",
     "hands": "node tools/hands.mjs",
     "chapters": "node tools/chapters.mjs",
     "lessons": "node tools/lessons.mjs"
   },
   "description": "A real-time war game on a Christmas board",
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "prettier": "3.10.3"
+  }
 }

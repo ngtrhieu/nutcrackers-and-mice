@@ -27,16 +27,18 @@ Read this before changing anything. The [README](README.md) says what the game i
 | `test` | Fast checks without a browser. A new rule gets a test here. |
 | `tools` | The local server, the browser checks and the balance runs. |
 
-The game has no libraries, no build step, and no image or sound files. Don't add any unless the issue asks for it.
+The game has no libraries, no build step, and no image or sound files. Don't add any unless the issue asks for it. Prettier and ESLint are developer tools only; nothing in `src` may import a package.
 
 ## Run the checks
 
-You need Node 22 or newer. There is nothing to install. Run these from the top of the repo:
+You need Node 22 or newer. Only `format` and `lint` need anything installed: run `npm install` once. Run these from the top of the repo:
 
 | Command | What it checks | When |
 | --- | --- | --- |
 | `npm test` | Boards, battles, story, score. About a minute. | Always |
 | `npm run smoke` | The game opens in a real browser and a quick battle runs, with no errors in the console. About a minute. | Always |
+| `npm run format` | Nothing; it rewrites the files in the shared style (not Markdown) | Before every commit |
+| `npm run lint` | The style (Prettier) and common mistakes (ESLint) | Always |
 | `npm run hands` | Mouse, keys and touch in a real browser | Anything a player sees or touches |
 | `npm run lessons` | Levels 1 to 3, doing only what the notes say | Lessons, story, controls, cards |
 | `npm run chapters` | How often simulated players win each level (a report, it doesn't fail) | Story or balance |
@@ -48,7 +50,7 @@ You need Node 22 or newer. There is nothing to install. Run these from the top o
 
 `smoke` needs Chrome too, but no graphics card: it always uses software drawing, and waits for things to happen instead of counting on speed. When it fails, it names the step and prints what the console said.
 
-CI (`.github/workflows/ci.yml`) runs `npm test` and `npm run smoke`, on every pull request and again on `main`, where a pass of `npm test` puts the game live on GitHub Pages. The other checks are yours to run.
+CI (`.github/workflows/ci.yml`) runs `npm test`, `npm run smoke` and `npm run lint`, on every pull request and again on `main`, where a pass of `npm test` puts the game live on GitHub Pages. The other checks are yours to run.
 
 If a check can't run where you are, say so in the pull request. Never report it as passed.
 

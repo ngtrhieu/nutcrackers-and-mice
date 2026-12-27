@@ -37,7 +37,7 @@ The first three levels of the story teach the rest, one thing at a time, with a 
 
 ## How it is made
 
-No libraries, no build step, no image or sound files. It is all JavaScript modules, WebGL 2 and Web Audio. Changing something? Read the [builder guide](AGENTS.md) first.
+The game has no libraries, no build step, no image or sound files. It is all JavaScript modules, WebGL 2 and Web Audio. Changing something? Read the [builder guide](AGENTS.md) first.
 
 - `src/sim` is the battle: twenty steps a second, no drawing, and the same result every time from the same seed and orders. The computer player gives the same orders you can. Uncle earns slightly less sugar than you, Grandmother a fifth more.
 - `src/gfx` builds every figure, tree and castle from code and draws them: soft shadows, a light map for the windows and candles, footprints that stay in the snow, and a shallow lens so it all looks small.
@@ -53,7 +53,14 @@ npm run duel       # the machine against itself, to check the balance
 npm run chapters   # can the story be won?
 ```
 
-Changes arrive as pull requests. Each one runs `npm test` and `npm run smoke`, and gets a Vercel preview to play. Merging to `main` runs the tests again, then puts the game on GitHub Pages (`.github/workflows/ci.yml`).
+Formatting and linting need two developer tools, Prettier and ESLint. Get them once with `npm install`; the game itself never uses them.
+
+```
+npm run format     # rewrites the files in the shared style
+npm run lint       # checks the style and looks for common mistakes
+```
+
+Changes arrive as pull requests. Each one runs `npm test`, `npm run smoke` and `npm run lint`, and gets a Vercel preview to play. Merging to `main` runs the tests again, then puts the game on GitHub Pages (`.github/workflows/ci.yml`).
 
 ## Thanks
 
