@@ -1,9 +1,31 @@
 // The opponent across the table. It sees what you see and gives the same orders you can give; no cheating beyond the
 // pocket money its level allows. It looks at the board every second or so, writes a list of jobs, and hands them out.
-import { POWERS, RULES, BUILDS } from './units.js';
-import { rng } from './board.js';
+import { POWERS, RULES, BUILDS } from './units.ts';
+import { rng } from './board.ts';
+import type { PowerKey, Rand, Side, Site, Spot, Squad, UnitKey } from './types.ts';
+import type { World } from './world.ts';
 
-export const LEVELS = [
+export interface Level {
+  key: 'sister' | 'uncle' | 'grandmother';
+  name: string;
+  text: string;
+  think: number;
+  income: number;
+  nerve: number;
+  magic: number;
+  craft: number;
+  patience: number;
+}
+interface Task extends Spot {
+  key: string;
+  need: number;
+  rank: number;
+  must?: boolean;
+  all?: boolean;
+}
+type Goto = Spot & { key: string };
+
+export const LEVELS: Level[] = [
   {
     key: 'sister',
     name: 'Little Sister',
@@ -39,8 +61,8 @@ export const LEVELS = [
   },
 ];
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-export const strength = (s) =>
+const dist = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
+export const strength = (s: Squad) =>
   s.u.cost *
   Math.max(0.25, s.type === 'hero' ? s.figs[0].hp / s.u.hp : s.figs.length / s.u.n) *
   (0.65 + (0.35 * Math.max(0, s.morale)) / 100) *
@@ -48,11 +70,41 @@ export const strength = (s) =>
   (s.mode === 'rout' ? 0.2 : 1);
 
 export class Commander {
+  w: World;
+  side: Side;
+  L: Level;
+  spells: boolean;
+  kingAt: number;
+  next: number;
+  rand: Rand;
+  jobs: Map<number, { key: string }>;
+  pushing: boolean;
+  always: boolean;
+  likes: Partial<Record<UnitKey, number>> | null;
+  want: UnitKey | null;
+  ratio?: number;
+  /** The king has been told to stay at home. */
+  home?: boolean;
+  staged?: boolean;
+  stageBy?: number;
+
   constructor(
-    world,
-    side,
-    level = 1,
-    { charge = false, likes = null, patience = null, kingAt = 0, spells = true } = {},
+    world: World,
+    side: Side,
+    level: number | Level = 1,
+    {
+      charge = false,
+      likes = null,
+      patience = null,
+      kingAt = 0,
+      spells = true,
+    }: {
+      charge?: boolean;
+      likes?: Partial<Record<UnitKey, number>> | null;
+      patience?: number | null;
+      kingAt?: number;
+      spells?: boolean;
+    } = {},
   ) {
     this.spells = spells;
     this.kingAt = kingAt; // until then he stays at home
@@ -79,8 +131,8 @@ export class Commander {
     const { w, side } = this,
       mine = w.mine(side),
       them = w.foes(side),
-      sum = (l) => l.reduce((n, s) => n + strength(s), 0);
-    const threat = (p, r) => sum(them.filter((s) => dist(s, p) < r)),
+      sum = (l: Squad[]) => l.reduce((n, s) => n + strength(s), 0);
+    const threat = (p: Spot, r: number) => sum(them.filter((s) => dist(s, p) < r)),
       home = w.castles[side],
       goal = w.castles[1 - side];
     const ratio = sum(mine) / Math.max(60, sum(them));
@@ -88,7 +140,7 @@ export class Commander {
     this.shop(mine, them, ratio);
     if (this.L.craft && this.spells) this.magic(mine, them);
 
-    const free = [];
+    const free: Squad[] = [];
     for (const s of mine) {
       if (s.mode === 'rout') {
         this.jobs.delete(s.id);
@@ -127,7 +179,7 @@ export class Commander {
       free.push(s);
     }
 
-    const tasks = [],
+    const tasks: Task[] = [],
       fear = threat(home, 9);
     if (fear > 20)
       tasks.push({ key: 'home', x: home.x, z: home.z, need: fear * 1.25, rank: 9, must: true });
@@ -185,7 +237,7 @@ export class Commander {
           (this.jobs.get(a.id)?.key === t.key ? 4 : 0) +
           (this.jobs.get(b.id)?.key === t.key ? 4 : 0),
       );
-      const team = [];
+      const team: Squad[] = [];
       let have = 0;
       for (const s of free) {
         if (have >= t.need) break;
@@ -202,7 +254,7 @@ export class Commander {
       const posts = w.villages
           .filter((v) => v.owner === side)
           .sort((a, b) => dist(a, goal) - dist(b, goal)),
-        p = posts[Math.min(posts.length - 1, this.L.craft ? 0 : 1)] ?? home,
+        p = (posts[Math.min(posts.length - 1, this.L.craft ? 0 : 1)] ?? home) as Site,
         k = Math.hypot(goal.x - p.x, goal.z - p.z) || 1,
         d = p === home ? 3.8 : 2.2;
       this.send(free, {
@@ -214,7 +266,7 @@ export class Commander {
     if (this.L.craft) this.finesse(mine, them);
   }
 
-  send(team, t) {
+  send(team: Squad[], t: Goto) {
     const { w, side } = this;
     if (t.key === 'push') {
       if (!this.staged && !this.always && this.L.craft) {
@@ -243,7 +295,7 @@ export class Commander {
     }
     this.give(team, t);
   }
-  give(team, t) {
+  give(team: Squad[], t: Goto) {
     const { w, side } = this,
       news = team.filter((s) => {
         const j = this.jobs.get(s.id);
@@ -266,7 +318,7 @@ export class Commander {
     );
   }
 
-  finesse(mine, them) {
+  finesse(mine: Squad[], them: Squad[]) {
     const { w, side } = this;
     for (const s of mine) {
       if (s.type === 'rider' && s.mode !== 'rout' && s.mode !== 'fight') {
@@ -306,7 +358,7 @@ export class Commander {
     }
   }
 
-  shop(mine, them, ratio) {
+  shop(mine: Squad[], them: Squad[], ratio: number) {
     const { w, side } = this,
       S = w.sides[side];
     if (S.rate <= 0) return;
@@ -333,12 +385,13 @@ export class Commander {
       this.want = this.choose(mine, them);
     if (this.want && !w.train(side, this.want)) this.want = null;
   }
-  choose(mine, them) {
+  choose(mine: Squad[], them: Squad[]): UnitKey | null {
     const { w, side } = this,
-      part = (l, k) => l.filter((s) => s.type === k).reduce((n, s) => n + strength(s), 0) / 100,
-      T = (k) => (this.L.craft ? part(them, k) : 0.6),
-      M = (k) => part(mine, k);
-    const wish = {
+      part = (l: Squad[], k: UnitKey) =>
+        l.filter((s) => s.type === k).reduce((n, s) => n + strength(s), 0) / 100,
+      T = (k: UnitKey) => (this.L.craft ? part(them, k) : 0.6),
+      M = (k: UnitKey) => part(mine, k);
+    const wish: Record<UnitKey, number> = {
       guard: 1.6 + T('pike') * 0.8 + T('guard') * 0.3 - M('guard') * 0.35,
       pike: 0.6 + T('rider') * 1.3 - M('pike') * 0.4,
       shot: 1.1 + T('pike') * 0.5 + T('guard') * 0.4 - M('shot') * 0.4 - T('rider') * 0.2,
@@ -347,8 +400,8 @@ export class Commander {
       hero: mine.length > 3 ? 2.2 : 0,
     };
     if (this.L.key === 'sister') wish.rider += 1.6;
-    if (this.likes) for (const k in this.likes) wish[k] += this.likes[k];
-    const list = Object.entries(wish).map(([k, v]) => {
+    if (this.likes) for (const k in this.likes) wish[k as UnitKey] += this.likes[k as UnitKey]!;
+    const list = (Object.entries(wish) as [UnitKey, number][]).map(([k, v]): [UnitKey, number] => {
         const why = w.cannot(side, k);
         return [k, why && why !== 'Not enough sugar' ? 0 : Math.max(0, v) ** 1.6];
       }),
@@ -362,17 +415,18 @@ export class Commander {
     return null;
   }
 
-  magic(mine, them) {
+  magic(mine: Squad[], them: Squad[]) {
     const { w, side } = this,
       S = w.sides[side];
     if (S.candles < 25 || this.rand() > this.L.magic * 0.5) return;
-    const crowd = (l, p, r) => l.filter((s) => dist(s, p) < r).reduce((n, s) => n + strength(s), 0),
-      cost = (k) => POWERS.find((p) => p.key === k).cost,
+    const crowd = (l: Squad[], p: Spot, r: number) =>
+        l.filter((s) => dist(s, p) < r).reduce((n, s) => n + strength(s), 0),
+      cost = (k: PowerKey) => POWERS.find((p) => p.key === k)!.cost,
       busy = mine.filter((s) => s.mode === 'fight' || s.mode === 'shoot');
     if (S.candles >= cost('drop')) {
       const best = them
         .filter((s) => s.moved < 0.7)
-        .map((s) => [s, crowd(them, s, 2.3) - (w.time < 60 ? 100 : 0)])
+        .map((s): [Squad, number] => [s, crowd(them, s, 2.3) - (w.time < 60 ? 100 : 0)])
         .sort((a, b) => b[1] - a[1])[0];
       if (best && best[1] > 170) return w.cast(side, 'drop', best[0].x, best[0].z);
     }
@@ -383,10 +437,14 @@ export class Commander {
       if (at) return w.cast(side, 'gift', at.x, at.z);
     }
     if (busy.length >= 2) {
-      const own = busy.map((s) => [s, crowd(busy, s, 3.4)]).sort((a, b) => b[1] - a[1])[0];
+      const own = busy
+        .map((s): [Squad, number] => [s, crowd(busy, s, 3.4)])
+        .sort((a, b) => b[1] - a[1])[0];
       if (this.rand() < 0.6 && own[1] > 190 && own[0].rush < w.time)
         return w.cast(side, 'rush', own[0].x, own[0].z);
-      const foe = them.map((s) => [s, crowd(them, s, 3.4)]).sort((a, b) => b[1] - a[1])[0];
+      const foe = them
+        .map((s): [Squad, number] => [s, crowd(them, s, 3.4)])
+        .sort((a, b) => b[1] - a[1])[0];
       if (S.candles >= 30 && foe && foe[1] > 150 && dist(foe[0], own[0]) < 6)
         return w.cast(side, 'frost', foe[0].x, foe[0].z);
     }

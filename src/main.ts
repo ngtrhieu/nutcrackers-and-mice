@@ -1,29 +1,72 @@
 // Puts the pieces together: the battle ticks twenty times a second, the picture as often as the screen allows.
-import { Renderer, lens } from './gfx/renderer.js';
-import { stock } from './gfx/library.js';
-import { MOTION } from './gfx/figures.js';
-import { Stage, TINT, mood } from './view/stage.js';
-import { World, DT } from './sim/world.js';
-import { Commander, LEVELS } from './sim/commander.js';
-import { CHAPTERS, ALL, advice } from './sim/chapters.js';
-import { UNITS, ORDER, POWERS, named } from './sim/units.js';
-import { Camera } from './ui/camera.js';
-import { Controls } from './ui/controls.js';
-import { Hud } from './ui/hud.js';
-import { Coach } from './ui/coach.js';
-import { LESSONS } from './ui/lessons.js';
-import { svg } from './ui/icons.js';
-import { Audio } from './audio/audio.js';
+import { Renderer, lens } from './gfx/renderer.ts';
+import { stock } from './gfx/library.ts';
+import { MOTION } from './gfx/figures.ts';
+import { Stage, TINT, mood } from './view/stage.ts';
+import { World, DT } from './sim/world.ts';
+import { Commander, LEVELS } from './sim/commander.ts';
+import { CHAPTERS, ALL, advice } from './sim/chapters.ts';
+import { UNITS, ORDER, POWERS, named } from './sim/units.ts';
+import { Camera } from './ui/camera.ts';
+import { Controls } from './ui/controls.ts';
+import { Hud } from './ui/hud.ts';
+import { Coach } from './ui/coach.ts';
+import { LESSONS } from './ui/lessons.ts';
+import { svg } from './ui/icons.ts';
+import { Audio, type SoundName } from './audio/audio.ts';
+import type {
+  BuildKey,
+  Castle,
+  Chapter,
+  Happening,
+  Point,
+  PowerKey,
+  Setup,
+  Side,
+  Squad,
+  TableItem,
+  UnitKey,
+  Village,
+} from './sim/types.ts';
+import type { Deed, Verb } from './ui/coach.ts';
+import type { How } from './ui/controls.ts';
+import type { IconKey } from './ui/icons.ts';
 
-const $ = (q) => document.querySelector(q),
-  $$ = (q) => [...document.querySelectorAll(q)],
-  clamp = (v, a, b) => Math.min(b, Math.max(a, v)),
+declare global {
+  interface Window {
+    game: Game;
+    /** The title screen can be used. The browser checks wait for it. */
+    ready?: boolean;
+  }
+}
+/** What a browser remembers between visits. Every field here is in somebody's save: see AGENTS.md. */
+interface Save {
+  chapter: number;
+  music: number;
+  sound: number;
+  foe: number;
+  side: Side;
+}
+type State = 'load' | 'title' | 'play';
+type Dialog = 'brief' | 'menu' | 'over' | 'help';
+/** Either a level of the story, or a quick battle with the other three. */
+interface Start {
+  chapter?: number;
+  seed?: number;
+  foe?: number;
+  side?: Side;
+}
+export type { Game };
+
+const $ = <T extends HTMLElement = HTMLElement>(q: string) => document.querySelector<T>(q)!,
+  $$ = <T extends HTMLElement = HTMLElement>(q: string) => [...document.querySelectorAll<T>(q)],
+  clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)),
   SAVE = 'nutcrackers.save';
 const today = () => {
     const d = new Date();
     return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
   },
-  clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const MONTHS = [
   'January',
   'February',
@@ -40,6 +83,44 @@ const MONTHS = [
 ];
 
 class Game {
+  state: State;
+  paused: boolean;
+  rate: number;
+  /** The side the player is on. */
+  you: Side;
+  /** Time that has passed but hasn't been played yet. */
+  acc: number;
+  scale: number;
+  slowness: number;
+  heat: number;
+  /** The pictures on the cards. */
+  faces: Record<string, HTMLCanvasElement>;
+  save: Save;
+  canvas: HTMLCanvasElement;
+  audio: Audio;
+  cam: Camera;
+  gfx: Renderer;
+  stage: Stage;
+  hud!: Hud;
+  controls!: Controls;
+  coach!: Coach;
+  /** What the setup screen shows. */
+  pick: { seed: number; foe: number; side: Side };
+  /** The page was opened with a link to a board. */
+  invited?: boolean;
+  world!: World;
+  minds!: Commander[];
+  chapter!: Chapter | null;
+  level!: number;
+  last?: Start;
+  losses!: number;
+  table!: Set<TableItem>;
+  open?: Dialog | null;
+  briefed?: boolean;
+  arrive!: () => void;
+  arriving?: number;
+  since?: number;
+
   constructor() {
     this.state = 'load';
     this.paused = false;
@@ -56,7 +137,7 @@ class Game {
     } catch {
       /* fresh start */
     }
-    this.canvas = $('#view');
+    this.canvas = $<HTMLCanvasElement>('#view');
     this.audio = new Audio();
     this.audio.level = { music: this.save.music, sound: this.save.sound };
     this.cam = new Camera();
@@ -69,8 +150,8 @@ class Game {
     };
     const q = new URLSearchParams(location.search);
     if (q.has('board')) {
-      this.pick.seed = clamp(parseInt(q.get('board'), 10) || 1, 1, 99999999);
-      if (q.has('foe')) this.pick.foe = clamp(parseInt(q.get('foe'), 10) || 0, 0, 2);
+      this.pick.seed = clamp(parseInt(q.get('board')!, 10) || 1, 1, 99999999);
+      if (q.has('foe')) this.pick.foe = clamp(parseInt(q.get('foe')!, 10) || 0, 0, 2);
       if (q.has('side')) this.pick.side = q.get('side') === '1' ? 1 : 0;
       this.invited = true;
     }
@@ -130,7 +211,7 @@ class Game {
       if (document.hidden && this.state === 'play' && !this.paused) this.pause(true);
     });
     let last = performance.now();
-    const loop = (now) => {
+    const loop = (now: number) => {
       requestAnimationFrame(loop);
       const dt = (now - last) / 1000;
       last = now;
@@ -212,14 +293,14 @@ class Game {
         const c = document.createElement('canvas');
         c.width = W;
         c.height = H;
-        c.getContext('2d').drawImage(this.canvas, 0, this.canvas.height - H, W, H, 0, 0, W, H);
+        c.getContext('2d')!.drawImage(this.canvas, 0, this.canvas.height - H, W, H, 0, 0, W, H);
         this.faces[key] = c;
       }
     G.reset();
   }
 
   // ---------- which screen ----------
-  show(state) {
+  show(state: State) {
     this.state = state;
     document.body.dataset.state = state;
   }
@@ -266,14 +347,14 @@ class Game {
       w.events.length = 0;
     }
   }
-  panel(name) {
+  panel(name: 'home' | 'setup' | 'story') {
     for (const p of $$('#title [data-panel]')) p.hidden = p.dataset.panel !== name;
     if (name === 'setup') this.drawSetup();
     if (name === 'story') this.drawStory();
   }
 
   // What is on the table. The first levels bring things out one by one.
-  has(what) {
+  has(what: TableItem) {
     return this.table.has(what);
   }
   reveal(list = this.chapter?.show ?? ALL) {
@@ -281,16 +362,18 @@ class Game {
     document.body.dataset.table = [...this.table].join(' ');
   }
 
-  start(o) {
+  start(o: Start) {
     if (o.chapter === undefined || o.chapter !== this.last?.chapter) this.losses = 0;
     this.last = o;
     this.closeDialog();
     this.chapter = o.chapter === undefined ? null : CHAPTERS[o.chapter];
     const C = this.chapter;
-    this.you = C ? 0 : o.side;
-    this.level = C ? C.level : o.foe;
+    this.you = C ? 0 : o.side!;
+    this.level = C ? C.level : o.foe!;
     const L = LEVELS[this.level];
-    const setup = C ? C.setup : { seed: o.seed, income: this.you ? [L.income, 1] : [1, L.income] },
+    const setup: Setup = C
+        ? C.setup
+        : { seed: o.seed, income: this.you ? [L.income, 1] : [1, L.income] },
       w = (this.world = new World(structuredClone(setup)));
     this.minds = C?.passive
       ? []
@@ -329,10 +412,10 @@ class Game {
     this.arrive = C?.look
       ? () =>
           this.cam.go({
-            x: C.look.x - (tall ? 1.2 : 0),
-            z: C.look.z,
+            x: C.look!.x - (tall ? 1.2 : 0),
+            z: C.look!.z,
             yaw: tall ? -Math.PI / 2 : 0,
-            dist: C.look.dist * (tall ? 1.4 : 1),
+            dist: C.look!.dist * (tall ? 1.4 : 1),
           })
       : () =>
           this.cam.go({
@@ -353,24 +436,24 @@ class Game {
     else this.coach.clear();
     if (C) {
       this.briefed = false;
-      this.brief(C, o.chapter);
+      this.brief(C, o.chapter!);
     } else history.replaceState(null, '', `?board=${o.seed}&foe=${o.foe}&side=${o.side}`);
   }
-  brief(C, i) {
+  brief(C: Chapter, i: number) {
     const d = $('#d-brief');
-    d.querySelector('small').textContent = `Level ${i + 1}: ${C.tag}`;
-    d.querySelector('h2').textContent = C.name;
-    d.querySelector('.story').textContent = C.story;
-    d.querySelector('.goal').textContent = C.goalText;
+    d.querySelector('small')!.textContent = `Level ${i + 1}: ${C.tag}`;
+    d.querySelector('h2')!.textContent = C.name;
+    d.querySelector('.story')!.textContent = C.story;
+    d.querySelector('.goal')!.textContent = C.goalText;
     this.dialog('brief');
     this.audio.sound('clock');
   }
   finish() {
-    const { winner, why } = this.world.over,
+    const { winner, why } = this.world.over!,
       won = winner === this.you,
       S = this.world.sides,
       d = $('#d-over'),
-      i = this.last.chapter;
+      i = this.last!.chapter!;
     this.audio.play(null, true);
     this.audio.sound(won ? 'win' : 'lose');
     this.controls.sel.clear();
@@ -389,7 +472,7 @@ class Game {
       this.keep();
     }
     const end = this.chapter && won && i === CHAPTERS.length - 1;
-    d.querySelector('h2').textContent = end
+    d.querySelector('h2')!.textContent = end
       ? 'Merry Christmas'
       : won
         ? this.you
@@ -398,7 +481,7 @@ class Game {
         : this.you
           ? 'Back behind the wainscot'
           : 'Mice on the tablecloth';
-    d.querySelector('.story').textContent =
+    d.querySelector('.story')!.textContent =
       won && this.chapter?.won
         ? this.chapter.won
         : end
@@ -414,7 +497,7 @@ class Game {
               army: won ? 'There is nobody left to fight.' : 'There is nobody left to send.',
             }[why];
     if (!won) this.losses++;
-    const tip = d.querySelector('.tip');
+    const tip = d.querySelector<HTMLElement>('.tip')!;
     tip.hidden = won || !this.chapter?.check || this.losses < 2;
     if (!tip.hidden) tip.textContent = advice(this.world);
     const rows = [
@@ -424,11 +507,11 @@ class Game {
       ['Villages taken', S[this.you].taken],
       ['Sugar spent', Math.round(S[this.you].spent)],
     ];
-    d.querySelector('dl').innerHTML = rows
+    d.querySelector('dl')!.innerHTML = rows
       .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
       .join('');
     const next = $('#o-next');
-    next.hidden = !(this.chapter && won) || end;
+    next.hidden = !(this.chapter && won) || end!;
     $('#o-again').textContent = won ? 'Play it again' : 'Try again';
     $('#o-new').hidden = !!this.chapter;
     $('#o-link').hidden = !!this.chapter;
@@ -441,7 +524,7 @@ class Game {
   }
 
   // ---------- dialogs ----------
-  dialog(name) {
+  dialog(name: Dialog) {
     this.closeDialog(true);
     this.open = name;
     const d = $(`#d-${name}`);
@@ -449,10 +532,10 @@ class Game {
     $('#shade').hidden = false;
     this.hud?.tip(null);
     if (name === 'menu') {
-      $('#v-music').value = this.save.music;
-      $('#v-sound').value = this.save.sound;
+      $<HTMLInputElement>('#v-music').value = String(this.save.music);
+      $<HTMLInputElement>('#v-sound').value = String(this.save.sound);
     }
-    d.querySelector('.main')?.focus({ preventScroll: true });
+    d.querySelector<HTMLElement>('.main')?.focus({ preventScroll: true });
   }
   closeDialog(swap = false) {
     if (!this.open) return false;
@@ -475,11 +558,11 @@ class Game {
   }
 
   screens() {
-    const on = (q, fn) =>
-      $(q).addEventListener('click', (e) => {
+    const on = (q: string, fn: () => void) =>
+      $(q).addEventListener('click', () => {
         this.wake();
         this.audio.sound('card');
-        fn(e);
+        fn();
       });
     document.addEventListener('pointerdown', () => this.wake());
     document.addEventListener('keydown', () => this.wake());
@@ -503,26 +586,26 @@ class Game {
       this.drawSetup();
     });
     $('#s-seed').addEventListener('change', (e) => {
-      this.pick.seed = clamp(parseInt(e.target.value, 10) || 1, 1, 99999999);
+      this.pick.seed = clamp(parseInt((e.target as HTMLInputElement).value, 10) || 1, 1, 99999999);
       this.drawSetup();
     });
     on('#m-back', () => this.closeDialog());
-    on('#m-again', () => this.start(this.last));
+    on('#m-again', () => this.start(this.last!));
     on('#m-help', () => this.dialog('help'));
     on('#m-leave', () => this.leave());
     on('#h-close', () => this.closeDialog());
     on('#b-begin', () => this.closeDialog());
-    on('#o-next', () => this.start({ chapter: this.last.chapter + 1 }));
-    on('#o-again', () => this.start(this.last));
+    on('#o-next', () => this.start({ chapter: this.last!.chapter! + 1 }));
+    on('#o-again', () => this.start(this.last!));
     on('#o-new', () => this.start({ ...this.last, seed: Math.floor(Math.random() * 9000) + 1000 }));
     on('#o-leave', () => this.leave());
     on('#o-link', () => this.share());
     for (const [q, k] of [
       ['#v-music', 'music'],
       ['#v-sound', 'sound'],
-    ])
+    ] as const)
       $(q).addEventListener('input', (e) => {
-        this.save[k] = Number(e.target.value);
+        this.save[k] = Number((e.target as HTMLInputElement).value);
         this.keep();
         this.audio.volume({ [k]: this.save[k] });
       });
@@ -552,22 +635,22 @@ class Game {
       $('#s-foes').append(b);
     });
   }
-  face(key) {
+  face(key: string) {
     const c = document.createElement('canvas'),
       f = this.faces[key];
     c.width = f.width;
     c.height = f.height;
-    c.getContext('2d').drawImage(f, 0, 0);
+    c.getContext('2d')!.drawImage(f, 0, 0);
     return c;
   }
   drawSetup() {
-    const mark = (b, v) => {
+    const mark = (b: HTMLElement, v: boolean) => {
       b.classList.toggle('on', v);
-      b.setAttribute('aria-pressed', v);
+      b.setAttribute('aria-pressed', String(v));
     };
     $$('#s-sides button').forEach((b, i) => mark(b, i === this.pick.side));
     $$('#s-foes button').forEach((b, i) => mark(b, i === this.pick.foe));
-    $('#s-seed').value = this.pick.seed;
+    $<HTMLInputElement>('#s-seed').value = String(this.pick.seed);
     const d = today();
     $('#s-today').textContent =
       `Today’s board, ${d % 100} ${MONTHS[(Math.floor(d / 100) % 100) - 1]}`;
@@ -597,12 +680,12 @@ class Game {
     this.title();
   }
   async share() {
-    const url = `${location.origin}${location.pathname}?board=${this.last.seed}&foe=${this.last.foe}&side=${this.last.side}`;
+    const url = `${location.origin}${location.pathname}?board=${this.last!.seed}&foe=${this.last!.foe}&side=${this.last!.side}`;
     try {
       await navigator.clipboard.writeText(url);
       $('#o-link').textContent = 'Link copied';
     } catch {
-      $('#o-link').textContent = `Board ${this.last.seed}`;
+      $('#o-link').textContent = `Board ${this.last!.seed}`;
     }
     setTimeout(() => {
       $('#o-link').textContent = 'Copy a link to this board';
@@ -618,7 +701,7 @@ class Game {
     this.audio.sound('pick');
     if (v) this.did('pause');
   }
-  pace(d) {
+  pace(d: number) {
     const all = [0.5, 1, 2, 3];
     let i = all.indexOf(this.rate);
     i = d ? clamp(i + d, 0, 3) : (i + 1) % 4;
@@ -627,7 +710,7 @@ class Game {
     this.hud.note(`Speed ×${this.rate === 0.5 ? '½' : this.rate}`);
   }
   drawBar() {
-    const swap = (q, k) => {
+    const swap = (q: string, k: IconKey) => {
       const b = $(q);
       if (b.dataset.now === k) return;
       b.dataset.now = k;
@@ -650,7 +733,7 @@ class Game {
     const c = this.world.castles[this.you];
     this.cam.go({ x: c.x * 0.7, z: c.z * 0.75 });
   }
-  train(type) {
+  train(type: UnitKey) {
     if (!this.playing) return;
     if (!this.hud.offers(type)) return;
     const why = this.world.train(this.you, type);
@@ -662,7 +745,7 @@ class Game {
       this.did('train');
     }
   }
-  loop(type) {
+  loop(type: UnitKey) {
     if (!this.playing || !this.has('loop') || !this.hud.offers(type) || UNITS[this.you][type].one)
       return;
     const on = this.world.repeat(this.you, type, !this.world.sides[this.you].repeat.includes(type));
@@ -675,7 +758,7 @@ class Game {
     this.hud.refresh();
     if (on) this.did('repeat');
   }
-  untrain(type) {
+  untrain(type: UnitKey) {
     for (const site of this.world.sites(this.you)) {
       const i = site.queue.findLastIndex((q) => q.type === type);
       if (i >= 0) {
@@ -686,7 +769,7 @@ class Game {
       }
     }
   }
-  build(v, what) {
+  build(v: Village, what: BuildKey) {
     const why = this.world.build(this.you, v.id, what);
     if (why) {
       this.hud.note(why);
@@ -696,9 +779,9 @@ class Game {
       this.did('build');
     }
   }
-  arm(key) {
+  arm(key: PowerKey) {
     if (!this.playing || !this.has('magic')) return;
-    const P = POWERS.find((p) => p.key === key),
+    const P = POWERS.find((p) => p.key === key)!,
       S = this.world.sides[this.you];
     if (this.controls.aiming !== key && S.candles < P.cost) {
       this.hud.note(`${named(P.name, this.you)} needs ${P.cost} candles`);
@@ -708,7 +791,7 @@ class Game {
     this.controls.aim(key);
     this.audio.sound('pick');
   }
-  cast(key, x, z) {
+  cast(key: PowerKey, x: number, z: number) {
     const why = this.world.cast(this.you, key, x, z);
     if (why) {
       this.hud.note(why);
@@ -718,26 +801,26 @@ class Game {
     this.controls.aim(null);
     this.did('cast');
   }
-  rally(home, [x, z]) {
+  rally(home: Castle, [x, z]: Point) {
     if (!this.world.board.tileAt(x, z)) return;
     home.rally = this.world.board.settle(x, z);
     this.stage.ping(x, z, 'go');
     this.audio.sound('order');
     this.hud.note('New squads will gather there');
   }
-  say(what, squad) {
+  say(what: Verb | 'pick' | 'halt', squad?: Squad) {
     this.audio.sound(
       what === 'pick' ? 'pick' : what === 'attack' ? 'attack' : what === 'take' ? 'take' : 'order',
     );
     if (what === 'pick' && squad?.side === 1) this.audio.sound('squeak', 1, 0);
   }
-  did(what, o = {}) {
+  did(what: Deed, o: How = {}) {
     this.coach.did(o.width ? 'line' : what);
     if (o.width) this.coach.did(what);
   }
 
   // ---------- what the battle sounds like ----------
-  sound(name, x, z, k = 1) {
+  sound(name: SoundName, x: number, z: number, k = 1) {
     const c = this.cam.now,
       d = Math.hypot(x - c.x, z - c.z),
       near = clamp(1.25 - d / (8 + c.dist * 0.9), 0, 1) * clamp(1.25 - c.dist / 75, 0.35, 1) * k,
@@ -748,9 +831,9 @@ class Game {
       clamp(r / (c.dist * 0.6), -0.9, 0.9),
     );
   }
-  hear(e) {
-    const S = (n, k) => this.sound(n, e.x, e.z, k),
-      A = (n) => this.state === 'play' && this.audio.sound(n),
+  hear(e: Happening) {
+    const S = (n: SoundName, k?: number) => this.sound(n, e.x!, e.z!, k),
+      A = (n: SoundName) => this.state === 'play' && this.audio.sound(n),
       mine = e.side === this.you;
     if (e.k === 'hit') {
       S('hit');
@@ -778,7 +861,11 @@ class Game {
       S('crash');
       if (e.side) S('glass');
     } else if (e.k === 'cast') {
-      S({ rush: 'rush', frost: 'frost', gift: e.side ? 'dig' : 'bells', drop: 'whistle' }[e.key]);
+      S(
+        (
+          { rush: 'rush', frost: 'frost', gift: e.side ? 'dig' : 'bells', drop: 'whistle' } as const
+        )[e.key],
+      );
     }
   }
 
@@ -801,7 +888,7 @@ class Game {
       this.finish();
     }
   }
-  frame(dt, real) {
+  frame(dt: number, real: number) {
     if (this.state === 'load') return;
     const w = this.world,
       run =

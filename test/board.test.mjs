@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Board } from '../src/sim/board.js';
-import { arrange, faceAcross } from '../src/sim/arrange.js';
-import { UNITS } from '../src/sim/units.js';
+import { Board } from '../src/sim/board.ts';
+import { arrange, faceAcross } from '../src/sim/arrange.ts';
+import { UNITS } from '../src/sim/units.ts';
 
 test('three hundred boards are fair, and everywhere can be reached', () => {
   for (let seed = 1; seed <= 300; seed++) {

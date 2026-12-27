@@ -1,15 +1,31 @@
 // Everything printed: the hand of cards, the map, the labels at the pointer and the flags above the squads.
-import { UNITS, ORDER, POWERS, BUILDS, RULES, SIDES, BONUS, named } from '../sim/units.js';
-import { HALF_W, HALF_H, R as TILE } from '../sim/board.js';
-import { ICON, svg } from './icons.js';
+import { UNITS, ORDER, POWERS, BUILDS, RULES, SIDES, BONUS, named } from '../sim/units.ts';
+import { HALF_W, HALF_H, R as TILE } from '../sim/board.ts';
+import { ICON, svg, type IconKey } from './icons.ts';
+import type { Game } from '../main.ts';
+import type {
+  Building,
+  BuildKey,
+  Happening,
+  Kind,
+  Point,
+  Power,
+  PowerKey,
+  ScreenPoint,
+  Side,
+  Squad,
+  Unit,
+  UnitKey,
+  Village,
+} from '../sim/types.ts';
 
-const $ = (q) => document.querySelector(q),
-  clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`,
-  clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const $ = <T extends HTMLElement = HTMLElement>(q: string) => document.querySelector<T>(q)!,
+  clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`,
+  clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const KEYS = ['Z', 'X', 'C', 'V', 'B', 'N'],
   MAGIC = ['R', 'T', 'G', 'Y'],
   PATHS = Object.fromEntries(Object.entries(ICON).map(([k, d]) => [k, new Path2D(d)]));
-const LAND = {
+const LAND: Record<Kind, string> = {
   field: '#e6e4ee',
   forest: '#3e7660',
   hill: '#fbf7ef',
@@ -18,29 +34,64 @@ const LAND = {
   village: '#f0d9b0',
   castle: '#f0d9b0',
 };
-const put = (el, s) => {
+const put = (el: HTMLElement, s: string) => {
   if (el.textContent !== s) el.textContent = s;
 };
+type Tone = '' | 'good' | 'bad';
+interface Card {
+  type: UnitKey;
+  b: HTMLButtonElement;
+  u: Unit;
+  loop: HTMLButtonElement | null;
+  line: HTMLElement;
+  count: HTMLElement;
+}
 
 export class Hud {
-  constructor(game) {
+  g: Game;
+  marks: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  map: HTMLCanvasElement;
+  mapCtx: CanvasRenderingContext2D;
+  /** The board, drawn once; the map puts the rest on top. */
+  land!: HTMLCanvasElement;
+  mapping?: boolean;
+  /** Where the last alert was. */
+  last: Point | null;
+  pulses: { x: number; z: number; t: number; kind: Tone }[];
+  slow: number;
+  /** The village whose menu is open. */
+  town: Village | null;
+  townKey?: string | null;
+  chips: Map<number, { b: HTMLButtonElement; bar: HTMLElement; i: HTMLElement }>;
+  cards!: Card[];
+  powers?: { P: Power; b: HTMLButtonElement }[];
+  tipEl: HTMLElement;
+  tipKey?: string;
+  /** The card whose explanation is showing. */
+  over?: HTMLButtonElement | null;
+  alertOff?: number;
+  /** When each kind of news was last told. */
+  told?: Record<string, number>;
+
+  constructor(game: Game) {
     this.g = game;
-    this.marks = $('#marks');
-    this.ctx = this.marks.getContext('2d');
-    this.map = $('#map');
-    this.mapCtx = this.map.getContext('2d');
+    this.marks = $<HTMLCanvasElement>('#marks');
+    this.ctx = this.marks.getContext('2d')!;
+    this.map = $<HTMLCanvasElement>('#map');
+    this.mapCtx = this.map.getContext('2d')!;
     this.last = null;
     this.pulses = [];
     this.slow = 0;
     this.town = null;
     this.chips = new Map();
     this.tipEl = $('#tip');
-    for (const el of document.querySelectorAll('[data-icon]'))
-      el.insertAdjacentHTML('afterbegin', svg(el.dataset.icon));
-    const on = (q, fn) =>
+    for (const el of document.querySelectorAll<HTMLElement>('[data-icon]'))
+      el.insertAdjacentHTML('afterbegin', svg(el.dataset.icon as IconKey));
+    const on = (q: string, fn: () => void) =>
       $(q).addEventListener('click', (e) => {
-        e.currentTarget.blur();
-        fn(e);
+        (e.currentTarget as HTMLElement).blur();
+        fn();
       });
     on('#b-pause', () => game.pause());
     on('#b-speed', () => game.pace(0));
@@ -50,7 +101,7 @@ export class Hud {
     on('#b-all', () => game.controls.all());
     on('#b-halt', () => game.controls.halt());
     on('#alert', () => this.visit());
-    const move = (e) => {
+    const move = (e: PointerEvent) => {
       const [x, z] = this.fromMap(e);
       game.cam.go({ x, z });
     };
@@ -88,15 +139,15 @@ export class Hud {
     document.body.dataset.side = side ? 'mice' : 'toys';
     const hand = $('#hand');
     hand.replaceChildren();
-    this.cards = ORDER.filter((t) => !allow || allow.includes(t)).map((type) => {
+    this.cards = ORDER.filter((t) => !allow || allow.includes(t)).map((type): Card => {
       const u = UNITS[side][type],
         b = document.createElement('button');
       b.className = 'card unit';
       b.dataset.type = type;
       b.setAttribute('aria-label', `Train ${u.name}, ${u.cost} sugar`);
       b.innerHTML = `<canvas width="180" height="216"></canvas><span class="kind">${svg(type)}</span><kbd>${KEYS[ORDER.indexOf(type)]}</kbd><span class="cost">${svg('sugar')}<i>${u.cost}</i></span><span class="line"><b></b></span><span class="count"></span>`;
-      b.querySelector('canvas')
-        .getContext('2d')
+      b.querySelector('canvas')!
+        .getContext('2d')!
         .drawImage(g.faces[type + side], 0, 0, 180, 216);
       b.addEventListener('click', () => {
         b.blur();
@@ -110,7 +161,7 @@ export class Hud {
         const why = g.world.cannot(side, type),
           good = Object.entries(BONUS[type] ?? {})
             .filter(([, v]) => v > 1.2)
-            .map(([k]) => UNITS[1 - side][k].plural),
+            .map(([k]) => UNITS[1 - side][k as UnitKey].plural),
           bad = ORDER.filter((k) => (BONUS[k]?.[type] ?? 1) > 1.3).map(
             (k) => UNITS[1 - side][k].plural,
           );
@@ -119,14 +170,14 @@ export class Hud {
       const slot = document.createElement('div');
       slot.className = 'slot';
       slot.append(b);
-      let loop = null;
+      let loop: HTMLButtonElement | null = null;
       if (!u.one) {
         loop = document.createElement('button');
         loop.className = 'loop';
         loop.innerHTML = svg('loop');
         loop.setAttribute('aria-label', `Keep making ${u.name}`);
         loop.addEventListener('click', () => {
-          loop.blur();
+          loop!.blur();
           g.loop(type);
         });
         this.explain(
@@ -142,8 +193,8 @@ export class Hud {
         b,
         u,
         loop,
-        line: b.querySelector('.line b'),
-        count: b.querySelector('.count'),
+        line: b.querySelector<HTMLElement>('.line b')!,
+        count: b.querySelector<HTMLElement>('.count')!,
       };
     });
     const magic = $('#magic');
@@ -172,11 +223,11 @@ export class Hud {
     this.drawBoard();
     this.refresh();
   }
-  offers(type) {
+  offers(type: UnitKey) {
     const i = this.cards.findIndex((c) => c.type === type);
     return i >= 0 && this.g.has(i ? 'second' : 'cards');
   } // is that card on the table yet?
-  explain(b, html) {
+  explain(b: HTMLButtonElement, html: () => string) {
     b.addEventListener('pointerenter', (e) => {
       if (e.pointerType !== 'mouse') return;
       this.over = b;
@@ -197,7 +248,7 @@ export class Hud {
     b.addEventListener('pointerleave', off);
     b.addEventListener('click', off);
   }
-  tip(at, title, text = '', kind = '') {
+  tip(at: number[] | null, title = '', text = '', kind: Tone = '') {
     const t = this.tipEl;
     if (this.over) return;
     if (!at || !title) {
@@ -227,19 +278,19 @@ export class Hud {
       h = t.offsetHeight;
     t.style.transform = `translate(${at[0] + 20 + w > innerWidth ? at[0] - w - 14 : at[0] + 20}px, ${at[1] + 22 + h > innerHeight ? at[1] - h - 12 : at[1] + 22}px)`;
   }
-  note(text) {
+  note(text: string) {
     const n = $('#note');
     n.textContent = text;
     n.classList.remove('go');
     void n.offsetWidth;
     n.classList.add('go');
   }
-  lit(key) {
+  lit(key: PowerKey | null) {
     for (const { P, b } of this.powers ?? []) b.classList.toggle('on', P.key === key);
   }
 
   // ---------- villages ----------
-  openTown(v) {
+  openTown(v: Village) {
     if (v.owner === this.g.you && !this.g.has('shops')) return;
     if (v.owner !== this.g.you) {
       this.note(
@@ -272,7 +323,7 @@ export class Hud {
       el.innerHTML = `<h4>${v.making ? `Building: ${named(BUILDS[v.making].name, side)}` : v.build ? named(BUILDS[v.build].name, side) : v.grade === 2 ? 'Market village' : 'Village'}</h4>`;
       if (v.making) el.insertAdjacentHTML('beforeend', '<span class="line"><b></b></span>');
       else
-        for (const [k, B] of Object.entries(BUILDS)) {
+        for (const [k, B] of Object.entries(BUILDS) as [BuildKey, Building][]) {
           if (k === v.build) continue;
           const b = document.createElement('button');
           b.className = 'pick';
@@ -287,11 +338,11 @@ export class Hud {
         }
     }
     const line = $('#town .line b');
-    if (line) line.style.width = `${(1 - v.left / BUILDS[v.making].time) * 100}%`;
+    if (line) line.style.width = `${(1 - v.left / BUILDS[v.making!].time) * 100}%`;
   }
 
   // ---------- news ----------
-  alert(text, x, z, kind = '') {
+  alert(text: string, x: number, z: number, kind: Tone = '') {
     const a = $('#alert');
     this.last = [x, z];
     this.pulses.push({ x, z, t: 0, kind });
@@ -310,11 +361,11 @@ export class Hud {
     if (this.last)
       this.g.cam.go({ x: this.last[0], z: this.last[1], dist: Math.min(this.g.cam.want.dist, 17) });
   }
-  on(e) {
+  on(e: Happening) {
     const you = this.g.you,
       mine = e.side === you,
-      name = (t, s) => UNITS[s][t].name,
-      once = (k, gap) => {
+      name = (t: UnitKey, s: Side) => UNITS[s][t].name,
+      once = (k: string, gap: number) => {
         this.told ??= {};
         if (this.g.world.time - (this.told[k] ?? -99) < gap) return false;
         this.told[k] = this.g.world.time;
@@ -387,14 +438,16 @@ export class Hud {
     put($('#army i'), `${w.army(g.you)}/${RULES.cap}`);
     put($('#land i'), `${w.held(g.you)}`);
     put($('#clock'), clock(w.time));
-    [
-      [g.you, '#hp-us'],
-      [1 - g.you, '#hp-them'],
-    ].forEach(([s, q]) => {
+    (
+      [
+        [g.you, '#hp-us'],
+        [1 - g.you, '#hp-them'],
+      ] as [Side, string][]
+    ).forEach(([s, q]) => {
       const c = w.castles[s],
         k = Math.max(0, c.hp / c.max);
       $(q).style.width = `${k * 100}%`;
-      $(q).parentElement.classList.toggle('hurt', w.time - c.hurt < 1.2);
+      $(q).parentElement!.classList.toggle('hurt', w.time - c.hurt < 1.2);
     });
     if (g.chapter) {
       const G = w.goal,
@@ -435,7 +488,7 @@ export class Hud {
       const why = w.cannot(g.you, c.type);
       const again = S.repeat.includes(c.type);
       c.loop?.classList.toggle('on', again);
-      c.loop?.setAttribute('aria-pressed', again);
+      c.loop?.setAttribute('aria-pressed', String(again));
       c.b.classList.toggle('again', again);
       c.b.classList.toggle('off', !!why);
       c.b.classList.toggle('locked', !!why && why !== 'Not enough sugar');
@@ -449,12 +502,12 @@ export class Hud {
           }
         });
       put(c.count, n ? String(n) : '');
-      c.line.parentElement.classList.toggle('on', n > 0);
+      c.line.parentElement!.classList.toggle('on', n > 0);
       c.line.style.width = `${best * 100}%`;
     }
     $('#candles b').style.width = `${S.candles}%`;
     put($('#candles i'), String(Math.floor(S.candles)));
-    for (const { P, b } of this.powers) b.classList.toggle('off', S.candles < P.cost);
+    for (const { P, b } of this.powers!) b.classList.toggle('off', S.candles < P.cost);
     this.strip();
     this.drawTown();
     void f;
@@ -483,7 +536,7 @@ export class Hud {
           g.say('pick', s);
         });
         box.append(b);
-        c = { b, bar: b.querySelector('b'), i: b.querySelector('i') };
+        c = { b, bar: b.querySelector('b')!, i: b.querySelector('i')! };
         this.chips.set(s.id, c);
       }
       const left = s.type === 'hero' ? s.figs[0].hp / s.u.hp : s.figs.length / s.u.n;
@@ -499,7 +552,7 @@ export class Hud {
   }
 
   // ---------- every frame ----------
-  frame(dt) {
+  frame(dt: number) {
     this.slow += dt;
     if (this.slow > 0.1) {
       this.slow = 0;
@@ -523,7 +576,7 @@ export class Hud {
       w = g.world;
     if (g.stage.dealing) return;
     const list = w.squads
-      .map((s) => {
+      .map((s): [Squad, ScreenPoint | null] => {
         const y = w.board.height(s.x, s.z),
           n = s.figs.length || 1,
           x = s.figs.reduce((a, f) => a + f.x, 0) / n,
@@ -531,7 +584,7 @@ export class Hud {
         return [s, g.cam.screen(x, y + (s.u.big ? 1.4 : 1.02), z, W, H)];
       })
       .filter(([, p]) => p && p[0] > -30 && p[1] > -30 && p[0] < W + 30 && p[1] < H + 30)
-      .sort((a, b) => b[1][2] - a[1][2]);
+      .sort((a, b) => b[1]![2] - a[1]![2]) as [Squad, ScreenPoint][];
     for (const s of w.squads) s.badge = null;
     for (const [s, p] of list) {
       s.badge = p;
@@ -560,7 +613,7 @@ export class Hud {
       c.fillStyle = 'rgba(255,214,130,.13)';
       c.lineWidth = 1.5;
       c.setLineDash([7, 5]);
-      const r = [
+      const r: [number, number, number, number] = [
         Math.min(b[0], b[2]),
         Math.min(b[1], b[3]),
         Math.abs(b[2] - b[0]),
@@ -578,7 +631,14 @@ export class Hud {
         el.style.transform = `translate(${clamp(p[0] + 34, 8, W - el.offsetWidth - 8)}px, ${clamp(p[1] - el.offsetHeight / 2, 60, H - el.offsetHeight - 8)}px)`;
     }
   }
-  icon(c, name, x, y, size, col) {
+  icon(
+    c: CanvasRenderingContext2D,
+    name: IconKey,
+    x: number,
+    y: number,
+    size: number,
+    col: string,
+  ) {
     c.save();
     c.translate(x - size / 2, y - size / 2);
     c.scale(size / 24, size / 24);
@@ -586,7 +646,7 @@ export class Hud {
     c.fill(PATHS[name], 'evenodd');
     c.restore();
   }
-  flag(c, s, [x, y], sel) {
+  flag(c: CanvasRenderingContext2D, s: Squad, [x, y]: ScreenPoint, sel: boolean) {
     const run = s.mode === 'rout',
       r = (sel ? 14 : 11.5) * (innerHeight < 500 ? 0.8 : 1),
       left = s.type === 'hero' ? s.figs[0].hp / s.u.hp : s.figs.length / s.u.n;
@@ -628,14 +688,14 @@ export class Hud {
   }
 
   // ---------- the map ----------
-  toMap(x, z) {
+  toMap(x: number, z: number): [x: number, y: number] {
     const t = this.g.you ? -1 : 1;
     return [
       (0.5 + (t * x) / (HALF_W * 2 + 1)) * this.map.width,
       (0.5 + (t * z) / (HALF_H * 2 + 1)) * this.map.height,
     ];
   }
-  fromMap(e) {
+  fromMap(e: PointerEvent): Point {
     const r = this.map.getBoundingClientRect(),
       t = this.g.you ? -1 : 1;
     return [
@@ -650,7 +710,7 @@ export class Hud {
     m.height = Math.round((420 * (HALF_H * 2 + 1)) / (HALF_W * 2 + 1));
     cv.width = m.width;
     cv.height = m.height;
-    const c = cv.getContext('2d'),
+    const c = cv.getContext('2d')!,
       s = (TILE / (HALF_W * 2 + 1)) * m.width * 0.97;
     for (const t of this.g.world.board.tiles) {
       const [x, y] = this.toMap(t.x, t.z);
@@ -726,7 +786,7 @@ export class Hud {
       c.strokeStyle = 'rgba(60,24,18,.75)';
       c.lineWidth = 3;
       c.beginPath();
-      pts.forEach((p) => c.lineTo(...this.toMap(...p)));
+      pts.forEach((p) => c.lineTo(...this.toMap(...p!)));
       c.closePath();
       c.stroke();
     }

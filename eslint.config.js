@@ -1,16 +1,26 @@
 import js from '@eslint/js';
 import globals from 'globals';
+import ts from 'typescript-eslint';
+
+// A name starting with _ is unused on purpose.
+const unused = ['error', { varsIgnorePattern: '^_', argsIgnorePattern: '^_' }];
 
 export default [
-  { ignores: ['.shots/'] },
+  { ignores: ['.shots/', 'dist/'] },
   js.configs.recommended,
-  // A name starting with _ is unused on purpose.
-  { rules: { 'no-unused-vars': ['error', { varsIgnorePattern: '^_', argsIgnorePattern: '^_' }] } },
-  // src/sim gets no browser globals: the rules of the game must not touch the page.
+  { rules: { 'no-unused-vars': unused } },
+  ...ts.configs.recommended.map((c) => ({ ...c, files: ['src/**/*.ts'] })),
   {
-    files: ['src/**/*.js'],
-    ignores: ['src/sim/**'],
-    languageOptions: { globals: globals.browser },
+    files: ['src/**/*.ts'],
+    rules: {
+      'no-unused-vars': 'off',
+      '@typescript-eslint/no-unused-vars': unused,
+      // `a ? b() : c()` and `a && b()` are fine as statements, as they are in the rest of the code.
+      '@typescript-eslint/no-unused-expressions': 'off',
+    },
   },
+  // The type check knows every name, so ESLint needn't. Except here: the rules of the game must not touch the page,
+  // and this fails on any name that belongs to the browser.
+  { files: ['src/sim/**'], rules: { 'no-undef': 'error' } },
   { files: ['tools/**', 'test/**'], languageOptions: { globals: globals.node } },
 ];

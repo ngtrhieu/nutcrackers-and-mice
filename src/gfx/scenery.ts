@@ -1,7 +1,8 @@
 // Everything that is not a playing piece: the tiles, castles, villages, trees, and what else is lying on the table.
-import { MAT, mix } from './kit.js';
-import { R, hexNorm, rng } from '../sim/board.js';
-import { HALF_W, HALF_H } from '../sim/board.js';
+import { MAT, mix, type Builder, type Colour, type Vec3 } from './kit.ts';
+import type { Kind, Point, Rand } from '../sim/types.ts';
+import { R, hexNorm, rng } from '../sim/board.ts';
+import { HALF_W, HALF_H } from '../sim/board.ts';
 
 const TAU = Math.PI * 2,
   B = MAT.bare,
@@ -21,11 +22,11 @@ const GOLD = '#e9b44c',
   CHEESE = '#f2bd45',
   RIND = '#d9922b';
 const BULBS = ['#ff4b38', '#ffc24a', '#49d08a', '#58a8ff', '#ff8ad0'];
-const corner = (i, r) => [Math.sin((i / 6) * TAU) * r, Math.cos((i / 6) * TAU) * r];
+const corner = (i: number, r: number) => [Math.sin((i / 6) * TAU) * r, Math.cos((i / 6) * TAU) * r];
 
 // ---------- the tiles ----------
 export const TILE_H = 0.22;
-const TONE = {
+const TONE: Record<Kind, string> = {
   field: '#f1f5fb',
   forest: '#dfe9ec',
   hill: '#f3f5fa',
@@ -34,12 +35,12 @@ const TONE = {
   village: '#f5f0ea',
   castle: '#efe7e2',
 };
-export function tile(b, kind, height) {
+export function tile(b: Builder, kind: Kind, height: (x: number, z: number) => number) {
   const N = 14,
     r = R * 0.992,
     ice = kind === 'pond',
     col = TONE[kind],
-    at = (i, j, k) => {
+    at = (i: number, j: number, k: number): Vec3 => {
       // a sixth at a time
       const a = corner(k, r),
         c = corner(k + 1, r),
@@ -49,13 +50,13 @@ export function tile(b, kind, height) {
         z = a[1] * u + c[1] * v;
       return [x, height(x, z), z];
     };
-  const nor = (p) => {
+  const nor = (p: Vec3): Vec3 => {
     const e = 0.06,
       dx = height(p[0] + e, p[2]) - height(p[0] - e, p[2]),
       dz = height(p[0], p[2] + e) - height(p[0], p[2] - e);
     return [-dx, 2 * e, -dz];
   };
-  const put = (q) =>
+  const put = (q: [Vec3, Vec3, Vec3]) =>
     b.tri(
       ...q,
       col,
@@ -94,7 +95,7 @@ export function tile(b, kind, height) {
   b.star(0, -TILE_H - 0.004, 0, 0.001, GOLD);
 }
 
-export function conifer(b, r, h, { lights = false } = {}) {
+export function conifer(b: Builder, r: Rand, h: number, { lights = false } = {}) {
   const tiers = h > 1.5 ? 5 : 4,
     w = h * 0.32,
     seg = 12,
@@ -111,10 +112,10 @@ export function conifer(b, r, h, { lights = false } = {}) {
         c = spin + k + ((i + 1) / seg) * TAU,
         ra = i % 2 ? rad : rad * 0.8,
         rc = i % 2 ? rad * 0.8 : rad,
-        pa = [Math.cos(a) * ra, y0 - (i % 2 ? h * 0.025 : 0), Math.sin(a) * ra],
-        pc = [Math.cos(c) * rc, y0 - (i % 2 ? 0 : h * 0.025), Math.sin(c) * rc],
-        na = [Math.cos(a), 0.55, Math.sin(a)],
-        nc = [Math.cos(c), 0.55, Math.sin(c)];
+        pa: Vec3 = [Math.cos(a) * ra, y0 - (i % 2 ? h * 0.025 : 0), Math.sin(a) * ra],
+        pc: Vec3 = [Math.cos(c) * rc, y0 - (i % 2 ? 0 : h * 0.025), Math.sin(c) * rc],
+        na: Vec3 = [Math.cos(a), 0.55, Math.sin(a)],
+        nc: Vec3 = [Math.cos(c), 0.55, Math.sin(c)];
       b.tri(pa, pc, [0, top, 0], green, B, 0, [
         na,
         nc,
@@ -122,12 +123,12 @@ export function conifer(b, r, h, { lights = false } = {}) {
       ]);
       b.tri(pa, pc, [0, y0 + h * 0.03, 0], mix(green, '#0c2a24', 0.6), B);
       const s = 0.4,
-        lie = (p, j) => {
+        lie = (p: Vec3, j: number): Vec3 => {
           const g = 0.8 - (j % 2) * 0.13;
           return [p[0] * g, y0 + (top - y0) * (1 - g) + 0.004, p[2] * g];
         },
-        qa = [pa[0] * s, y0 + (top - y0) * (1 - s), pa[2] * s],
-        qc = [pc[0] * s, y0 + (top - y0) * (1 - s), pc[2] * s],
+        qa: Vec3 = [pa[0] * s, y0 + (top - y0) * (1 - s), pa[2] * s],
+        qc: Vec3 = [pc[0] * s, y0 + (top - y0) * (1 - s), pc[2] * s],
         q = h * 0.03;
       b.quad(
         lie(pa, i),
@@ -155,7 +156,7 @@ export function conifer(b, r, h, { lights = false } = {}) {
   }
   if (lights) b.star(0, h + 0.1, 0, h * 0.09, '#ffd98a', MAT.bulb, 0);
 }
-export function peak(b, r) {
+export function peak(b: Builder, r: Rand) {
   const list = [
     [0, 0, 1.75, 2.5],
     [-0.95, 0.55, 1.15, 1.35],
@@ -174,7 +175,7 @@ export function peak(b, r) {
         [0, 1],
       ],
       p = rings.map(([q, y]) =>
-        [...Array(seg)].map((_, i) => {
+        [...Array(seg)].map((_, i): Vec3 => {
           const a = spin + (i / seg) * TAU + (r() - 0.5) * 0.35,
             k = q * w * (0.8 + r() * 0.36);
           return [x + Math.cos(a) * k, y * h * (0.93 + r() * 0.14) - 0.03, z + Math.sin(a) * k];
@@ -191,7 +192,16 @@ export function peak(b, r) {
 }
 
 // ---------- bits of buildings ----------
-const win = (b, x, y, z, w, h, ry = 0, tint = '#ffc766') =>
+const win = (
+  b: Builder,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  ry = 0,
+  tint = '#ffc766',
+) =>
   b.at(
     x,
     y,
@@ -212,8 +222,8 @@ const win = (b, x, y, z, w, h, ry = 0, tint = '#ffc766') =>
     },
     { ry },
   );
-const swag = (b, a, c, sag, n = 10) => {
-  const p = (t) => [
+const swag = (b: Builder, a: Vec3, c: Vec3, sag: number, n = 10) => {
+  const p = (t: number): Vec3 => [
     a[0] + (c[0] - a[0]) * t,
     a[1] + (c[1] - a[1]) * t - Math.sin(t * Math.PI) * sag,
     a[2] + (c[2] - a[2]) * t,
@@ -224,7 +234,7 @@ const swag = (b, a, c, sag, n = 10) => {
     b.gem(q[0], q[1] - 0.03, q[2], 0.03, BULBS[i % 5], MAT.bulb, 0.1 + ((i * 37) % 9) / 10);
   }
 };
-const banner = (b, x, y, z, h = 0.5, l = 0.34) => {
+const banner = (b: Builder, x: number, y: number, z: number, h = 0.5, l = 0.34) => {
   b.cyl(x, y, z, 0.014, 0.012, h, 6, GOLD, M);
   b.ball(x, y + h + 0.015, z, 0.026, GOLD, M, 0, 7);
   const n = 5;
@@ -242,15 +252,21 @@ const banner = (b, x, y, z, h = 0.5, l = 0.34) => {
     );
   }
 };
-const ring = (y, rad, n, fn, from = 0) => {
+const ring = (
+  y: number,
+  rad: number,
+  n: number,
+  fn: (x: number, y: number, z: number, turn: number, i: number) => void,
+  from = 0,
+) => {
   for (let i = 0; i < n; i++) {
     const a = from + (i / n) * TAU;
     fn(Math.sin(a) * rad, y, Math.cos(a) * rad, a, i);
   }
 };
 
-export const SCENERY = {
-  castle0(b) {
+export const SCENERY: Record<string, (b: Builder) => void> = {
+  castle0(b: Builder) {
     // painted blocks, stacked by someone who has done this before
     const wall = '#f0e2c8',
       red = '#c9443a';
@@ -279,7 +295,7 @@ export const SCENERY = {
       { smooth: false, from: TAU / 16, to: (TAU * 17) / 16 },
     );
     ring(0.95, 1.1, 16, (x, y, z, a) => b.box(x, y, z, 0.2, 0.13, 0.12, wall, MAT.matte, 0, a));
-    const tower = (x, z, w, h, cone) => {
+    const tower = (x: number, z: number, w: number, h: number, cone: number) => {
       b.cyl(x, 0.1, z, w, w * 0.95, h, 14, wall, B);
       for (const y of [0.3, 0.72]) b.cyl(x, 0.1 + h * y, z, w * 1.03, w * 1.03, 0.07, 14, red, B);
       b.cyl(x, 0.1 + h, z, w * 1.22, w * 1.22, 0.08, 14, red, MAT.matte);
@@ -439,7 +455,7 @@ export const SCENERY = {
       win(b, s * 0.33, 1.25, 0.37, 0.12, 0.18);
     }
   },
-  castle1(b) {
+  castle1(b: Builder) {
     // two good cheeses, some sewing things, and no cat
     b.cyl(0, 0, 0, 1.52, 1.46, 0.12, 24, '#8d7d70', MAT.matte);
     b.lathe(
@@ -454,7 +470,7 @@ export const SCENERY = {
       [RIND, CHEESE, RIND, CHEESE],
       B,
     );
-    const holes = (rad, y0, y1, n, k) => {
+    const holes = (rad: number, y0: number, y1: number, n: number, k: number) => {
       for (let i = 0; i < n; i++) {
         const a = i * 2.4 + k,
           y = y0 + ((i * 0.618) % 1) * (y1 - y0),
@@ -499,7 +515,7 @@ export const SCENERY = {
       B,
     );
     holes(0.903, 1.2, 1.62, 11, 0.2);
-    const spool = (x, z, h, y = 0.1, k = 1) =>
+    const spool = (x: number, z: number, h: number, y = 0.1, k = 1) =>
       b.at(
         x,
         y,
@@ -612,7 +628,7 @@ export const SCENERY = {
       b.gem(Math.sin(a) * s, 1.07, Math.cos(a) * s, 0.03, SNOW, B);
     }
   },
-  house(b) {
+  house(b: Builder) {
     // gingerbread, with somebody in
     b.cyl(0, 0, 0, 0.78, 0.74, 0.07, 18, '#e9e4e0', MAT.matte);
     const w = 0.86,
@@ -622,10 +638,10 @@ export const SCENERY = {
     for (const z of [d / 2, -d / 2])
       b.tri([-w / 2, 0.06 + h, z], [w / 2, 0.06 + h, z], [0, 1.08, z], COOKIE, B);
     for (const s of [-1, 1]) {
-      const a = [s * (w / 2 + 0.09), 0.5, d / 2 + 0.09],
-        c = [s * (w / 2 + 0.09), 0.5, -d / 2 - 0.09],
-        e = [0, 1.13, -d / 2 - 0.09],
-        f = [0, 1.13, d / 2 + 0.09];
+      const a: Vec3 = [s * (w / 2 + 0.09), 0.5, d / 2 + 0.09],
+        c: Vec3 = [s * (w / 2 + 0.09), 0.5, -d / 2 - 0.09],
+        e: Vec3 = [0, 1.13, -d / 2 - 0.09],
+        f: Vec3 = [0, 1.13, d / 2 + 0.09];
       b.quad(a, c, e, f, '#8a4a26', B);
       b.snow(
         [a[0], a[1] + 0.03, a[2]],
@@ -675,7 +691,7 @@ export const SCENERY = {
       { g: 3 },
     );
   },
-  market(b) {
+  market(b: Builder) {
     // the big one in the middle
     const r = rng(77);
     b.cyl(0, 0, 0, 0.8, 0.76, 0.08, 20, '#e9e4e0', MAT.matte);
@@ -706,7 +722,7 @@ export const SCENERY = {
       ),
     );
   },
-  bakery(b) {
+  bakery(b: Builder) {
     b.at(-0.95, 0, -0.35, () => {
       b.lathe(
         [
@@ -732,7 +748,7 @@ export const SCENERY = {
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * TAU,
           c = ((i + 1) / 12) * TAU,
-          p = (t) => [
+          p = (t: number): Vec3 => [
             0.34 + Math.sin(t) * 0.12,
             0.7 + Math.cos(t) * 0.085 + Math.abs(Math.sin(t)) * 0.03,
             -0.06,
@@ -741,7 +757,7 @@ export const SCENERY = {
       }
     });
   },
-  tower(b) {
+  tower(b: Builder) {
     b.at(0.95, 0, -0.35, () => {
       for (const [x, z] of [
         [-1, -1],
@@ -794,13 +810,13 @@ export const SCENERY = {
       b.gem(0, 1.72, 0, 0.06, '#ffd48a', MAT.bulb, 0);
     });
   },
-  workshop(b) {
+  workshop(b: Builder) {
     b.at(-0.1, 0, -1.05, () => {
       b.box(0, 0, 0, 0.8, 0.42, 0.46, '#c9443a', B);
       for (let i = 0; i < 4; i++) b.box(-0.3 + i * 0.2, 0, 0.235, 0.02, 0.42, 0.01, CREAM, B);
       for (const s of [-1, 1]) {
-        const a = [-0.46, 0.38, s * 0.3],
-          c = [0.46, 0.38, s * 0.3];
+        const a: Vec3 = [-0.46, 0.38, s * 0.3],
+          c: Vec3 = [0.46, 0.38, s * 0.3];
         b.quad(a, c, [0.46, 0.68, 0], [-0.46, 0.68, 0], '#4a3a34', B);
         b.snow(
           [a[0], a[1] + 0.03, a[2]],
@@ -828,12 +844,12 @@ export const SCENERY = {
       });
     });
   },
-  pole(b) {
+  pole(b: Builder) {
     b.cyl(0, 0, 0, 0.09, 0.07, 0.08, 10, '#a99c94', MAT.matte);
     b.cyl(0, 0.06, 0, 0.024, 0.018, 1.75, 7, W, B, 0, { stripes: ['#e2a13f', '#fff0da'] });
     b.ball(0, 1.84, 0, 0.045, GOLD, M, 0, 8);
   },
-  flag(b) {
+  flag(b: Builder) {
     const n = 9,
       l = 0.68,
       h = 0.42;
@@ -848,7 +864,7 @@ export const SCENERY = {
       ]);
     }
   },
-  snowman(b) {
+  snowman(b: Builder) {
     b.ball(0, 0.2, 0, 0.26, SNOW, B, 0, 14, 0.9);
     b.ball(0, 0.55, 0, 0.18, SNOW, B, 0, 12);
     b.ball(0, 0.81, 0, 0.13, SNOW, B, 0, 12);
@@ -873,7 +889,7 @@ export const SCENERY = {
     );
     b.box(0.06, 0.52, 0.13, 0.05, 0.19, 0.02, RED, B);
   },
-  rocks(b) {
+  rocks(b: Builder) {
     const r = rng(5);
     for (const [x, z, s] of [
       [0, 0, 0.26],
@@ -881,7 +897,7 @@ export const SCENERY = {
       [-0.2, 0.24, 0.13],
     ]) {
       const p = [...Array(3)].map((_, k) =>
-        [...Array(7)].map((_, i) => {
+        [...Array(7)].map((_, i): Vec3 => {
           const a = (i / 7) * TAU + r() * 0.4,
             q = s * [1.1, 0.95, 0.4][k] * (0.85 + r() * 0.3);
           return [x + Math.cos(a) * q, s * [0, 0.5, 0.92][k], z + Math.sin(a) * q];
@@ -895,25 +911,25 @@ export const SCENERY = {
       for (let i = 0; i < 7; i++) b.tri(p[2][i], p[2][(i + 1) % 7], [x, s, z], '#7b7683', MAT.rock);
     }
   },
-  signpost(b) {
+  signpost(b: Builder) {
     for (let i = 0; i < 8; i++)
       b.cyl(0, i * 0.1, 0, 0.032, 0.032, 0.1, 8, i % 2 ? '#e2332a' : W, B);
-    let p = [0, 0.8, 0];
+    let p: Vec3 = [0, 0.8, 0];
     for (let i = 1; i <= 7; i++) {
       const a = (i / 7) * Math.PI * 1.1,
-        n = [0.12 - Math.cos(a) * 0.12, 0.8 + Math.sin(a) * 0.13, 0];
+        n: Vec3 = [0.12 - Math.cos(a) * 0.12, 0.8 + Math.sin(a) * 0.13, 0];
       b.bar(p, n, 0.06, i % 2 ? W : '#e2332a', B);
       p = n;
     }
     b.gem(0, 0.62, 0.05, 0.06, GREEN, B);
     b.gem(0.05, 0.63, 0.05, 0.03, RED, B);
   },
-  parcel(b) {
+  parcel(b: Builder) {
     for (const [x, z, s, c, k, ry] of [
       [0, 0, 0.26, RED, GOLD, 0.2],
       [0.3, 0.05, 0.19, GREEN, W, 0.8],
       [0.12, 0.27, 0.15, '#e2a13f', RED, 1.4],
-    ])
+    ] as [number, number, number, Colour, Colour, number][])
       b.at(
         x,
         0,
@@ -929,22 +945,22 @@ export const SCENERY = {
   },
 
   // ---------- falling, flying and thrown ----------
-  ball(b) {
+  ball(b: Builder) {
     b.ball(0, 0, 0, 0.1, '#8e3f8f', B, 0, 9);
     b.gem(0.04, 0.07, 0.05, 0.03, W, B);
   },
-  chunk(b) {
+  chunk(b: Builder) {
     b.ball(0, 0, 0, 0.11, CHEESE, B, 0, 7);
     b.gem(0.05, 0.06, 0.05, 0.04, '#c98a22', B);
   },
-  cork(b) {
+  cork(b: Builder) {
     b.ball(0, 0, 0, 0.032, '#ffe2a8', MAT.bulb, 0, 6);
   },
-  match(b) {
+  match(b: Builder) {
     b.bar([0, 0, -0.1], [0, 0, 0.08], 0.016, '#e8d3a0', B);
     b.ball(0, 0, 0.09, 0.026, '#ff8a2c', MAT.bulb, 0, 6);
   },
-  slipper(b) {
+  slipper(b: Builder) {
     const P = '#e67f9d',
       L = '#fbe3e8';
     const prof = [
@@ -993,7 +1009,7 @@ export const SCENERY = {
     b.ball(0, 0.56, 0.42, 0.2, L, MAT.felt, 0, 10);
     for (const s of [-1, 1]) b.ball(s * 0.28, 0.52, 0.42, 0.13, '#ffffff', MAT.felt, 0, 8, 0.7);
   },
-  bauble(b) {
+  bauble(b: Builder) {
     b.ball(0, 1, 0, 1, '#d8322c', M, 0, 26);
     b.lathe(
       [
@@ -1019,11 +1035,11 @@ export const SCENERY = {
       );
     }
   },
-  shard(b) {
+  shard(b: Builder) {
     b.tri([-0.12, 0, 0], [0.1, 0.02, 0.05], [0, 0.03, 0.16], '#d8322c', M);
     b.tri([-0.12, -0.012, 0], [0.1, 0.008, 0.05], [0, 0.018, 0.16], '#f6e6c8', M);
   },
-  sleigh(b) {
+  sleigh(b: Builder) {
     const S = '#c23a2e';
     b.box(0, 0.12, 0, 0.62, 0.28, 1.0, S, B);
     b.box(0, 0.4, -0.46, 0.62, 0.34, 0.08, S, B);
@@ -1086,7 +1102,7 @@ export const SCENERY = {
           b.bar([0, 0.4, -0.2], [-s * 0.24, 0.36, -0.9], 0.012, GOLD, B);
         });
   },
-  hole(b) {
+  hole(b: Builder) {
     b.poly(
       [...Array(18)].map((_, i) => {
         const a = (i / 18) * TAU,
@@ -1114,7 +1130,7 @@ export const SCENERY = {
     }
   },
   // ---------- drawn on top ----------
-  disc(b) {
+  disc(b: Builder) {
     const n = 28;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU,
@@ -1129,21 +1145,21 @@ export const SCENERY = {
       );
     }
   },
-  halo(b) {
+  halo(b: Builder) {
     const n = 40;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU,
         c = ((i + 1) / n) * TAU,
-        q = (t, r) => [Math.cos(t) * r, 0, Math.sin(t) * r];
+        q = (t: number, r: number): Vec3 => [Math.cos(t) * r, 0, Math.sin(t) * r];
       b.quad(q(a, 0.9), q(c, 0.9), q(c, 1), q(a, 1), W, MAT.over, 1);
       b.quad(q(a, 0.55), q(c, 0.55), q(c, 0.9), q(a, 0.9), W, MAT.over, [0, 0, 0.35, 0.35]);
     }
   },
-  arrow(b) {
+  arrow(b: Builder) {
     b.quad([-0.5, 0, -0.35], [0, 0, 0.1], [0, 0, 0.45], [-0.5, 0, 0], W, MAT.over, 1);
     b.quad([0.5, 0, -0.35], [0, 0, 0.1], [0, 0, 0.45], [0.5, 0, 0], W, MAT.over, 1);
   },
-  beam(b) {
+  beam(b: Builder) {
     const n = 16;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU,
@@ -1162,7 +1178,7 @@ export const SCENERY = {
 };
 
 // ---------- the table ----------
-export function table(b) {
+export function table(b: Builder) {
   const y = -0.95,
     n = 48;
   b.poly(
@@ -1179,7 +1195,7 @@ export function table(b) {
     t = 0.85,
     F = '#17402f';
   b.quad([-w, felt, h], [w, felt, h], [w, felt, -h], [-w, felt, -h], F, MAT.felt);
-  const rail = (x, z, l, ry) =>
+  const rail = (x: number, z: number, l: number, ry: number) =>
     b.at(
       x,
       0,
@@ -1228,11 +1244,11 @@ export function table(b) {
     b.ball(x * (w + 0.4), top + 0.05, z * (h + 0.4), 0.15, RED, M, 0, 12, 0.7);
   }
 }
-export function clutter(b) {
+export function clutter(b: Builder) {
   // set down at the start of the evening and forgotten
   const y = -0.95,
     r = rng(12);
-  const candle = (x, z, rad, h, col) =>
+  const candle = (x: number, z: number, rad: number, h: number, col: Colour) =>
     b.at(x, y, z, () => {
       b.lathe(
         [
@@ -1337,13 +1353,13 @@ export function clutter(b) {
         MAT.paper,
       );
       b.d.splice(-6 * 12);
-      const u = [
+      const u: Point[] = [
           [0, 0.5],
           [1, 0.5],
           [1, 1],
           [0, 1],
         ],
-        p = [
+        p: Vec3[] = [
           [-6.4, 1.104, 2.6],
           [6.4, 1.104, 2.6],
           [6.4, 1.104, -2.6],
@@ -1354,7 +1370,7 @@ export function clutter(b) {
     { ry: 0.06 },
   );
   // cards, a rulebook, and dice
-  const card = (x, z, ry, k, h = 0) =>
+  const card = (x: number, z: number, ry: number, k: number, h = 0) =>
     b.at(
       x,
       y + 0.02 + h,
@@ -1384,7 +1400,7 @@ export function clutter(b) {
   card(10, 20.8, -0.4, 2, 0.07);
   card(12.4, 21.4, 0.9, 3);
   for (let i = 0; i < 14; i++) card(17, 21.2, 0.05 + (i % 3) * 0.02, 3, i * 0.045);
-  const die = (x, z, ry, up) =>
+  const die = (x: number, z: number, ry: number, up: boolean) =>
     b.at(
       x,
       y,
@@ -1392,7 +1408,7 @@ export function clutter(b) {
       () => {
         b.box(0, 0, 0, 0.95, 0.95, 0.95, up ? '#c23a2e' : CREAM, B);
         const c = up ? W : INK,
-          dot = (px, py, pz) => b.ball(px, py, pz, 0.085, c, B, 0, 7);
+          dot = (px: number, py: number, pz: number) => b.ball(px, py, pz, 0.085, c, B, 0, 7);
         for (const [a, c2] of [
           [-1, -1],
           [1, 1],
@@ -1452,7 +1468,16 @@ export function clutter(b) {
     }
   });
   // presents behind the board, as big as houses
-  const gift = (x, z, w, h, d, c, k, ry) =>
+  const gift = (
+    x: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    c: Colour,
+    k: Colour,
+    ry: number,
+  ) =>
     b.at(
       x,
       y,
@@ -1463,7 +1488,7 @@ export function clutter(b) {
         b.box(0, 0, 0, w + 0.05, h + 0.04, d * 0.13, k, B);
         for (const s of [-1, 1])
           for (let i = 0; i < 8; i++) {
-            const p = (t) => [
+            const p = (t: number): Vec3 => [
               s * Math.sin(t * Math.PI) * w * 0.28,
               h +
                 0.05 +
@@ -1500,7 +1525,7 @@ export function clutter(b) {
         for (let i = 0; i < 230; i++) {
           const t = r(),
             s = r() < 0.5 ? -1 : 1,
-            q = [0, 1.6 * t, -l * t],
+            q: Vec3 = [0, 1.6 * t, -l * t],
             len = 0.7 + r() * 0.8 + t * 0.9;
           b.bar(
             q,
@@ -1533,7 +1558,7 @@ export function clutter(b) {
     [24.6, 18.8, 1.0, '#2f7f7b'],
     [23, -19.2, 0.9, GOLD],
     [-28, -14, 1.2, RED],
-  ]) {
+  ] as [number, number, number, Colour][]) {
     b.ball(x, y + s, z, s, c, M, 0, 20);
     b.at(x, y + s, z, () => {
       b.at(
@@ -1548,14 +1573,14 @@ export function clutter(b) {
     });
   }
 }
-function paper(b, p, u) {
-  const n = [
+function paper(b: Builder, p: Vec3[], u: Point[]) {
+  const n: Vec3[] = [
     [0, 1, 0],
     [0, 1, 0],
     [0, 1, 0],
     [0, 1, 0],
   ];
-  const tri = (i, j, k) => {
+  const tri = (i: number, j: number, k: number) => {
     for (const q of [i, j, k]) {
       const P = b.p(p[q]),
         N = b.n(n[q]);
@@ -1573,11 +1598,11 @@ export const LAMPS = [
   [-13, -20.6, 3],
 ]; // where the candles are
 
-export function print(cv) {
+export function print(cv: HTMLCanvasElement) {
   // the printed things: the box lid along the top, four cards along the bottom
   cv.width = 2048;
   cv.height = 1024;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d')!;
   g.fillStyle = '#7c211b';
   g.fillRect(0, 0, 2048, 512);
   const glow = g.createRadialGradient(1024, 270, 30, 1024, 270, 900);
@@ -1607,7 +1632,7 @@ export function print(cv) {
   g.fillText('A war game for the night before Christmas', 1024, 350);
   g.font = '500 36px Alegreya, Georgia, serif';
   g.fillText('For one player and one opponent  ·  Ages 6 to 134', 1024, 412);
-  const card = (k, col, sign, name) => {
+  const card = (k: number, col: string, sign: string, name: string) => {
     const x = k * 512;
     g.fillStyle = '#fff3dd';
     g.fillRect(x, 512, 512, 512);

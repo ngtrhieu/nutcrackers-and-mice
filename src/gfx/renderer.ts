@@ -2,7 +2,7 @@
 // about as much as a dozen. Per frame: shadows -> height map (soft occlusion) -> light field (candles and
 // flashes, as many as you like) -> table, board and figures -> depth of field -> bloom -> screen.
 // A trail map remembers every footprint until the snow has covered it.
-import { STRIDE } from './kit.js';
+import { STRIDE, type Vec3 } from './kit.ts';
 
 export const FIELD = [72, 54]; // what the height map, the light field and the trail map cover
 export const FLOATS = 16; // per instance: place+size, turn, anim, tint
@@ -133,7 +133,7 @@ void main(){ vec3 c=texture(uTex,vUv).rgb; if(uDof>0.){ vec4 b=texture(uBlur,vUv
 
 // ---------- matrices ----------
 export const mat = {
-  mul(a, b) {
+  mul(a: Float32List, b: Float32List) {
     const o = new Float32Array(16);
     for (let c = 0; c < 4; c++)
       for (let r = 0; r < 4; r++)
@@ -144,30 +144,49 @@ export const mat = {
           a[r + 12] * b[c * 4 + 3];
     return o;
   },
-  view(R, U, F, e) {
-    const d = (v) => -(v[0] * e[0] + v[1] * e[1] + v[2] * e[2]);
+  view(R: Vec3, U: Vec3, F: Vec3, e: Vec3) {
+    const d = (v: Vec3) => -(v[0] * e[0] + v[1] * e[1] + v[2] * e[2]);
     return [R[0], U[0], -F[0], 0, R[1], U[1], -F[1], 0, R[2], U[2], -F[2], 0, d(R), d(U), -d(F), 1];
   },
-  ortho(w, h, n, f) {
+  ortho(w: number, h: number, n: number, f: number) {
     return [1 / w, 0, 0, 0, 0, 1 / h, 0, 0, 0, 0, -2 / (f - n), 0, 0, 0, -(f + n) / (f - n), 1];
   },
 };
-const norm = (v) => {
+const norm = (v: Vec3): Vec3 => {
   const l = Math.hypot(...v);
-  return v.map((x) => x / l);
+  return v.map((x) => x / l) as Vec3;
 };
-const crs = (a, b) => [
+const crs = (a: Vec3, b: Vec3): Vec3 => [
   a[1] * b[2] - a[2] * b[1],
   a[2] * b[0] - a[0] * b[2],
   a[0] * b[1] - a[1] * b[0],
 ];
 
-export function lens({ x, y = 0, z, yaw, pitch, dist, aspect, fov = 30 }) {
+export type Lens = ReturnType<typeof lens>;
+export function lens({
+  x,
+  y = 0,
+  z,
+  yaw,
+  pitch,
+  dist,
+  aspect,
+  fov = 30,
+}: {
+  x: number;
+  y?: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  dist: number;
+  aspect: number;
+  fov?: number;
+}) {
   const T = Math.tan(((fov / 2) * Math.PI) / 180),
     cp = Math.cos(pitch),
-    F = [-Math.sin(yaw) * cp, -Math.sin(pitch), -Math.cos(yaw) * cp],
-    target = [x, y, z];
-  const pos = target.map((t, i) => t - F[i] * dist),
+    F: Vec3 = [-Math.sin(yaw) * cp, -Math.sin(pitch), -Math.cos(yaw) * cp],
+    target: Vec3 = [x, y, z];
+  const pos = target.map((t, i) => t - F[i] * dist) as Vec3,
     R = norm(crs(F, [0, 1, 0])),
     U = crs(R, F),
     n = Math.max(0.3, dist * 0.12),
@@ -203,9 +222,13 @@ export function lens({ x, y = 0, z, yaw, pitch, dist, aspect, fov = 30 }) {
     aspect,
   };
 }
-export const rayOf = (cam, nx, ny) =>
-  norm([0, 1, 2].map((i) => cam.F[i] + cam.R[i] * nx * cam.tan[0] + cam.U[i] * ny * cam.tan[1]));
-export function project(cam, x, y, z) {
+export const rayOf = (cam: Lens, nx: number, ny: number) =>
+  norm(
+    [0, 1, 2].map(
+      (i) => cam.F[i] + cam.R[i] * nx * cam.tan[0] + cam.U[i] * ny * cam.tan[1],
+    ) as Vec3,
+  );
+export function project(cam: Lens, x: number, y: number, z: number) {
   const m = cam.vp,
     w = m[3] * x + m[7] * y + m[11] * z + m[15];
   return [
@@ -215,8 +238,107 @@ export function project(cam, x, y, z) {
   ];
 }
 
+type Float32List = Float32Array | number[];
+type Uniforms = Record<string, number | Float32List>;
+interface Program {
+  p: WebGLProgram;
+  u: Record<string, { at: WebGLUniformLocation | null; type: number }>;
+}
+interface Target {
+  w: number;
+  h: number;
+  fb: WebGLFramebuffer;
+  tex: WebGLTexture;
+  /** Its depth, when something reads it later. */
+  z?: WebGLTexture;
+  rb?: WebGLRenderbuffer;
+}
+interface Buffers {
+  w: number;
+  h: number;
+  a: Target;
+  blur: Target;
+  chain: Target[];
+  ms: WebGLFramebuffer;
+  rbs: WebGLRenderbuffer[];
+}
+interface Mesh {
+  name: string;
+  vao: WebGLVertexArrayObject;
+  buf: WebGLBuffer;
+  ibuf: WebGLBuffer;
+  count: number;
+  data: Float32Array;
+  n: number;
+  max: number;
+  clear: boolean;
+  shadow: boolean;
+  p1: Vec3;
+  p2: Vec3;
+  late: boolean;
+}
+/** Points, lamps or prints: eight numbers each. */
+export interface Cloud {
+  vao: WebGLVertexArrayObject;
+  buf: WebGLBuffer;
+  data: Float32Array;
+  n: number;
+  max: number;
+}
+/** The light in the room. */
+export interface Mood {
+  night: number;
+  sun: Vec3;
+  sunCol: Vec3;
+  ambS: Vec3;
+  ambG: Vec3;
+  room: Vec3;
+}
+export interface Scene {
+  light: Mood;
+  time: number;
+  towns?: Float32Array;
+  townBy?: Float32Array;
+  play?: number;
+  snowfall?: number;
+  focus?: number;
+  lensing?: number;
+  /** The colour behind a figure having its picture taken. */
+  portrait?: Vec3;
+}
+
 export class Renderer {
-  constructor(canvas) {
+  gl: WebGL2RenderingContext;
+  canvas: HTMLCanvasElement;
+  hdr: boolean;
+  solid: Program;
+  depth: Program;
+  room: Program;
+  point: Program;
+  glow: Program;
+  print: Program;
+  flat: Program;
+  dof: Program;
+  down: Program;
+  up: Program;
+  screen: Program;
+  empty: WebGLVertexArrayObject;
+  shadowSize: number;
+  shadow: Target;
+  height: Target;
+  light: Target;
+  trail: Target;
+  points: Cloud;
+  lamps: Cloud;
+  prints: Cloud;
+  meshes: Map<string, Mesh>;
+  paper: WebGLTexture;
+  sizes: Map<string, Buffers>;
+  dofOn: boolean;
+  downVP: Float32Array;
+  now!: Program;
+
+  constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', {
       antialias: false,
       alpha: false,
@@ -229,7 +351,7 @@ export class Renderer {
       !!gl.getExtension('EXT_color_buffer_float') ||
       !!gl.getExtension('EXT_color_buffer_half_float');
     gl.getExtension('OES_texture_float_linear');
-    const P = (v, f) => this.program(v, f);
+    const P = (v: string, f: string) => this.program(v, f);
     this.solid = P(SOLID_VS, SOLID_FS);
     this.depth = P(SOLID_VS, DEPTH_FS);
     this.room = P(FULL_VS, ROOM_FS);
@@ -260,66 +382,78 @@ export class Renderer {
       mat.view([1, 0, 0], [0, 0, -1], [0, -1, 0], [0, 25, 0]),
     );
   }
-  program(vs, fs) {
+  program(vs: string, fs: string): Program {
     const gl = this.gl,
       p = gl.createProgram();
     for (const [type, src] of [
       [gl.VERTEX_SHADER, vs],
       [gl.FRAGMENT_SHADER, fs],
-    ]) {
-      const s = gl.createShader(type);
+    ] as [number, string][]) {
+      const s = gl.createShader(type)!;
       gl.shaderSource(s, src);
       gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost())
-        throw new Error(gl.getShaderInfoLog(s));
+        throw new Error(gl.getShaderInfoLog(s)!);
       gl.attachShader(p, s);
     }
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost())
-      throw new Error(gl.getProgramInfoLog(p));
-    const u = {},
+      throw new Error(gl.getProgramInfoLog(p)!);
+    const u: Program['u'] = {},
       n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
     for (let i = 0; i < n; i++) {
-      const a = gl.getActiveUniform(p, i),
+      const a = gl.getActiveUniform(p, i)!,
         name = a.name.replace('[0]', '');
       u[name] = { at: gl.getUniformLocation(p, a.name), type: a.type };
     }
     return { p, u };
   }
-  use(prog, values) {
+  use(prog: Program, values: Uniforms) {
     this.gl.useProgram(prog.p);
     this.now = prog;
     this.set(values);
   }
-  set(values) {
+  set(values: Uniforms) {
     const gl = this.gl;
     for (const k in values) {
       const u = this.now.u[k];
       if (!u) continue;
       const v = values[k];
-      if (u.type === gl.FLOAT) gl.uniform1f(u.at, v);
-      else if (u.type === gl.FLOAT_VEC2) gl.uniform2fv(u.at, v);
-      else if (u.type === gl.FLOAT_VEC3) gl.uniform3fv(u.at, v);
-      else if (u.type === gl.FLOAT_VEC4) gl.uniform4fv(u.at, v);
-      else if (u.type === gl.FLOAT_MAT4) gl.uniformMatrix4fv(u.at, false, v);
-      else gl.uniform1i(u.at, v);
+      if (u.type === gl.FLOAT) gl.uniform1f(u.at, v as number);
+      else if (u.type === gl.FLOAT_VEC2) gl.uniform2fv(u.at, v as Float32List);
+      else if (u.type === gl.FLOAT_VEC3) gl.uniform3fv(u.at, v as Float32List);
+      else if (u.type === gl.FLOAT_VEC4) gl.uniform4fv(u.at, v as Float32List);
+      else if (u.type === gl.FLOAT_MAT4) gl.uniformMatrix4fv(u.at, false, v as Float32List);
+      else gl.uniform1i(u.at, v as number);
     }
   }
-  bind(unit, tex) {
+  bind(unit: number, tex: WebGLTexture) {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, tex);
   }
   target(
-    w,
-    h,
-    { depthTex = false, depth = false, mips = false, plain = false, withDepth = false },
-  ) {
+    w: number,
+    h: number,
+    {
+      depthTex = false,
+      depth = false,
+      mips = false,
+      plain = false,
+      withDepth = false,
+    }: {
+      depthTex?: boolean;
+      depth?: boolean;
+      mips?: boolean;
+      plain?: boolean;
+      withDepth?: boolean;
+    },
+  ): Target {
     const gl = this.gl,
-      t = { w, h, fb: gl.createFramebuffer() };
+      t = { w, h, fb: gl.createFramebuffer() } as Target;
     gl.activeTexture(gl.TEXTURE7);
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
-    const make = (int, fmt, type, filter) => {
+    const make = (int: number, fmt: number, type: number, filter: number) => {
       const x = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, x);
       gl.texImage2D(gl.TEXTURE_2D, 0, int, w, h, 0, fmt, type, null);
@@ -357,7 +491,7 @@ export class Renderer {
     }
     return t;
   }
-  buffers(w, h) {
+  buffers(w: number, h: number): Buffers {
     const old = this.sizes.get('s');
     if (old && old.w === w && old.h === h) return old;
     const gl = this.gl;
@@ -370,7 +504,7 @@ export class Renderer {
       gl.deleteFramebuffer(old.ms);
       old.rbs.forEach((r) => gl.deleteRenderbuffer(r));
     }
-    const s = {
+    const s: Buffers = {
       w,
       h,
       a: this.target(w, h, { withDepth: true }),
@@ -403,9 +537,16 @@ export class Renderer {
 
   // A mesh and room for `max` copies of it. `clear` ones are drawn last, see-through. `p1`, `p2`: what its moving parts turn about.
   mesh(
-    name,
-    data,
-    { max = 1, clear = false, shadow = true, p1 = [0, 0, 0], p2 = [0, 0, 0], late = false } = {},
+    name: string,
+    data: Float32Array<ArrayBuffer>,
+    {
+      max = 1,
+      clear = false,
+      shadow = true,
+      p1 = [0, 0, 0],
+      p2 = [0, 0, 0],
+      late = false,
+    }: Partial<Pick<Mesh, 'max' | 'clear' | 'shadow' | 'p1' | 'p2' | 'late'>> = {},
   ) {
     const gl = this.gl,
       vao = gl.createVertexArray(),
@@ -437,7 +578,7 @@ export class Renderer {
       gl.deleteBuffer(old.ibuf);
       gl.deleteVertexArray(old.vao);
     }
-    const m = {
+    const m: Mesh = {
       name,
       vao,
       buf,
@@ -461,15 +602,15 @@ export class Renderer {
   }
   // q is a quaternion
   put(
-    name,
-    x,
-    y,
-    z,
-    s,
-    qx,
-    qy,
-    qz,
-    qw,
+    name: string,
+    x: number,
+    y: number,
+    z: number,
+    s: number,
+    qx: number,
+    qy: number,
+    qz: number,
+    qw: number,
     a = 0,
     b = 0,
     glow = 0,
@@ -501,14 +642,14 @@ export class Renderer {
     d[o + 15] = t;
   }
   stand(
-    name,
-    x,
-    y,
-    z,
+    name: string,
+    x: number,
+    y: number,
+    z: number,
     turn = 0,
     s = 1,
     glow = 1,
-    tint = [1, 1, 1],
+    tint: number[] = [1, 1, 1],
     alpha = 1,
     a = 0,
     b = 0,
@@ -534,7 +675,7 @@ export class Renderer {
       alpha,
     );
   }
-  dynamic(max) {
+  dynamic(max: number): Cloud {
     const gl = this.gl,
       data = new Float32Array(max * 8),
       vao = gl.createVertexArray(),
@@ -549,7 +690,17 @@ export class Renderer {
     gl.bindVertexArray(null);
     return { vao, buf, data, n: 0, max };
   }
-  add(list, x, y, z, s, r, g, b, a) {
+  add(
+    list: Cloud,
+    x: number,
+    y: number,
+    z: number,
+    s: number,
+    r: number,
+    g: number,
+    b: number,
+    a: number,
+  ) {
     if (list.n >= list.max) return;
     const o = list.n++ * 8,
       d = list.data;
@@ -562,12 +713,12 @@ export class Renderer {
     d[o + 6] = b;
     d[o + 7] = a;
   }
-  upload(d) {
+  upload(d: Cloud) {
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, d.buf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, d.data, 0, d.n * 8);
   }
-  setPaper(cv) {
+  setPaper(cv: HTMLCanvasElement) {
     const gl = this.gl;
     this.bind(7, this.paper);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
@@ -578,7 +729,7 @@ export class Renderer {
     const far = gl.getExtension('EXT_texture_filter_anisotropic');
     if (far) gl.texParameterf(gl.TEXTURE_2D, far.TEXTURE_MAX_ANISOTROPY_EXT, 8);
   }
-  begin(t, w, h) {
+  begin(t: WebGLFramebuffer | null, w: number, h: number) {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, t);
     gl.viewport(0, 0, w, h);
@@ -588,7 +739,7 @@ export class Renderer {
     gl.bindVertexArray(this.empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  sheets(which) {
+  sheets(which: (m: Mesh) => boolean) {
     const gl = this.gl;
     for (const m of this.meshes.values()) {
       if (!m.n || !which(m)) continue;
@@ -605,7 +756,7 @@ export class Renderer {
     gl.clearColor(0, 0, 0, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
   }
-  stamp(snowfall) {
+  stamp(snowfall: number) {
     const gl = this.gl,
       T = this.trail;
     if (!this.prints.n && !snowfall) return;
@@ -632,8 +783,11 @@ export class Renderer {
     gl.disable(gl.BLEND);
   }
 
-  // scene: { light, time, towns, play, focus, lensing, portrait }
-  draw(scene, cam, { w = this.canvas.width, h = this.canvas.height } = {}) {
+  draw(
+    scene: Scene,
+    cam: Lens,
+    { w = this.canvas.width, h = this.canvas.height }: { w?: number; h?: number } = {},
+  ) {
     const gl = this.gl,
       S = this.buffers(w, h),
       L = scene.light,
@@ -644,12 +798,12 @@ export class Renderer {
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, m.data, 0, m.n * FLOATS);
       }
     const sun = norm(L.sun),
-      sF = sun.map((v) => -v),
+      sF = sun.map((v) => -v) as Vec3,
       sR = norm(crs(sF, [0, 1, 0])),
       sU = crs(sR, sF),
       reach = portrait ? 2.5 : Math.min(34, Math.max(6, cam.dist * 0.95)),
       SZ = this.shadowSize;
-    const mid = portrait
+    const mid: Vec3 = portrait
         ? [0, 0, 0]
         : [cam.target[0] - cam.F[0] * -reach * 0.12, 0, cam.target[2] - cam.F[2] * -reach * 0.12],
       texel = (reach * 2) / SZ,
@@ -657,7 +811,7 @@ export class Renderer {
       b = sU.reduce((n, v, i) => n + v * mid[i], 0),
       da = Math.round(a / texel) * texel - a,
       db = Math.round(b / texel) * texel - b;
-    const eye = mid.map((v, i) => v + sR[i] * da + sU[i] * db + sun[i] * 45),
+    const eye = mid.map((v, i) => v + sR[i] * da + sU[i] * db + sun[i] * 45) as Vec3,
       sunVP = mat.mul(mat.ortho(reach, reach, 1, 100), mat.view(sR, sU, sF, eye));
     const base = {
       uCam: cam.pos,
@@ -676,7 +830,7 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
     gl.disable(gl.CULL_FACE);
-    const casts = (m) => !m.clear && m.shadow;
+    const casts = (m: Mesh) => !m.clear && m.shadow;
     this.begin(this.shadow.fb, SZ, SZ);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL);
@@ -769,18 +923,18 @@ export class Renderer {
       gl.NEAREST,
     );
 
-    const dof = this.dofOn && !portrait && scene.lensing > 0.01;
+    const dof = this.dofOn && !portrait && scene.lensing! > 0.01;
     if (dof) {
       this.begin(S.blur.fb, S.blur.w, S.blur.h);
       this.bind(0, S.a.tex);
-      this.bind(6, S.a.z);
+      this.bind(6, S.a.z!);
       this.use(this.dof, {
         uTex: 0,
         uDepth: 6,
         uPx: [(1 / S.w) * (h / 900), (1 / S.h) * (h / 900)],
         uClip: cam.clip,
         uFocus: scene.focus ?? cam.dist,
-        uLens: scene.lensing,
+        uLens: scene.lensing!,
       });
       this.full();
     }

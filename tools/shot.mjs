@@ -1,4 +1,4 @@
-// Pictures for looking at. usage: node tools/shot.mjs page out-prefix '[{"name":"a","js":"..."}]' [WxH]
+// Pictures for looking at. usage: node tools/shot.mjs page out-prefix '[{"name":"a","js":"..."}]' [WxH] (after `npm run build`)
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { launch, sleep } from './chrome.mjs';

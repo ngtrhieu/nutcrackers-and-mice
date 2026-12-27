@@ -3,23 +3,30 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node tools/serve.mjs",
+    "start": "npm run build && node tools/serve.mjs",
+    "build": "node tools/build.mjs",
+    "typecheck": "tsc --noEmit",
     "test": "node --test",
-    "smoke": "node tools/smoke.mjs",
-    "share": "node tools/share.mjs",
+    "smoke": "npm run build && node tools/smoke.mjs",
+    "share": "npm run build && node tools/share.mjs",
     "format": "prettier --write .",
     "lint": "prettier --check . && eslint .",
     "duel": "node tools/duel.mjs",
-    "hands": "node tools/hands.mjs",
+    "hands": "npm run build && node tools/hands.mjs",
     "chapters": "node tools/chapters.mjs",
-    "lessons": "node tools/lessons.mjs"
+    "lessons": "npm run build && node tools/lessons.mjs"
   },
   "description": "A real-time war game on a Christmas board",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "eslint": "10.17.0",
     "globals": "17.15.1",
-    "prettier": "3.10.3"
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0"
   }
 }

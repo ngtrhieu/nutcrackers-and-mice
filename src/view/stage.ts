@@ -1,34 +1,38 @@
 // Turns the state of the battle into things standing on a table. Nothing here changes who wins.
-import { rng, hexNorm, R as TILE, TW } from '../sim/board.js';
-import { POWERS } from '../sim/units.js';
-import { slot, forward, rightOf } from '../sim/arrange.js';
-import { MOTION } from '../gfx/figures.js';
-import { LAMPS } from '../gfx/scenery.js';
-import { rgb } from '../gfx/kit.js';
+import { rng, hexNorm, R as TILE, TW } from '../sim/board.ts';
+import { POWERS } from '../sim/units.ts';
+import { slot, forward, rightOf } from '../sim/arrange.ts';
+import { MOTION } from '../gfx/figures.ts';
+import { LAMPS } from '../gfx/scenery.ts';
+import { rgb, type Vec3 } from '../gfx/kit.ts';
+import type { Mood, Renderer, Scene } from '../gfx/renderer.ts';
+import type { Fig, Happening, Place, Point, PowerKey, Side, Tile, Unit } from '../sim/types.ts';
+import type { World } from '../sim/world.ts';
 
 const TAU = Math.PI * 2,
   X = Math.random,
-  clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)),
-  ease = (t) => 1 - (1 - clamp(t)) ** 3;
+  clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v)),
+  ease = (t: number) => 1 - (1 - clamp(t)) ** 3;
 export const TINT = [rgb('#d83a2a'), rgb('#7558ea')],
-  NONE = [0.55, 0.55, 0.6],
-  GOLD = [1, 0.72, 0.25],
-  WARM = [1, 0.6, 0.26];
-const mul = (a, b) => [
+  NONE: Vec3 = [0.55, 0.55, 0.6],
+  GOLD: Vec3 = [1, 0.72, 0.25],
+  WARM: Vec3 = [1, 0.6, 0.26];
+type Quat = [number, number, number, number];
+const mul = (a: Quat, b: Quat): Quat => [
   a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
   a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
   a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
   a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
 ];
-const about = (x, y, z, a) => {
+const about = (x: number, y: number, z: number, a: number): Quat => {
   const s = Math.sin(a / 2);
   return [x * s, y * s, z * s, Math.cos(a / 2)];
 };
-const pop = (t) => (t <= 0 ? 0 : t > 1.2 ? 1 : 1 - Math.exp(-6 * t) * Math.cos(12 * t));
-const lerp = (a, b, t) => a + (b - a) * t;
-export function mood(n) {
+const pop = (t: number) => (t <= 0 ? 0 : t > 1.2 ? 1 : 1 - Math.exp(-6 * t) * Math.cos(12 * t));
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export function mood(n: number): Mood {
   // from candle-lit evening to moonlit midnight
-  const m = (a, b) => a.map((v, i) => lerp(v, b[i], n));
+  const m = (a: Vec3, b: Vec3) => a.map((v, i) => lerp(v, b[i], n)) as Vec3;
   return {
     night: 0.8 + 0.2 * n,
     sun: m([-0.62, 0.8, 0.42], [-0.35, 0.85, -0.45]),
@@ -39,8 +43,138 @@ export function mood(n) {
   };
 }
 
+/** Something small in the air. `glow` ones light up instead of being lit. */
+interface Puff {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  g: number;
+  drag: number;
+  life: number;
+  max: number;
+  size: number;
+  grow: number;
+  col: Vec3;
+  a: number;
+  glow: number;
+}
+/** A figure falling over, and then lying there for a while. */
+interface Fallen {
+  key: string;
+  side: Side;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  yaw: number;
+  ax: number;
+  az: number;
+  a: number;
+  w: number;
+  down: boolean;
+  /** The turn it comes to rest at. */
+  to?: number;
+  life: number;
+  big: number;
+}
+interface Flash {
+  x: number;
+  z: number;
+  r: number;
+  k: number;
+  life: number;
+  max: number;
+  col: Vec3;
+}
+interface Ping {
+  x: number;
+  z: number;
+  t: number;
+  kind: 'go' | 'attack' | 'no';
+}
+interface Prop {
+  mesh: string;
+  x: number;
+  y: number;
+  z: number;
+  s: number;
+  turn: number;
+  when: number;
+  tree: boolean;
+}
+interface Spell {
+  key: PowerKey;
+  side: Side;
+  x: number;
+  z: number;
+  born: number;
+  at: number;
+  id: number;
+  did?: boolean;
+}
+interface Shard {
+  key: 'shard';
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  born: number;
+  at?: undefined;
+  spin: Vec3;
+  w: number;
+  s: number;
+  turn?: number;
+}
+/** Where a squad would stand if the player let go now. */
+type Ghost = Place & { u: Unit; col?: Vec3 };
+type Circle = { x: number; z: number; r: number; col: Vec3 };
+
 export class Stage {
-  constructor(gfx) {
+  gfx: Renderer;
+  world!: World;
+  time: number;
+  parts: Puff[];
+  fallen: Fallen[];
+  lights: Flash[];
+  acts: (Spell | Shard)[];
+  pings: Ping[];
+  props!: Prop[];
+  shake: number;
+  /** The squads the player has chosen, by id. */
+  select: Set<number>;
+  hover: number;
+  ghosts: Ghost[];
+  /** Where a spell would land. */
+  aim: Circle | null;
+  ring?: Circle | null;
+  /** A line on the snow: from, to, and a colour if it isn't gold. */
+  drag?: [number, number, number, number, Vec3?] | null;
+  trailTick: number;
+  towns: Float32Array;
+  townBy: Float32Array;
+  night: number;
+  you: Side;
+  flakes: number[][];
+  start!: number;
+  done!: number;
+  dealt!: number;
+  winner?: Side;
+  go!: number;
+  snowfall?: number;
+  quiet?: boolean;
+  byFig?: Map<number, Fig>;
+  pop?: { id: number; t: number };
+  landed?: (tile: Tile) => void;
+  words?: (o: { x: number; y: number; z: number; text: string; col: string }) => void;
+
+  constructor(gfx: Renderer) {
     this.gfx = gfx;
     this.time = 0;
     this.parts = [];
@@ -67,7 +201,7 @@ export class Stage {
     ]);
   }
 
-  open(world, { deal = true } = {}) {
+  open(world: World, { deal = true } = {}) {
     // lay out a new board
     this.world = world;
     this.parts = [];
@@ -89,7 +223,7 @@ export class Stage {
     });
     this.props = [];
     for (const t of b.tiles) {
-      const put = (mesh, x, z, s, turn, late = 0) =>
+      const put = (mesh: string, x: number, z: number, s: number, turn: number, late = 0) =>
         this.props.push({
           mesh,
           x: t.x + x,
@@ -97,11 +231,11 @@ export class Stage {
           y: b.height(t.x + x, t.z + z),
           s,
           turn,
-          when: t.when + 0.75 + late,
+          when: t.when! + 0.75 + late,
           tree: mesh.startsWith('tree'),
         });
       if (t.kind === 'forest') {
-        const at = [];
+        const at: Point[] = [];
         for (let k = 0; k < 90 && at.length < 9; k++) {
           const x = (r() - 0.5) * TW,
             z = (r() - 0.5) * TILE * 2;
@@ -145,7 +279,7 @@ export class Stage {
           );
         }
     }
-    this.dealt = order.at(-1).when + 1.5;
+    this.dealt = order.at(-1)!.when! + 1.5;
   }
   get dealing() {
     return this.time - this.start < this.dealt;
@@ -155,7 +289,7 @@ export class Stage {
   }
 
   // ---------- little things in the air ----------
-  puff(x, y, z, o = {}) {
+  puff(x: number, y: number, z: number, o: Partial<Puff> = {}) {
     if (this.parts.length > 2600) return;
     this.parts.push({
       x,
@@ -177,10 +311,10 @@ export class Stage {
     });
   }
   spray(
-    x,
-    y,
-    z,
-    n,
+    x: number,
+    y: number,
+    z: number,
+    n: number,
     {
       speed = 1.6,
       up = 1.4,
@@ -192,6 +326,10 @@ export class Stage {
       glow = 0,
       grow = 0,
       r = 0.1,
+    }: Partial<Pick<Puff, 'col' | 'size' | 'life' | 'g' | 'a' | 'glow' | 'grow'>> & {
+      speed?: number;
+      up?: number;
+      r?: number;
     } = {},
   ) {
     for (let i = 0; i < n; i++) {
@@ -211,7 +349,7 @@ export class Stage {
       });
     }
   }
-  smoke(x, y, z, n, dir = null, s = 1) {
+  smoke(x: number, y: number, z: number, n: number, dir: number | null = null, s = 1) {
     for (let i = 0; i < n; i++) {
       const v = 0.5 + X() * 1.6;
       this.puff(x, y, z, {
@@ -228,18 +366,18 @@ export class Stage {
       });
     }
   }
-  light(x, z, r, k, life, col = WARM) {
+  light(x: number, z: number, r: number, k: number, life: number, col = WARM) {
     this.lights.push({ x, z, r, k, life, max: life, col });
   }
-  ping(x, z, kind) {
+  ping(x: number, z: number, kind: Ping['kind']) {
     this.pings.push({ x, z, t: 0, kind });
   }
-  say(x, y, z, text, col) {
+  say(x: number, y: number, z: number, text: string, col: string) {
     this.words?.({ x, y, z, text, col });
   }
 
-  on(e) {
-    const h = (x, z) => this.world.board.height(x, z);
+  on(e: Happening) {
+    const h = (x: number, z: number) => this.world.board.height(x, z);
     if (e.k === 'die') {
       const blast = e.force > 1,
         key = e.type + e.side;
@@ -338,7 +476,7 @@ export class Stage {
           drag: 1,
           life: 1.2 + X() * 0.7,
           size: 0.075,
-          col: i % 3 ? [3.4, 2.3, 0.8] : c.map((v) => v * 4),
+          col: i % 3 ? [3.4, 2.3, 0.8] : (c.map((v) => v * 4) as Vec3),
           glow: 1,
           a: 0,
         });
@@ -437,12 +575,12 @@ export class Stage {
         }
     }
   }
-  print(x, z, size, deep, scorch = 0, hard = 0.6) {
+  print(x: number, z: number, size: number, deep: number, scorch = 0, hard = 0.6) {
     this.gfx.add(this.gfx.prints, x, 0, z, size, deep, scorch, 0, hard);
   }
 
   // ---------- every frame ----------
-  update(dt, rate) {
+  update(dt: number, rate: number) {
     // dt: real seconds; rate: how fast the battle is running (0 when paused)
     this.time += dt;
     const go = dt * rate;
@@ -463,7 +601,8 @@ export class Stage {
     });
     this.lights = this.lights.filter((l) => (l.life -= go) > 0);
     this.pings = this.pings.filter((p) => (p.t += dt) < 0.8);
-    const ground = (x, z) => (this.world.board.tileAt(x, z) ? this.world.board.height(x, z) : -0.3);
+    const ground = (x: number, z: number) =>
+      this.world.board.tileAt(x, z) ? this.world.board.height(x, z) : -0.3;
     this.fallen = this.fallen.filter((c) => {
       c.life -= go;
       if (c.life <= 0) return false;
@@ -490,7 +629,7 @@ export class Stage {
           }
         }
       } else {
-        c.a += (c.to - c.a) * (1 - Math.exp(-go * 13));
+        c.a += (c.to! - c.a) * (1 - Math.exp(-go * 13));
         c.vx *= Math.exp(-go * 7);
         c.vz *= Math.exp(-go * 7);
         c.x += c.vx * go;
@@ -508,7 +647,7 @@ export class Stage {
     }
   }
 
-  figures(alpha) {
+  figures(alpha: number) {
     const w = this.world,
       G = this.gfx,
       go = this.go,
@@ -526,7 +665,7 @@ export class Stage {
         fight = s.mode === 'fight' || s.mode === 'shoot',
         rush = s.rush > w.time;
       s.figs.forEach((f, i) => {
-        this.byFig.set(f.id, f);
+        this.byFig!.set(f.id, f);
         const v = (f.v ??= {
           phase: X() * 6,
           ready: 0,
@@ -596,7 +735,7 @@ export class Stage {
           arm = M.carry + Math.sin(j * 1.3) * 0.3;
         }
         const [fx, fz] = forward(f.dir);
-        let q = mul(about(0, 1, 0, f.dir), mul(about(1, 0, 0, pitch), about(0, 0, 1, roll)));
+        const q = mul(about(0, 1, 0, f.dir), mul(about(1, 0, 0, pitch), about(0, 0, 1, roll)));
         if (rush && go && X() < 0.05)
           this.puff(x, y + 0.3, z, {
             vy: 0.7,
@@ -646,7 +785,7 @@ export class Stage {
         0,
         0,
         0,
-        ...TINT[c.side].map((v) => v * 0.8),
+        ...(TINT[c.side].map((v) => v * 0.8) as Vec3),
         1,
       );
     }
@@ -659,12 +798,12 @@ export class Stage {
       t = this.time;
     G.stand('table', 0, 0, 0);
     G.stand('clutter', 0, 0, 0);
-    const glow = (x, z, r, k, col = WARM) =>
+    const glow = (x: number, z: number, r: number, k: number, col = WARM) =>
       G.add(G.lamps, x, 0, z, r * 2, col[0] * k, col[1] * k, col[2] * k, 1);
     for (const [x, z, k] of LAMPS)
       glow(x, z, 15, (k / 3) * (0.62 + 0.05 * Math.sin(t * 9 + x) * Math.sin(t * 6.1 + z)));
     for (const tile of w.board.tiles) {
-      const p = clamp((T - tile.when) / 0.6),
+      const p = clamp((T - tile.when!) / 0.6),
         turn = (tile.turn * TAU) / 6;
       if (p <= 0) continue;
       if (p < 1) {
@@ -679,7 +818,7 @@ export class Stage {
         const l = Math.hypot(...q);
         G.put(`tile-${tile.kind}`, x, y, z, 1, q[0] / l, q[1] / l, q[2] / l, q[3] / l, 0, 0, 1);
       } else {
-        const d = T - tile.when - 0.6,
+        const d = T - tile.when! - 0.6,
           bump = d < 0.35 ? Math.sin((d / 0.35) * Math.PI) * 0.07 * (1 - d / 0.35) : 0;
         if (!tile.set) {
           tile.set = true;
@@ -800,7 +939,7 @@ export class Stage {
     });
   }
 
-  flying(alpha) {
+  flying(alpha: number) {
     const w = this.world,
       G = this.gfx,
       now = w.time - (1 - alpha) * 0.05;
@@ -878,7 +1017,7 @@ export class Stage {
         );
         return true;
       }
-      const P = POWERS.find((p) => p.key === e.key),
+      const P = POWERS.find((p) => p.key === e.key)!,
         c = TINT[e.side];
       if (e.key === 'rush') {
         if (t > 1.1) return false;
@@ -936,7 +1075,7 @@ export class Stage {
             col: [0.9, 0.95, 1.05],
             a: 0.75,
           });
-          if (i < 2) this.parts.at(-1).a = 0.14;
+          if (i < 2) this.parts.at(-1)!.a = 0.14;
         }
         return true;
       }
@@ -1055,9 +1194,10 @@ export class Stage {
     // what only the player sees
     const w = this.world,
       G = this.gfx,
-      H = (x, z) => w.board.height(x, z),
-      top = (x, z, r) => Math.max(H(x, z), H(x + r, z), H(x - r, z), H(x, z + r), H(x, z - r)),
-      dot = (x, z, r, col, a, g = 0.35) =>
+      H = (x: number, z: number) => w.board.height(x, z),
+      top = (x: number, z: number, r: number) =>
+        Math.max(H(x, z), H(x + r, z), H(x - r, z), H(x, z + r), H(x, z - r)),
+      dot = (x: number, z: number, r: number, col: Vec3, a: number, g = 0.35) =>
         G.stand('disc', x, top(x, z, r) + 0.05, z, 0, r, g, col, a);
     for (const g of this.ghosts) {
       const u = g.u,
@@ -1081,7 +1221,7 @@ export class Stage {
         0.9,
       );
     }
-    const line = (pts, col, a) => {
+    const line = (pts: Point[], col: Vec3, a: number) => {
       let left = 0.35;
       for (let i = 0; i < pts.length - 1; i++) {
         const [x0, z0] = pts[i],
@@ -1097,11 +1237,11 @@ export class Stage {
       if (!s || s.side !== this.you) continue;
       const o = s.order;
       if (s.path?.length && (o || s.mode === 'rout')) {
-        const all = [[s.x, s.z], ...s.path];
+        const all: Point[] = [[s.x, s.z], ...s.path];
         line(all, o?.kind === 'attack' ? [1, 0.3, 0.2] : GOLD, 0.7);
         for (const n of s.next)
           if (n.kind === 'go') {
-            line([all.at(-1), [n.x, n.z]], GOLD, 0.4);
+            line([all.at(-1)!, [n.x, n.z]], GOLD, 0.4);
             all.push([n.x, n.z]);
           }
       }
@@ -1149,7 +1289,7 @@ export class Stage {
     }
   }
 
-  fill(alpha) {
+  fill(alpha: number): Scene {
     const G = this.gfx;
     G.reset();
     this.scenery();

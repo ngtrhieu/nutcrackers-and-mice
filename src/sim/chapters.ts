@@ -1,8 +1,20 @@
 // The story, after E. T. A. Hoffmann (1816). The first three levels teach, the fourth asks whether it was learnt, and then the war starts.
 // `show` is what is on the table by the end of a level, `first` what is there at the start: the lesson brings out the rest.
-export const ALL = ['map', 'sugar', 'cards', 'second', 'loop', 'castles', 'shops', 'magic'];
+import type { Chapter, Side, TableItem } from './types.ts';
+import type { World } from './world.ts';
+
+export const ALL: TableItem[] = [
+  'map',
+  'sugar',
+  'cards',
+  'second',
+  'loop',
+  'castles',
+  'shops',
+  'magic',
+];
 const TAUGHT = ALL.filter((k) => k !== 'magic' && k !== 'shops');
-export const CHAPTERS = [
+export const CHAPTERS: Chapter[] = [
   {
     name: 'The Clock Strikes Eleven',
     tag: 'Move, fight, take a village',
@@ -197,7 +209,7 @@ export const CHAPTERS = [
   },
 ];
 // After losing the skill check twice: the one thing that would have helped most.
-export function advice(w, side = 0) {
+export function advice(w: World, side: Side = 0) {
   const S = w.sides[side],
     squads = S.trained,
     mins = w.time / 60,
