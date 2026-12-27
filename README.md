@@ -46,13 +46,14 @@ No libraries, no build step, no image or sound files. It is all JavaScript modul
 ```
 npm start          # http://localhost:4242
 npm test           # boards, battles, story and score
+npm run smoke      # opens the game in headless Chrome and starts a battle
 npm run hands      # plays with a real mouse and real fingers in headless Chrome
 npm run lessons    # plays the teaching levels doing only what the handwriting says
 npm run duel       # the machine against itself, to check the balance
 npm run chapters   # can the story be won?
 ```
 
-Changes arrive as pull requests. Each one runs `npm test` and gets a Vercel preview to play. Merging to `main` runs the tests again, then puts the game on GitHub Pages (`.github/workflows/ci.yml`).
+Changes arrive as pull requests. Each one runs `npm test` and `npm run smoke`, and gets a Vercel preview to play. Merging to `main` runs the tests again, then puts the game on GitHub Pages (`.github/workflows/ci.yml`).
 
 ## Thanks
 

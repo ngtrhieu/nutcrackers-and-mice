@@ -5,6 +5,7 @@
   "scripts": {
     "start": "node tools/serve.mjs",
     "test": "node --test",
+    "smoke": "node tools/smoke.mjs",
     "duel": "node tools/duel.mjs",
     "hands": "node tools/hands.mjs",
     "chapters": "node tools/chapters.mjs",
