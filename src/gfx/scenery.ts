@@ -2,6 +2,7 @@
 import { MAT, mix, type Builder, type Colour, type Vec3 } from './kit.ts';
 import type { Kind, Point, Rand } from '../sim/types.ts';
 import { R, hexNorm, rng } from '../sim/board.ts';
+import { EDGE } from '../sim/hexes.ts';
 import { HALF_W, HALF_H } from '../sim/board.ts';
 
 const TAU = Math.PI * 2,
@@ -264,6 +265,39 @@ const ring = (
     fn(Math.sin(a) * rad, y, Math.cos(a) * rad, a, i);
   }
 };
+
+const ARC: [number, number][] = [
+  [0.45, 0],
+  [0.9, 0.42],
+  [0.91, 1],
+  [0.985, 1],
+  [1, 0],
+];
+/** A soft line, lying along the way ahead. */
+function stroke(b: Builder, long: number, half: number) {
+  const l = long / 2;
+  b.quad([-half, 0, -l], [0, 0, -l], [0, 0, l], [-half, 0, l], W, MAT.over, [0, 1, 1, 0]);
+  b.quad([0, 0, -l], [half, 0, -l], [half, 0, l], [0, 0, l], W, MAT.over, [1, 0, 0, 1]);
+}
+/** A piece of a round band in the middle of the way ahead. `rim` is how strong it is at each distance; the ends fade over `soft`. */
+function fan(b: Builder, wide: number, n: number, soft: number, rim: [number, number][]) {
+  const q = (a: number, r: number): Vec3 => [Math.sin(a) * r, 0, Math.cos(a) * r],
+    k = (a: number) => (soft ? Math.min(1, Math.max(0, (wide / 2 - Math.abs(a)) / soft)) : 1);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n - 0.5) * wide,
+      c = ((i + 1) / n - 0.5) * wide;
+    for (let j = 0; j < rim.length - 1; j++) {
+      const [r0, v0] = rim[j],
+        [r1, v1] = rim[j + 1];
+      b.quad(q(a, r0), q(c, r0), q(c, r1), q(a, r1), W, MAT.over, [
+        v0 * k(a),
+        v0 * k(c),
+        v1 * k(c),
+        v1 * k(a),
+      ]);
+    }
+  }
+}
 
 export const SCENERY: Record<string, (b: Builder) => void> = {
   castle0(b: Builder) {
@@ -1175,6 +1209,36 @@ export const SCENERY: Record<string, (b: Builder) => void> = {
       );
     }
   },
+  // The marks of the prototype (issue 19). `edge` and `bit` are sides of a small hex, whole and a third; `bit` can follow a hill.
+  edge: (b: Builder) => stroke(b, EDGE, 0.045),
+  bit: (b: Builder) => stroke(b, EDGE / 3, 0.045),
+  dash: (b: Builder) => stroke(b, 0.24, 0.07),
+  chevron(b: Builder) {
+    b.quad([-0.5, 0, -0.4], [0, 0, 0.12], [0, 0, 0.45], [-0.5, 0, -0.07], W, MAT.over, 1);
+    b.quad([0.5, 0, -0.4], [0, 0, 0.12], [0, 0, 0.45], [0.5, 0, -0.07], W, MAT.over, 1);
+  },
+  hex(b: Builder) {
+    // one side of it lies straight ahead
+    const q = (k: number, r: number): Vec3 => {
+      const a = ((k + 0.5) / 6) * TAU;
+      return [Math.sin(a) * r * EDGE, 0, Math.cos(a) * r * EDGE];
+    };
+    for (let k = 0; k < 6; k++) {
+      b.tri([0, 0, 0], q(k, 0.78), q(k + 1, 0.78), W, MAT.over, [0.16, 0.24, 0.24]);
+      b.quad(q(k, 0.78), q(k + 1, 0.78), q(k + 1, 0.9), q(k, 0.9), W, MAT.over, [0.24, 0.24, 1, 1]);
+      b.quad(q(k, 0.9), q(k + 1, 0.9), q(k + 1, 0.96), q(k, 0.96), W, MAT.over, 1);
+    }
+  },
+  ring: (b: Builder) =>
+    fan(b, TAU, 48, 0, [
+      [0.8, 0],
+      [0.88, 1],
+      [0.96, 1],
+      [1, 0],
+    ]),
+  // Straight ahead, and as wide as the front of a squad: 120 degrees. A flank is 60.
+  front: (b: Builder) => fan(b, TAU / 3, 24, 0.09, ARC),
+  flank: (b: Builder) => fan(b, TAU / 6, 14, 0.09, ARC),
 };
 
 // ---------- the table ----------

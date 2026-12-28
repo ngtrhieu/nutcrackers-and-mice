@@ -2,6 +2,7 @@
 import { UNITS, ORDER, POWERS, BUILDS, RULES, SIDES, BONUS, named } from '../sim/units.ts';
 import { HALF_W, HALF_H, R as TILE } from '../sim/board.ts';
 import { ICON, svg, type IconKey } from './icons.ts';
+import { SquadCards } from './squadcards.ts';
 import type { Game } from '../app/game.ts';
 import type {
   Building,
@@ -71,6 +72,12 @@ export class Hud {
   /** The card whose explanation is showing. */
   over?: HTMLButtonElement | null;
   alertOff?: number;
+  squads: SquadCards;
+  /** Why the clock isn't running as usual, as the sign says it. */
+  sign: string;
+  hinted?: boolean;
+  /** When a big moment last stopped the clock. */
+  stopped: number;
   /** When each kind of news was last told. */
   told?: Record<string, number>;
 
@@ -86,6 +93,9 @@ export class Hud {
     this.town = null;
     this.chips = new Map();
     this.tipEl = $('#tip');
+    this.squads = new SquadCards(game);
+    this.sign = '';
+    this.stopped = 0;
     for (const el of document.querySelectorAll<HTMLElement>('[data-icon]'))
       el.insertAdjacentHTML('afterbegin', svg(el.dataset.icon as IconKey));
     const on = (q: string, fn: () => void) =>
@@ -101,6 +111,22 @@ export class Hud {
     on('#b-all', () => game.controls.all());
     on('#b-halt', () => game.controls.halt());
     on('#alert', () => this.visit());
+    // While a big moment has stopped the clock, whatever the player does next only starts it again. Not at once: they
+    // may have been in the middle of a tap.
+    const go = (e: Event) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (performance.now() - this.stopped > 350) game.carryOn();
+    };
+    $('#moment').addEventListener('click', go);
+    $('#moment').addEventListener('contextmenu', go);
+    addEventListener(
+      'keydown',
+      (e) => {
+        if (game.tempo.moment && game.playing && !e.repeat) go(e);
+      },
+      { capture: true },
+    );
     const move = (e: PointerEvent) => {
       const [x, z] = this.fromMap(e);
       game.cam.go({ x, z });
@@ -221,6 +247,7 @@ export class Hud {
     put($('#us'), SIDES[side].castle);
     put($('#them'), SIDES[1 - side].castle);
     this.drawBoard();
+    this.squads.open();
     this.refresh();
   }
   offers(type: UnitKey) {
@@ -509,6 +536,7 @@ export class Hud {
     put($('#candles i'), String(Math.floor(S.candles)));
     for (const { P, b } of this.powers!) b.classList.toggle('off', S.candles < P.cost);
     this.strip();
+    this.squads.draw();
     this.drawTown();
     void f;
   }
@@ -551,6 +579,43 @@ export class Hud {
       }
   }
 
+  /** Says plainly that time runs slowly or not at all, and why. */
+  calm(run: boolean) {
+    const { tempo, tries, paused, world } = this.g,
+      calm = run && !paused && !world.over ? tempo.calm : '',
+      m = tempo.moment,
+      sign = calm + tries.pace + (m?.text ?? '');
+    if (sign === this.sign) return;
+    this.sign = sign;
+    document.body.dataset.calm = calm;
+    $('#moment').hidden = calm !== 'moment';
+    if (!calm) return;
+    put(
+      $('#calm b'),
+      calm === 'moment' ? m!.text : calm === 'stop' ? 'Paused' : `Slowed to ${tries.pace}%`,
+    );
+    put(
+      $('#calm small'),
+      calm === 'moment'
+        ? matchMedia('(pointer: coarse)').matches
+          ? 'Paused. Tap to carry on'
+          : 'Paused. Click or press any key to carry on'
+        : calm === 'stop'
+          ? 'while you choose. An order starts the clock'
+          : 'while you choose',
+    );
+    if (m) {
+      this.stopped = performance.now();
+      this.last = [m.x, m.z];
+      this.pulses.push({ x: m.x, z: m.z, t: 0, kind: 'bad' });
+      this.g.stage.ping(m.x, m.z, 'attack');
+      this.g.audio.sound('clock');
+    } else if (calm === 'slow' && !this.hinted) {
+      this.hinted = true;
+      this.note('Take your time: both sides are slow while you choose.');
+    }
+  }
+
   // ---------- every frame ----------
   frame(dt: number) {
     this.slow += dt;
@@ -579,8 +644,9 @@ export class Hud {
       .map((s): [Squad, ScreenPoint | null] => {
         const y = w.board.height(s.x, s.z),
           n = s.figs.length || 1,
-          x = s.figs.reduce((a, f) => a + f.x, 0) / n,
-          z = s.figs.reduce((a, f) => a + f.z, 0) / n;
+          k = g.stage.alpha,
+          x = s.figs.reduce((a, f) => a + f.px + (f.x - f.px) * k, 0) / n,
+          z = s.figs.reduce((a, f) => a + f.pz + (f.z - f.pz) * k, 0) / n;
         return [s, g.cam.screen(x, y + (s.u.big ? 1.4 : 1.02), z, W, H)];
       })
       .filter(([, p]) => p && p[0] > -30 && p[1] > -30 && p[0] < W + 30 && p[1] < H + 30)

@@ -3,6 +3,7 @@
 import { Board, TERRAIN, rng } from './board.ts';
 import { MICE, UNITS, BONUS, VS_WALL, POWERS, BUILDS, RULES } from './units.ts';
 import { arrange, slot, forward, rightOf } from './arrange.ts';
+import { hexAt, muster, sideOf } from './hexes.ts';
 import type {
   BattleEvent,
   BuildKey,
@@ -16,6 +17,8 @@ import type {
   Goal,
   Order,
   Over,
+  Piece,
+  Place,
   Point,
   PowerKey,
   Setup,
@@ -42,6 +45,17 @@ const turnTo = (a: number, b: number) => {
 const HX = 26,
   HZ = 20; // half the spatial hash, in units
 const BODY: Record<number, number> = { 0: 0.17, 1: 0.31, 1.4: 0.36, 1.5: 0.5 };
+// Only with `facing`: how fast each kind turns on the spot, in radians a second, and how far it looks for enemies.
+const TURN: Record<UnitKey, number> = {
+  guard: 1.8,
+  pike: 1.3,
+  shot: 1.8,
+  rider: 2.4,
+  gun: 0.8,
+  hero: 3.2,
+};
+const SIGHT = 9,
+  FRONT = Math.PI / 3; // either side of straight ahead
 type Gun = [from: Site, side: Side, range: number, dmg: number, cd: number, height: number];
 
 export class World {
@@ -66,6 +80,10 @@ export class World {
   villages: Village[];
   sides: SideState[];
   cells: Fig[][];
+  /** The prototype (issue 19). Whose squads stand on hexes, one to a hex. Nobody's, unless the page asks for it. */
+  hexes: boolean[];
+  /** And whether squads that stand face one of six sides, and turn to it at their own speed. */
+  facing: boolean;
 
   constructor({
     seed = 1,
@@ -85,6 +103,8 @@ export class World {
     candles = [20, 20],
     king = 1,
   }: Setup = {}) {
+    this.hexes = [false, false];
+    this.facing = false;
     this.king = king; // how much more the Mouse King can take, for the last chapter
     this.seed = seed;
     this.board = new Board(seed, { layout });
@@ -309,6 +329,7 @@ export class World {
         s.path = null;
         s.post = [s.x, s.z];
         s.hold = !!cmd.hold;
+        if (this.hexes[side]) this.stand(s);
       }
       return true;
     }
@@ -331,21 +352,56 @@ export class World {
           return o?.kind === 'go' ? { ...s, x: o.x, z: o.z, figs: s.figs } : s;
         })
       : list;
-    for (const p of arrange(this.board, from, cmd.x, cmd.z, cmd))
-      one(this.byId.get(p.id)!, {
+    for (const p of this.places(side, from, cmd.x, cmd.z, cmd)) {
+      const o: Order = {
         kind: 'go',
         x: p.x,
         z: p.z,
         face: p.face,
         cols: p.cols,
         run: !!cmd.run,
-      });
+      };
+      if (this.facing && typeof cmd.face === 'number') o.set = true;
+      one(this.byId.get(p.id)!, o);
+    }
     return true;
+  }
+  /** Where these squads would stand if they were sent there. */
+  places(
+    side: Side,
+    team: Piece[],
+    x: number,
+    z: number,
+    o: { face?: number | null; width?: number } = {},
+  ): Place[] {
+    if (this.hexes[side])
+      return muster(this.board, this.claimed(side, new Set(team.map((s) => s.id))), team, x, z, o);
+    const l = arrange(this.board, team, x, z, o);
+    return this.facing ? l.map((p) => ({ ...p, face: sideOf(p.face) })) : l;
+  }
+  /** The hexes this side's other squads stand on, or are on their way to. */
+  claimed(side: Side, except: Set<number>) {
+    const out = new Set<string>();
+    for (const s of this.squads) {
+      if (s.side !== side || s.mode === 'rout' || except.has(s.id)) continue;
+      const o = s.next.at(-1) ?? s.order;
+      if (!o) out.add(hexAt(...s.post));
+      else if (o.kind === 'go') out.add(hexAt(o.x, o.z));
+    }
+    return out;
+  }
+  /** To the middle of the nearest free hex, and wait there. */
+  stand(s: Squad) {
+    const [p] = muster(this.board, this.claimed(s.side, new Set([s.id])), [s], s.x, s.z);
+    if (!p) return;
+    s.post = [p.x, p.z];
+    s.path = Math.hypot(p.x - s.x, p.z - s.z) > 0.12 ? this.board.path(s.x, s.z, p.x, p.z) : null;
   }
   begin(s: Squad, o: Order | null) {
     s.order = o;
     s.path = null;
     s.foe = null;
+    if (s.kept) s.kept = false;
     if (!o) {
       s.post = [s.x, s.z];
       return;
@@ -714,6 +770,8 @@ export class World {
       return;
     }
     if (O?.kind === 'attack' && !O.castle && !foe) foe = this.byId.get(O.target!)!;
+    if (this.facing && !run && this.busy(s) && !(O?.kind === 'attack' && O.target === foe?.id))
+      foe = s.foe;
     s.foe = foe;
     s.far = foe ? this.gap(s, foe) : 1e9;
     if (!foe) {
@@ -724,6 +782,7 @@ export class World {
         else if (!O && Math.hypot(s.x - s.post[0], s.z - s.post[1]) > 0.8)
           s.path = this.board.path(s.x, s.z, ...s.post);
       }
+      if (this.facing) this.look(s);
       return;
     }
     if (s.u.ranged) {
@@ -745,6 +804,47 @@ export class World {
       else s.path = null;
     }
   }
+  /** Fighting somebody in front of it, a squad can't turn to face a second one. */
+  busy(s: Squad) {
+    const o = s.foe;
+    return (
+      s.mode === 'fight' &&
+      !!o &&
+      !o.castle &&
+      this.byId.has(o.id) &&
+      o.mode !== 'rout' &&
+      this.gap(s, o) < 1.9 &&
+      Math.abs(turnTo(s.dir, Math.atan2(o.x - s.x, o.z - s.z))) < FRONT
+    );
+  }
+  /** With nothing to do, a squad turns to the side that faces the nearest enemy it can see. */
+  look(s: Squad) {
+    if (s.order || s.path?.length) return;
+    s.dirWant ??= sideOf(s.dir);
+    if (s.kept) return;
+    let foe: Squad | null = null,
+      best = SIGHT;
+    for (const o of this.squads) {
+      const d = Math.hypot(o.x - s.x, o.z - s.z);
+      if (o.side !== s.side && d < best && this.sees(s, o)) {
+        best = d;
+        foe = o;
+      }
+    }
+    if (!foe) return;
+    const a = Math.atan2(foe.x - s.x, foe.z - s.z);
+    if (Math.abs(turnTo(s.dirWant, a)) > 0.61) s.dirWant = sideOf(a); // a little past half a side, or it would dither
+  }
+  sees(s: Squad, o: Squad) {
+    // only a mountain is in the way
+    const n = Math.ceil(Math.hypot(o.x - s.x, o.z - s.z));
+    for (let i = 1; i < n; i++) {
+      const k = i / n;
+      if (this.board.tileAt(s.x + (o.x - s.x) * k, s.z + (o.z - s.z) * k)?.kind === 'peak')
+        return false;
+    }
+    return true;
+  }
   chase(s: Squad, foe: Foe) {
     if (s.path?.length && this.time < (s.repath ?? 0)) return;
     s.repath = this.time + 0.8;
@@ -758,9 +858,11 @@ export class World {
     const n = s.next.shift();
     if (n) this.begin(s, n);
     else {
+      const was = s.order;
       s.order = null;
       s.post = [s.x, s.z];
       s.mode = 'idle';
+      if (this.hexes[s.side] && was?.kind === 'attack') this.stand(s);
     }
   }
   refuge(s: Squad): Site {
@@ -797,6 +899,7 @@ export class World {
       s.path = null;
       s.post = [s.x, s.z];
       this.reslot(s);
+      if (this.hexes[s.side]) this.stand(s);
       this.emit('rally', { side: s.side, id: s.id, x: s.x, z: s.z });
     }
   }
@@ -858,6 +961,7 @@ export class World {
       }
       if (!s.path.length && s.order?.kind === 'go' && s.mode !== 'fight') {
         s.dirWant = s.order.face;
+        if (s.order.set) s.kept = !s.next.length;
         this.finish(s);
         if (!s.order) face = s.dirWant;
       }
@@ -874,17 +978,19 @@ export class World {
       s.x += (x - s.x) * 0.12;
       s.z += (z - s.z) * 0.12;
     }
-    if (s.foe && (s.mode === 'fight' || s.mode === 'shoot'))
-      face = Math.atan2(s.foe.x - s.x, s.foe.z - s.z);
+    const busy = s.foe && (s.mode === 'fight' || s.mode === 'shoot');
+    if (busy) face = Math.atan2(s.foe!.x - s.x, s.foe!.z - s.z);
     else if (!s.path?.length) face ??= s.dirWant;
     if (face !== null && face !== undefined) {
       const d = turnTo(s.dir, face);
-      if (Math.abs(d) > 1.9) {
+      if (this.facing && (busy || !s.path?.length))
+        s.dir += Math.sign(d) * Math.min(Math.abs(d), TURN[s.type] * DT);
+      else if (Math.abs(d) > 1.9) {
         s.dir = face;
         this.reslot(s);
       } else s.dir += Math.sign(d) * Math.min(Math.abs(d), 2.8 * DT);
     }
-    s.dirWant = s.path?.length ? undefined : s.dirWant;
+    s.dirWant = s.path?.length || (this.facing && busy) ? undefined : s.dirWant;
     s.moved = s.moved * 0.95 + (Math.hypot(s.x - before[0], s.z - before[1]) / DT) * 0.05;
     if (!s.path?.length && s.mode === 'march') s.mode = 'idle';
     else if (s.path?.length && s.mode === 'idle') s.mode = 'march';

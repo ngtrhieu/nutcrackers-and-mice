@@ -8,6 +8,10 @@ import { rgb, type Vec3 } from '../gfx/kit.ts';
 import type { Mood, Renderer, Scene } from '../gfx/renderer.ts';
 import type { Fig, Happening, Place, Point, PowerKey, Side, Tile, Unit } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
+import { allOff, type Switches } from '../app/prototype.ts';
+import type { Plan } from '../ui/plan.ts';
+import { turnTo } from '../sim/hexes.ts';
+import { Field, type Wheel } from './field.ts';
 
 const TAU = Math.PI * 2,
   X = Math.random,
@@ -136,6 +140,9 @@ interface Shard {
 type Ghost = Place & { u: Unit; col?: Vec3 };
 type Circle = { x: number; z: number; r: number; col: Vec3 };
 
+/** The switches that put marks on the snow. */
+const SHOWN = ['cards', 'paths', 'hexes', 'facing'] as const;
+
 export class Stage {
   gfx: Renderer;
   world!: World;
@@ -172,6 +179,16 @@ export class Stage {
   byFig?: Map<number, Fig>;
   pop?: { id: number; t: number };
   landed?: (tile: Tile) => void;
+  /** The switches of the prototype, and what only it draws. */
+  tries: Switches;
+  field: Field;
+  plan: Plan | null;
+  wheel: Wheel | null;
+  focus: Point | null;
+  /** Time can run slowly, so what jumps from step to step has to be smoothed. */
+  smooth: boolean;
+  /** How far between two steps of the battle the picture is. */
+  alpha: number;
   words?: (o: { x: number; y: number; z: number; text: string; col: string }) => void;
 
   constructor(gfx: Renderer) {
@@ -192,6 +209,11 @@ export class Stage {
     this.townBy = new Float32Array(21);
     this.night = 0;
     this.you = 0;
+    this.tries = allOff();
+    this.field = new Field();
+    this.plan = this.wheel = this.focus = null;
+    this.smooth = false;
+    this.alpha = 1;
     this.flakes = [...Array(520)].map(() => [
       X() * 58 - 29,
       X() * 14,
@@ -213,6 +235,8 @@ export class Stage {
     this.ghosts = [];
     this.aim = null;
     this.gfx.clearTrail();
+    this.field.open();
+    this.plan = this.wheel = null;
     this.start = deal ? this.time : this.time - 99;
     this.done = 0;
     const b = world.board,
@@ -734,8 +758,13 @@ export class Stage {
           roll = Math.sin(j) * 0.12;
           arm = M.carry + Math.sin(j * 1.3) * 0.3;
         }
-        const [fx, fz] = forward(f.dir);
-        const q = mul(about(0, 1, 0, f.dir), mul(about(1, 0, 0, pitch), about(0, 0, 1, roll)));
+        if (this.smooth) {
+          v.dir ??= f.dir;
+          v.dir += turnTo(v.dir, f.dir) * (1 - Math.exp(-go * 24));
+        } else v.dir = undefined;
+        const dir = v.dir ?? f.dir;
+        const [fx, fz] = forward(dir);
+        const q = mul(about(0, 1, 0, dir), mul(about(1, 0, 0, pitch), about(0, 0, 1, roll)));
         if (rush && go && X() < 0.05)
           this.puff(x, y + 0.3, z, {
             vy: 0.7,
@@ -1208,6 +1237,7 @@ export class Stage {
         const [a, b] = slot(i, g.n, g.cols, u.gap);
         dot(g.x + rx * a + fx * b, g.z + rz * a + fz * b, u.big ? 0.3 : 0.17, col, 0.75);
       }
+      if (this.plan) continue; // the plan has its own arrow
       const deep = (Math.ceil(g.n / g.cols) * u.gap) / 2 + 0.35;
       G.stand(
         'arrow',
@@ -1232,11 +1262,14 @@ export class Stage {
         left = k - d;
       }
     };
+    if (SHOWN.some((k) => this.tries[k])) this.field.draw(this);
     for (const id of this.select) {
       const s = w.byId.get(id);
       if (!s || s.side !== this.you) continue;
       const o = s.order;
-      if (s.path?.length && (o || s.mode === 'rout')) {
+      if (this.tries.paths && s.mode !== 'rout') {
+        /* the field draws it */
+      } else if (s.path?.length && (o || s.mode === 'rout')) {
         const all: Point[] = [[s.x, s.z], ...s.path];
         line(all, o?.kind === 'attack' ? [1, 0.3, 0.2] : GOLD, 0.7);
         for (const n of s.next)
@@ -1248,7 +1281,7 @@ export class Stage {
       if (s.u.ranged && this.select.size < 4)
         G.stand('halo', s.x, H(s.x, s.z) + 0.05, s.z, 0, w.reach(s), 0, [1, 0.85, 0.6], 0.16);
     }
-    if (this.drag)
+    if (this.drag && !(this.plan && this.tries.paths))
       line(
         [
           [this.drag[0], this.drag[1]],
@@ -1291,6 +1324,7 @@ export class Stage {
 
   fill(alpha: number): Scene {
     const G = this.gfx;
+    this.alpha = this.smooth ? alpha : 1;
     G.reset();
     this.scenery();
     this.figures(alpha);

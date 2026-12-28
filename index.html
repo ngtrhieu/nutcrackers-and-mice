@@ -45,6 +45,7 @@
           <b>Set up a battle</b><small>Pick a side, an opponent and a board.</small>
         </button>
         <button id="t-help" class="plain">How to play</button>
+        <p id="t-tries" hidden></p>
       </nav>
       <section data-panel="story" hidden>
         <h2>The story</h2>
@@ -101,6 +102,7 @@
         ><button id="b-menu" data-icon="menu" aria-label="Menu"></button>
       </div>
       <button id="alert" hidden></button>
+      <div id="calm" role="status"><b></b><small></small></div>
       <div id="stopped">Paused. You can still give orders.</div>
       <div id="note" role="status"></div>
       <aside id="corner">
@@ -112,6 +114,9 @@
         ><button id="b-halt" data-icon="halt">Hold</button>
       </div>
       <div id="hand"></div>
+      <div id="roster">
+        <button id="clear" hidden aria-label="Clear the selection"><b></b><i>✕</i></button>
+      </div>
       <div id="spells">
         <div id="candles" data-icon="candle">
           <span class="line"><b></b></span><i></i>
@@ -128,6 +133,7 @@
         <button><small></small> Skip the lesson</button>
       </div>
     </div>
+    <div id="moment" hidden></div>
     <div id="tip" hidden></div>
 
     <div id="shade" hidden></div>
@@ -142,8 +148,12 @@
       <h2>The game is waiting</h2>
       <label>Music <input id="v-music" type="range" min="0" max="1" step="0.05" /></label
       ><label>Sound <input id="v-sound" type="range" min="0" max="1" step="0.05" /></label
-      ><button id="m-back" class="main">Carry on</button
-      ><button id="m-again">Start this one again</button><button id="m-help">How to play</button
+      ><button id="m-back" class="main">Carry on</button>
+      <details id="proto">
+        <summary>Prototype <small></small></summary>
+        <div></div>
+      </details>
+      <button id="m-again">Start this one again</button><button id="m-help">How to play</button
       ><button id="m-leave">Put it back in the box</button>
     </section>
     <section class="sheet" id="d-over" role="dialog" hidden>

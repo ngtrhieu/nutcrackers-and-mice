@@ -1,6 +1,7 @@
 // The title screen, the setup of a quick battle, the list of levels, and everything that opens over the table.
 import { boardNumber, fromLink, newBoard, toLink } from '../app/share.ts';
 import { writeSave } from '../app/save.ts';
+import { PACES, SWITCHES, writeSwitches } from '../app/prototype.ts';
 import { CHAPTERS, advice } from '../sim/chapters.ts';
 import { LEVELS } from '../sim/commander.ts';
 import { $, $$ } from './page.ts';
@@ -131,6 +132,8 @@ export class Menus {
     if (name === 'menu') {
       $<HTMLInputElement>('#v-music').value = String(this.g.save.music);
       $<HTMLInputElement>('#v-sound').value = String(this.g.save.sound);
+      this.drawSwitches();
+      $<HTMLDetailsElement>('#proto').open = this.tried() > 0;
     }
     d.querySelector<HTMLElement>('.main')?.focus({ preventScroll: true });
   }
@@ -149,7 +152,57 @@ export class Menus {
     this.dialog('menu');
   }
 
+  // ---------- the prototype ----------
+  tried() {
+    return SWITCHES.filter((s) => this.g.tries[s.key]).length;
+  }
+  drawSwitches() {
+    for (const { key } of SWITCHES) $<HTMLInputElement>(`#p-${key}`).checked = this.g.tries[key];
+    for (const b of $$('#proto [data-pace]')) {
+      const on = Number(b.dataset.pace) === this.g.tries.pace;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+    const n = this.tried();
+    $('#proto summary small').textContent = n ? `${n} of ${SWITCHES.length} on` : 'all off';
+    const t = $('#t-tries');
+    t.hidden = !n;
+    t.textContent = `Prototype: ${n} ${n === 1 ? 'option' : 'options'} on. Change them in the menu during a battle.`;
+  }
+  switches() {
+    for (const { key, name, text } of SWITCHES) {
+      const l = document.createElement('label');
+      l.className = 'switch';
+      l.innerHTML = `<input type="checkbox" id="p-${key}" /><span><b>${name}</b><small>${text}</small></span>`;
+      l.querySelector('input')!.addEventListener('change', (e) => {
+        this.g.try(key, (e.target as HTMLInputElement).checked);
+        this.g.audio.sound('pick');
+        this.drawSwitches();
+      });
+      $('#proto div').append(l);
+      if (key !== 'slow') continue;
+      const row = document.createElement('div');
+      row.className = 'paces';
+      row.append('Slow means');
+      for (const p of PACES) {
+        const b = document.createElement('button');
+        b.dataset.pace = String(p);
+        b.textContent = `${p}%`;
+        b.addEventListener('click', () => {
+          this.g.tries.pace = p;
+          writeSwitches(this.g.tries);
+          this.g.audio.sound('pick');
+          this.drawSwitches();
+        });
+        row.append(b);
+      }
+      $('#proto div').append(row);
+    }
+    this.drawSwitches();
+  }
+
   screens() {
+    this.switches();
     const on = (q: string, fn: () => void) =>
       $(q).addEventListener('click', () => {
         this.g.wake();

@@ -1725,6 +1725,551 @@ body:not([data-table~='magic']) #spells {
     bottom: 222px;
   }
 }
+/* ---------- the prototype (issue 19) ---------- */
+/* in a corner, so that it moves nothing on the title screen */
+#t-tries {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: 12px;
+  max-width: 44vw;
+  margin: 0;
+  font-size: 15px;
+  font-style: italic;
+  text-align: right;
+  color: #f3d9ae;
+  text-shadow: 0 1px 5px #1a0d0d;
+}
+#proto {
+  border-radius: 6px;
+  background: var(--paper);
+  padding: 9px 14px;
+}
+#proto summary {
+  cursor: pointer;
+}
+#proto summary small {
+  color: var(--soft);
+  margin-left: 6px;
+}
+#proto .switch {
+  grid-template-columns: 26px 1fr;
+  align-items: start;
+  padding: 8px 0 7px;
+  border-top: 1px solid #e6cfa5;
+  cursor: pointer;
+}
+#proto summary + div {
+  margin-top: 9px;
+}
+#proto input {
+  width: 19px;
+  height: 19px;
+  margin: 2px 0 0;
+  accent-color: var(--red);
+}
+#proto .switch b {
+  display: block;
+  line-height: 1.15;
+}
+#proto .switch small {
+  display: block;
+  font-size: 16px;
+  line-height: 1.2;
+  color: var(--soft);
+}
+.paces {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 10px 26px;
+  font-size: 16px;
+}
+.paces button {
+  min-width: 52px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  background: var(--cream);
+}
+.paces button:first-of-type {
+  margin-left: 4px;
+}
+.paces .on {
+  background: var(--red);
+  color: var(--cream);
+}
+
+/* the frame and the sign while time runs slowly, or not at all */
+#calm {
+  --tone: 132, 190, 255;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  box-shadow:
+    inset 0 0 0 3px rgba(var(--tone), 0.75),
+    inset 0 0 70px 6px rgba(var(--tone), 0.38);
+  transition:
+    opacity 0.2s,
+    visibility 0.2s;
+}
+body:not([data-calm='']) #calm {
+  opacity: 1;
+  visibility: visible;
+}
+body:not([data-calm]) #calm,
+body.paused #calm {
+  opacity: 0;
+  visibility: hidden;
+}
+body:is([data-calm='stop'], [data-calm='moment']) #calm {
+  --tone: 255, 205, 110;
+}
+#calm b,
+#calm small {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+#calm b {
+  top: 94px;
+  height: 36px;
+  padding: 5px 18px 0;
+  border-radius: 18px;
+  background: rgba(20, 38, 66, 0.92);
+  color: #dcecff;
+  font: 700 25px/1 var(--black);
+  box-shadow: 0 0 0 1.5px rgba(var(--tone), 0.8);
+}
+body:is([data-calm='stop'], [data-calm='moment']) #calm b {
+  background: rgba(87, 23, 20, 0.95);
+  color: #ffe3a8;
+}
+#calm small {
+  top: 134px;
+  padding: 1px 10px 2px;
+  border-radius: 10px;
+  background: rgba(26, 13, 13, 0.62);
+  font-size: 16px;
+  text-shadow:
+    0 1px 6px #1a0d0d,
+    0 0 3px #1a0d0d;
+}
+body[data-calm='moment'] #calm {
+  z-index: 3;
+}
+body[data-calm='moment'] #calm b {
+  top: 24%;
+  height: auto;
+  padding: 12px 28px 14px;
+  border-radius: 10px;
+  font-size: clamp(27px, 3.4vw, 42px);
+  animation: moment 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+body[data-calm='moment'] #calm small {
+  top: calc(24% + clamp(27px, 3.4vw, 42px) + 38px);
+  padding: 3px 14px 4px;
+  border-radius: 12px;
+  background: rgba(26, 13, 13, 0.82);
+  font-size: 18px;
+}
+@keyframes moment {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.8);
+  }
+}
+#moment {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  cursor: pointer;
+}
+/* the news waits below the sign */
+body:is([data-calm='slow'], [data-calm='stop']) #alert {
+  top: 160px;
+}
+body[data-calm='moment'] :is(#alert, #tip) {
+  visibility: hidden;
+}
+
+/* squad cards, and a flatter hand to make room for them */
+#roster {
+  --left: 268px;
+  --right: 282px;
+  left: var(--left);
+  right: var(--right);
+  bottom: 10px;
+  display: none;
+  gap: 5px;
+  justify-content: center;
+  align-items: flex-end;
+}
+body:is([data-try~='cards'], [data-try~='add']) #roster {
+  display: flex;
+}
+.squad {
+  position: relative;
+  flex: 0 1 68px;
+  min-width: 0;
+  height: 74px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--cream);
+  color: var(--ink);
+  box-shadow: 0 3px 10px rgba(20, 5, 5, 0.5);
+  transition: transform 0.12s;
+  touch-action: manipulation;
+}
+.squad canvas {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 68px;
+  height: 68px;
+  margin-left: -34px;
+  opacity: 0.94;
+}
+.squad .kind {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 24px;
+  height: 25px;
+  border-radius: 0 0 9px;
+  display: grid;
+  place-items: center;
+  background: var(--side);
+  color: var(--cream);
+}
+.squad .kind svg {
+  width: 16px;
+  height: 16px;
+}
+.squad i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 25px;
+  padding: 0 6px 6px 0;
+  text-align: right;
+  font: 700 17px/19px var(--text);
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(transparent, rgba(255, 243, 221, 0.95) 55%);
+}
+.squad .line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 7px;
+  border-radius: 0;
+  background: #4a2a26;
+}
+.squad .line b {
+  border-radius: 0;
+  background: #63ad55;
+}
+.squad .line .low {
+  background: #e9a72e;
+}
+.squad .line .last {
+  background: #dc4329;
+}
+.squad .stars {
+  position: absolute;
+  left: 4px;
+  bottom: 7px;
+  font-size: 11px;
+  letter-spacing: -1px;
+  color: #c98a1e;
+}
+.squad .mark {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(43, 17, 16, 0.85);
+  color: #ffd77a;
+}
+.squad .mark:empty {
+  display: none;
+}
+.squad .mark svg {
+  width: 13px;
+  height: 13px;
+}
+.squad:hover {
+  transform: translateY(-3px);
+}
+.squad.on {
+  transform: translateY(-6px);
+  box-shadow:
+    0 0 0 3px #ffc94d,
+    0 0 16px 3px rgba(255, 201, 77, 0.65);
+}
+.squad.fight .mark {
+  background: #c23a1c;
+  color: #fff3dd;
+}
+.squad.rout canvas {
+  filter: grayscale(1);
+}
+.squad.rout {
+  animation: hurt 0.3s infinite alternate;
+}
+#clear {
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 7px;
+  background: var(--deep);
+  color: #ffd98a;
+  box-shadow:
+    inset 0 0 0 1.5px var(--gold),
+    0 3px 10px rgba(20, 5, 5, 0.5);
+}
+body:not([data-try~='cards']) #roster {
+  bottom: 178px;
+  pointer-events: none;
+}
+body:not([data-try~='cards']) #clear b::after {
+  content: ' chosen';
+}
+body[data-try~='cards'] {
+  & #squads {
+    display: none;
+  }
+  & #clear {
+    height: 74px;
+    flex-direction: column;
+    gap: 2px;
+  }
+  & #note {
+    bottom: 152px;
+  }
+  & #hand {
+    left: 268px;
+    right: 282px;
+    bottom: 96px;
+    padding: 0;
+    gap: 6px;
+    justify-content: center;
+    transform: none;
+  }
+  & .slot {
+    display: flex;
+    align-items: stretch;
+  }
+  & .slot .loop {
+    order: 1;
+    width: 28px;
+    height: auto;
+    margin: 0;
+    border-radius: 0 7px 7px 0;
+  }
+  & .card {
+    width: 74px;
+    height: 38px;
+    padding: 0;
+    border-radius: 7px;
+    overflow: hidden;
+  }
+  & .slot:has(.loop) .card {
+    border-radius: 7px 0 0 7px;
+  }
+  &:not([data-table~='loop']) .slot .card {
+    border-radius: 7px;
+  }
+  & .card canvas,
+  & .card kbd {
+    display: none;
+  }
+  & .card .kind {
+    width: 30px;
+    height: 100%;
+    border-radius: 0;
+  }
+  & .card .cost {
+    left: 30px;
+    top: 0;
+    height: 100%;
+    gap: 3px;
+  }
+  & .card .line {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    height: 5px;
+  }
+  & .card .count {
+    left: 18px;
+    right: auto;
+    top: 1px;
+    min-width: 16px;
+    height: 16px;
+    font-size: 13px;
+  }
+  & .card.off .kind {
+    filter: saturate(0.4) brightness(0.75);
+  }
+  & .card.locked {
+    opacity: 0.6;
+  }
+}
+@media (max-width: 1240px) {
+  body[data-try] #roster,
+  body[data-try~='cards'] #hand {
+    left: 232px;
+    right: 278px;
+  }
+}
+@media (max-width: 1020px), (max-height: 620px) {
+  body[data-try] #roster,
+  body[data-try~='cards'] #hand {
+    left: 176px;
+    right: 228px;
+  }
+  body:not([data-try~='cards']) #roster {
+    bottom: 118px;
+  }
+  body[data-try~='cards'] {
+    & #roster {
+      bottom: 7px;
+      gap: 4px;
+    }
+    & #hand {
+      bottom: 69px;
+      gap: 4px;
+    }
+    & #note {
+      bottom: 112px;
+    }
+    & .squad,
+    & #clear {
+      height: 56px;
+    }
+    & .squad {
+      flex-basis: 52px;
+    }
+    & .squad canvas {
+      width: 54px;
+      height: 54px;
+      margin-left: -27px;
+    }
+    & .squad .kind {
+      width: 19px;
+      height: 20px;
+    }
+    & .squad .kind svg {
+      width: 13px;
+      height: 13px;
+    }
+    & .squad i {
+      padding-right: 3px;
+      height: 22px;
+      font-size: 15px;
+      line-height: 17px;
+    }
+    & .squad .line {
+      height: 6px;
+    }
+    & .squad .mark {
+      width: 16px;
+      height: 16px;
+      right: 2px;
+      top: 2px;
+    }
+    & .squad .mark svg {
+      width: 10px;
+      height: 10px;
+    }
+    & #clear {
+      min-width: 38px;
+      padding: 0 4px;
+    }
+    & .many .squad:not(.fight, .rout) .mark {
+      display: none;
+    }
+    & .card {
+      width: 46px;
+      height: 34px;
+    }
+    & .card .kind {
+      width: 17px;
+    }
+    & .card .cost {
+      left: 17px;
+      font-size: 14px;
+    }
+    & .card .cost svg {
+      display: none;
+    }
+    & .card .count {
+      left: 9px;
+    }
+    & .slot .loop {
+      width: 24px;
+    }
+    & .loop svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+  #calm b {
+    top: 84px;
+    height: 30px;
+    padding-top: 4px;
+    font-size: 21px;
+  }
+  #calm small {
+    top: 116px;
+    font-size: 14px;
+  }
+  body:is([data-calm='slow'], [data-calm='stop']) #alert {
+    top: 138px;
+  }
+}
+@media (max-width: 760px) {
+  body[data-try] #roster,
+  body[data-try~='cards'] #hand {
+    left: 6px;
+    right: 6px;
+  }
+  body[data-try~='cards'] #note {
+    bottom: 262px;
+  }
+  body:not([data-try~='cards']) #roster {
+    bottom: 270px;
+  }
+  #calm b {
+    top: 122px;
+  }
+  #calm small {
+    top: 154px;
+  }
+  body:is([data-calm='slow'], [data-calm='stop']) #alert {
+    top: 176px;
+  }
+  body[data-calm='moment'] #calm b {
+    width: 88vw;
+    white-space: normal;
+    text-align: center;
+  }
+  body[data-calm='moment'] #calm small {
+    top: calc(24% + 98px);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before {

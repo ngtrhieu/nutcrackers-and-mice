@@ -11,8 +11,17 @@ import { Orders } from '../ui/orders.ts';
 import { $ } from '../ui/page.ts';
 import { Stage } from '../view/stage.ts';
 import { Loop } from './loop.ts';
+import {
+  fromTry,
+  readSwitches,
+  turn,
+  writeSwitches,
+  type Switch,
+  type Switches,
+} from './prototype.ts';
 import { readSave, writeSave, type Save } from './save.ts';
 import { toLink } from './share.ts';
+import { Tempo } from './tempo.ts';
 import type { Commander } from '../sim/commander.ts';
 import type { Chapter, Side, TableItem } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
@@ -39,6 +48,9 @@ export class Game {
   /** The side the player is on. */
   you: Side;
   save: Save;
+  /** What the player has turned on of the prototype. */
+  tries: Switches;
+  tempo: Tempo;
   canvas: HTMLCanvasElement;
   audio: Audio;
   cam: Camera;
@@ -71,6 +83,10 @@ export class Game {
     this.rate = 1;
     this.you = 0;
     this.save = readSave();
+    this.tries = readSwitches();
+    const asked = fromTry(location.search);
+    if (asked) writeSwitches((this.tries = asked));
+    this.tempo = new Tempo(this);
     this.canvas = $<HTMLCanvasElement>('#view');
     this.audio = new Audio();
     this.audio.level = { music: this.save.music, sound: this.save.sound };
@@ -93,6 +109,48 @@ export class Game {
   }
   wake() {
     this.audio.wake();
+  }
+
+  // ---------- the prototype ----------
+  try(key: Switch, on: boolean) {
+    this.tries = turn(this.tries, key, on);
+    this.tried();
+  }
+  /** The switches have changed, or a battle has begun with them. */
+  tried(keep = true) {
+    const T = this.tries,
+      w = this.world,
+      was = w.hexes[this.you];
+    if (keep) writeSwitches(T);
+    document.body.dataset.try = Object.entries(T)
+      .filter(([, v]) => v === true)
+      .map(([k]) => k)
+      .join(' ');
+    this.stage.tries = T;
+    this.stage.smooth = T.slow;
+    w.facing = T.facing;
+    w.hexes[this.you] = T.hexes;
+    // Whoever has nothing to do steps onto a hex, so that everybody starts on the grid.
+    if (T.hexes && !was)
+      for (const s of w.mine(this.you)) if (!s.order && s.mode === 'idle') w.stand(s);
+    if (!T.facing) for (const s of w.squads) s.kept = false;
+    this.controls.box = null;
+    this.controls.wheel = null;
+    this.hud.squads.open();
+  }
+  ready() {
+    return this.controls
+      .chosen()
+      .filter((s) => s.mode !== 'rout')
+      .map((s) => s.id);
+  }
+  touching() {
+    const { press, pinch, wheel } = this.controls;
+    return !!press || !!pinch || !!wheel;
+  }
+  carryOn() {
+    this.tempo.carryOn();
+    this.audio.sound('pick');
   }
 
   // ---------- which screen ----------
@@ -170,6 +228,8 @@ export class Game {
     this.stage.night = 0;
     this.controls.sel.clear();
     this.controls.groups = {};
+    this.tempo.reset();
+    this.tried(false);
     this.controls.aim(null);
     this.controls.home = null;
     this.hearing.heat = 0;

@@ -48,11 +48,13 @@ export class Loop {
       g.stage.on(e);
       g.hearing.hear(e);
       if (g.state === 'play') {
+        g.tempo.see(e);
         g.hud.on(e);
         if (e.k === 'taken' && e.side === g.you) g.orders.did('taken');
       }
     }
     w.events.length = 0;
+    if (g.state === 'play') g.tempo.watch();
     if (w.over && g.state === 'play' && !w.told) {
       w.told = true;
       g.finish();
@@ -63,18 +65,19 @@ export class Loop {
     if (g.state === 'load') return;
     const w = g.world,
       run = !g.paused && !(g.open && g.open !== 'over') && !(g.state === 'play' && g.stage.dealing),
-      rate = run ? g.rate : 0;
+      rate = run ? g.rate * (g.state === 'play' ? g.tempo.update(dt) : 1) : 0;
     if (g.open === 'brief') {
       g.stage.start = g.stage.time;
     }
     if (rate) {
       this.acc += dt * rate;
       let n = 0;
-      while (this.acc >= DT && n++ < 14) {
+      while (this.acc >= DT && !g.tempo.moment && n++ < 14) {
         this.acc -= DT;
         this.tick();
       }
       if (n >= 14) this.acc = 0;
+      if (g.tempo.moment) this.acc = Math.min(this.acc, DT * 0.99); // what is left over isn't owed
     }
     const alpha = clamp(this.acc / DT, 0, 1);
     g.hearing.update(dt);
@@ -107,6 +110,7 @@ export class Loop {
     g.gfx.draw({ ...scene, lensing: g.state === 'title' ? 0.8 : 0.22 + near * 0.45 }, view);
     if (g.state === 'play') {
       g.hud.frame(dt);
+      g.hud.calm(run);
       g.coach.update(dt);
     }
     this.slowness += (real * 1000 - this.slowness) * 0.03;

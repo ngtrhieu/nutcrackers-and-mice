@@ -16,12 +16,19 @@ const check = (name, ok, more = '') => {
   console.log(ok ? '  ok  ' : ' FAIL ', name, ok ? '' : JSON.stringify(more));
 };
 
-async function open(size, touch) {
+async function open(size, touch, scale = 0) {
   const page = await launch(size);
+  // Far fewer pixels, in the same places: many times quicker without a graphics card.
+  if (scale)
+    await page.send('Emulation.setDeviceMetricsOverride', {
+      ...size,
+      deviceScaleFactor: scale,
+      mobile: false,
+    });
   if (touch) {
     await page.send('Emulation.setDeviceMetricsOverride', {
       ...size,
-      deviceScaleFactor: 1,
+      deviceScaleFactor: scale || 1,
       mobile: true,
     });
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -385,8 +392,126 @@ async function fingers() {
   check('no errors in the console', !p.errors.length, p.errors);
   await p.close();
 }
+// Options 4 and 5 of the prototype (issue 19): squad cards, and select one, then add. It waits for things to happen
+// instead of counting on speed, so it can run without a graphics card.
+async function cards(fingers) {
+  const p = await open(
+      fingers ? { width: 844, height: 390 } : { width: 1440, height: 810 },
+      fingers,
+      1 / 4,
+    ),
+    E = (s) => p.eval(s),
+    who = fingers ? 'cards, fingers:' : 'cards, mouse:',
+    is = async (name, expression) => {
+      const ok = await p.until(expression, 6000);
+      check(
+        `${who} ${name}`,
+        ok,
+        ok ? '' : await E(`[[...game.controls.sel], mine().map(s=>s.order)]`),
+      );
+    },
+    tap = async (q) => {
+      if (!fingers) return p.click(q);
+      await p.touch('touchStart', [q]);
+      await p.touch('touchEnd', []);
+      await sleep(60);
+    },
+    slide = async (a, b) => {
+      if (!fingers) return p.drag(a, b);
+      await p.touch('touchStart', [a]);
+      for (let i = 1; i <= 6; i++)
+        await p.touch('touchMove', [
+          [a[0] + ((b[0] - a[0]) * i) / 6, a[1] + ((b[1] - a[1]) * i) / 6],
+        ]);
+      await p.touch('touchEnd', []);
+      await sleep(60);
+    },
+    card = (i) =>
+      E(
+        `(()=>{const r=document.querySelector('[data-squad="'+mine()[${i}].id+'"]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`,
+      ),
+    sel = (...l) =>
+      `[...game.controls.sel].sort().join()===[${l.map((i) => `mine()[${i}].id`)}].join()`,
+    // Longer than a double tap, so that the next tap is a tap of its own.
+    apart = () => sleep(450);
+  await E(`game.try('cards',true);game.try('add',true);`);
+  await is('one for each squad', `document.querySelectorAll('.squad').length===mine().length`);
+  await tap(await card(0));
+  await is('a tap on a card selects that squad', sel(0));
+  await is('and its card is lit', `document.querySelectorAll('.squad.on').length===1`);
+  await apart();
+  await tap(await card(1));
+  await is('a second card adds', sel(0, 1));
+  await apart();
+  await tap(await card(0));
+  await is('a tap on a lit card takes it away', sel(1));
+  const x = await E('game.cam.want.x');
+  await slide([600, 150], [480, 150]);
+  await is('dragging the ground slides the view', `game.cam.want.x>${x}+1`);
+  await is('and changes nothing about who is selected', sel(1) + ' && !game.controls.box');
+  check(`${who} nor does it send anybody`, !(await E('mine().some(s=>s.order)')));
+  await E(`game.cam.go({x:-10,z:4,yaw:0,dist:26},true)`);
+  await p.until(`Math.abs(game.cam.now.x+10)<.01`, 5000);
+  await sleep(400);
+  await tap(await E('fig(0)'));
+  await is('a tap on a squad on the board adds it too', sel(0, 1));
+  await apart();
+  await tap(await E('at(-6,4)'));
+  await is('a tap on the ground sends them all', `mine().every(s=>s.order?.kind==='go')`);
+  await is('and lets go of them', 'game.controls.sel.size===0');
+  await apart();
+  await E(fresh);
+  await tap(await card(0));
+  await apart();
+  await tap(
+    await E(
+      `(()=>{const r=document.querySelector('#clear').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`,
+    ),
+  );
+  await is('the clear button lets go', 'game.controls.sel.size===0');
+  check(`${who} without sending anybody`, !(await E('mine().some(s=>s.order)')));
+  await slide([600, 150], [420, 150]);
+  await apart();
+  const q = await card(0);
+  await E(`void (game.cam.want.x = 8)`);
+  // Both taps at once: waiting for the page to answer the first can take longer than a double tap may.
+  await Promise.all(
+    [1, 2].flatMap((clickCount) =>
+      fingers
+        ? [p.touch('touchStart', [q]), p.touch('touchEnd', [])]
+        : ['mousePressed', 'mouseReleased'].map((type) =>
+            p.send('Input.dispatchMouseEvent', {
+              type,
+              x: q[0],
+              y: q[1],
+              button: 'left',
+              clickCount,
+            }),
+          ),
+    ),
+  );
+  await is('a double tap on a card goes there', `Math.abs(game.cam.want.x-mine()[0].x)<1.5`);
+  await is('and selects it', sel(0));
+  await E(`game.controls.sel.clear();game.cam.go({x:-10,z:4,yaw:0,dist:26},true)`);
+  await sleep(500);
+  await slide(await E('fig(1)'), await E('at(-7,3)'));
+  await is(
+    'dragging your own squad still moves it',
+    `mine()[1].order?.kind==='go' && !mine()[0].order`,
+  );
+  await is('and it is let go as well', 'game.controls.sel.size===0');
+  writeFileSync(`.shots/h-cards-${fingers ? 'phone' : 'mouse'}.jpg`, await p.shot('jpeg', 88));
+  check(`${who} no errors in the console`, !p.errors.length, p.errors);
+  await p.close();
+}
+const wants = (name) => !only || only === name;
 try {
-  await Promise.all([only !== 'fingers' && mouse(), only !== 'mouse' && fingers()]);
+  await Promise.all([
+    wants('mouse') && mouse(),
+    wants('fingers') && fingers(),
+    wants('cards') && cards(false),
+    wants('cards') && cards(true),
+  ]);
 } catch (e) {
   bad++;
   console.log('FAILED', e.message.slice(0, 900));

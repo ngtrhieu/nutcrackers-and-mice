@@ -30,6 +30,16 @@ Read this before changing anything. The [README](README.md) says what the game i
 
 The game has no libraries, and no image or sound files. Don't add any unless the issue asks for it. TypeScript, Prettier and ESLint are developer tools only; nothing in `src` may import a package.
 
+## The prototype switches
+
+Eight ways to play that are being tried out ([issue 19](https://github.com/ngtrhieu/nutcrackers-and-mice/issues/19)). All are off unless the player turns them on, in the menu during a battle or with a link: `?try=slow,cards` turns on those and turns off the rest, `?try=all` is all of them but `stop`, and `?try=stop,all` is all of them but `slow`. It goes with a board: `?board=27&foe=0&side=0&try=all`. The links the game copies never carry it.
+
+- **With all of them off, nothing may change**: not a pixel, not a battle. Everything a switch does sits behind a check of that switch.
+- `src/app/prototype.ts` has the list, reads the link and keeps the switches in the browser under `nutcrackers.prototype`, apart from the save.
+- Slowing and stopping (`src/app/tempo.ts`) only decide how much time passes between two steps. They never reach the rules.
+- Two switches do reach them, `hexes` and `facing`. `World` has a flag for each, off by default; the small hexes are in `src/sim/hexes.ts`.
+- The cards are in `src/ui/squadcards.ts`, what is drawn on the snow in `src/view/field.ts`, and the preview while aiming in `src/ui/plan.ts`.
+
 ## TypeScript and the build
 
 - `src` is TypeScript, checked in `strict` mode. `npm run build` turns it into JavaScript in `dist`, one file for each, and copies `index.html`, `style.css` and `icon.svg` next to it. `dist` is the whole site: GitHub Pages, the Vercel previews and `npm start` all serve it. It isn't committed. A new file the page needs has to be added to `tools/build.mjs`.
@@ -43,7 +53,7 @@ You need Node 22.18 or newer. Run `npm install` once; only `test`, `chapters` an
 
 | Command | What it checks | When |
 | --- | --- | --- |
-| `npm test` | Boards, battles, story, score, saves and links. About a minute. | Always |
+| `npm test` | Boards, battles, story, score, saves, links and the prototype switches. About a minute. | Always |
 | `npm run smoke` | The game opens in a real browser and a quick battle runs, with no errors in the console. About a minute. | Always |
 | `npm run share` | A copied link, and one from the past, open the same battle: board, opponent and side. About a minute. | Always |
 | `npm run typecheck` | Wrong names, mismatched arguments and forgotten empty cases, in all of `src`. A few seconds. | Always |
@@ -56,7 +66,7 @@ You need Node 22.18 or newer. Run `npm install` once; only `test`, `chapters` an
 
 `npm start` builds the game and serves it at http://localhost:4242. After a change, run `npm run build` and reload. `smoke`, `share`, `hands` and `lessons` build it first by themselves.
 
-`hands` and `lessons` need Chrome with WebGL 2, and in practice a graphics card. If Chrome isn't found, put its path in `CHROME`. "did not load" often means there is no WebGL 2, as in most cloud containers. Chrome's software drawing (`--use-angle=swiftshader --enable-unsafe-swiftshader`, added in a small wrapper script that `CHROME` points to) gets the game open, but it is slow enough to fail checks that depend on timing. `npm run hands -- fingers` is the lightest one to try. Pictures land in `.shots/`. A run that fails can leave Chrome open; close it before trying again.
+`hands` and `lessons` need Chrome with WebGL 2, and in practice a graphics card. If Chrome isn't found, put its path in `CHROME`. "did not load" often means there is no WebGL 2, as in most cloud containers. Chrome's software drawing (`--use-angle=swiftshader --enable-unsafe-swiftshader`, added in a small wrapper script that `CHROME` points to) gets the game open, but it is slow enough to fail checks that depend on timing. `npm run hands -- fingers` is the lightest one to try. `npm run hands -- cards` (squad cards, and select one, then add) is the exception: it waits for things to happen and draws few pixels, so it passes without a graphics card too. Pictures land in `.shots/`. A run that fails can leave Chrome open; close it before trying again.
 
 `smoke` and `share` need Chrome too, but no graphics card: they always use software drawing, and wait for things to happen instead of counting on speed. What they have in common is in `tools/browser.mjs`. When one fails, it names the step and prints what the console said.
 
