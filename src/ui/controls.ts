@@ -340,6 +340,7 @@ export class Controls {
   click(hit: Hit | null) {
     const s = hit?.squad;
     this.g.hud.closeTown();
+    if (!this.g.chapter) this.g.hud.sites.show(false);
     this.home = null;
     if (s?.side === this.you) {
       this.choose(s);
@@ -354,7 +355,7 @@ export class Controls {
     if (hit?.castle?.side === this.you && this.g.has('cards')) {
       this.sel.clear();
       this.home = hit.castle;
-      this.g.hud.sites.choose(hit.castle);
+      if (!this.g.hud.sites.choose(hit.castle)) this.g.hud.sites.show(true);
       this.g.hud.note(`${this.touch ? 'Tap' : 'Right-click'} where new squads should gather`);
       return;
     }

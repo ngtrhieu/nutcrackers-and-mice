@@ -7,12 +7,18 @@ import { $ } from './page.ts';
 import type { Game } from '../app/game.ts';
 import type { Site, UnitKey } from '../sim/types.ts';
 
+/** How much room a queue takes below the bar along the top. */
+const TALL = 62;
+
 export class Sites {
   g: Game;
   box: HTMLElement;
   /** The one the cards work for, unless it has been lost. */
   chosen: Site | null;
   key: string;
+  hand: HTMLElement;
+  /** Are the cards out? They open beside the place they work for, and are away otherwise. */
+  out: boolean;
   /** How high a queue may hang: just below the bar along the top. */
   top: number;
 
@@ -21,12 +27,19 @@ export class Sites {
     this.box = $('#sites');
     this.chosen = null;
     this.key = '';
+    this.hand = $('#hand');
+    this.out = false;
     this.top = 0;
   }
   open() {
     this.chosen = null;
     this.key = '';
+    this.show(!!this.g.chapter); // the lessons point at the cards
     this.draw();
+  }
+  show(out: boolean) {
+    this.out = out;
+    document.body.classList.toggle('training', out);
   }
   list() {
     return this.g.world.sites(this.g.you);
@@ -39,8 +52,8 @@ export class Sites {
   choose(site: Site) {
     if (this.now() === site || !this.list().includes(site)) return false;
     this.chosen = site;
+    this.show(true);
     this.g.audio.sound('pick');
-    this.g.hud.note(`${this.name(site)}: the cards train squads here now`);
     this.g.hud.refresh();
     return true;
   }
@@ -57,7 +70,7 @@ export class Sites {
   }
   draw() {
     const bar = $('#tools');
-    this.top = bar.offsetTop + bar.offsetHeight + 36;
+    this.top = bar.offsetTop + bar.offsetHeight + TALL;
     const l = this.list(),
       now = this.now(),
       many = l.length > 1;
@@ -67,39 +80,63 @@ export class Sites {
       .join('|');
     if (key !== this.key) {
       this.key = key;
-      this.box.replaceChildren(...l.map((s) => this.sign(s, many && s === now, many)));
+      this.box.replaceChildren(...l.map((s) => this.sign(s, many && s === now)));
     }
     l.forEach((s, i) => {
       const q = s.queue[0],
-        line = this.box.children[i].querySelector<HTMLElement>('.line b')!;
-      line.style.width = `${q ? (1 - q.left / q.time) * 100 : 0}%`;
+        el = this.box.children[i] as HTMLElement;
+      el.style.setProperty('--k', String(q ? 1 - q.left / q.time : 0));
     });
   }
-  /** What one place is making, in order. Several of a kind in a row are one picture and a number. */
-  sign(s: Site, on: boolean, many: boolean) {
+  /** What one place is making: a portrait in a ring that fills, and what waits behind it. */
+  sign(s: Site, on: boolean) {
     const b = document.createElement('button'),
+      [job, ...rest] = s.queue.map((q) => q.type),
       runs: { type: UnitKey; n: number }[] = [];
-    for (const { type } of s.queue) {
+    for (const type of rest) {
       const last = runs.at(-1);
       if (last?.type === type) last.n++;
       else runs.push({ type, n: 1 });
     }
-    const says = runs.map((r) => `${r.n} ${UNITS[this.g.you][r.type].plural}`).join(', ');
-    b.className = `site${on ? ' on' : ''}`;
-    // A castle on its own with nothing to do has nothing to say.
-    b.hidden = !many && !runs.length && !s.loop;
-    b.setAttribute('aria-label', `${this.name(s)}: ${says || 'idle'}`);
-    b.innerHTML = `${runs.map((r) => `<span>${svg(r.type)}${r.n > 1 ? `<i>${r.n}</i>` : ''}</span>`).join('') || (s.loop ? svg(s.loop) : svg(s.castle ? 'tower' : 'workshop'))}${s.loop ? `<em>${svg('loop')}</em>` : ''}<span class="line"><b></b></span>`;
+    const front = job ?? s.loop;
+    b.className = `site${on ? ' on' : ''}${job ? '' : ' idle'}`;
+    b.hidden = !this.g.has('cards');
+    b.setAttribute(
+      'aria-label',
+      `${this.name(s)}: ${s.queue.map((q) => UNITS[this.g.you][q.type].name).join(', ') || 'idle'}`,
+    );
+    b.innerHTML = `<span class="dial"></span>${s.loop ? `<em>${svg('loop')}</em>` : ''}${runs.map((r) => `<span class="next">${svg(r.type)}${r.n > 1 ? `<i>${r.n}</i>` : ''}</span>`).join('')}`;
+    const dial = b.querySelector('.dial')!;
+    if (front) dial.append(this.face(front));
+    else dial.innerHTML = svg(s.castle ? 'tower' : 'workshop');
     b.addEventListener('click', () => {
       b.blur();
-      if (!this.choose(s) && !s.castle) this.g.hud.openTown(s);
+      this.g.hud.closeTown();
+      if (!this.choose(s)) this.show(!this.out);
     });
     return b;
+  }
+  face(type: UnitKey) {
+    const c = document.createElement('canvas');
+    c.width = 120;
+    c.height = 120;
+    c.getContext('2d')!.drawImage(
+      this.g.faces[type + this.g.you],
+      62,
+      58,
+      122,
+      122,
+      0,
+      0,
+      120,
+      120,
+    );
+    return c;
   }
   /** Is this place in view, and not behind the bar? */
   seen(s: Site) {
     const p = this.at(s, 0.6);
-    return !!p && p[0] > 0 && p[0] < innerWidth && p[1] > this.top - 36 && p[1] < innerHeight;
+    return !!p && p[0] > 0 && p[0] < innerWidth && p[1] > this.top - TALL && p[1] < innerHeight;
   }
   at(s: Site, up: number) {
     const y = this.g.world.board.height(s.x, s.z) + up;
@@ -107,6 +144,18 @@ export class Sites {
   }
   /** Every frame, as the view moves under them. */
   place() {
+    if (this.out) {
+      // To the right of the building, or to the left when there is no room.
+      const p = this.at(this.now(), 0.8),
+        w = this.hand.offsetWidth,
+        h = this.hand.offsetHeight,
+        gap = this.now().castle ? 62 : 48;
+      if (p) {
+        const x = p[0] + gap + w > innerWidth - 8 ? p[0] - gap - w : p[0] + gap,
+          y = Math.min(p[1] - h / 2, innerHeight - 74 - h);
+        this.hand.style.transform = `translate(${Math.max(8, Math.min(x, innerWidth - w - 8))}px, ${Math.max(y, this.top - TALL + 6)}px)`;
+      }
+    }
     this.list().forEach((s, i) => {
       const el = this.box.children[i] as HTMLElement | undefined,
         p = this.at(s, s.castle ? 3.6 : 2.3);
