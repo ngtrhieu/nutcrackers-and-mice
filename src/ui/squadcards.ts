@@ -178,6 +178,9 @@ export class SquadCards {
         }
       }
       b.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${turn.toFixed(1)}deg) scale(${scale})`;
+      // The picture and the number stay in the middle of the part that the next card leaves in sight.
+      const whole = i === ids.length - 1 || (up && !d);
+      b.style.setProperty('--seen', `${(whole ? w : Math.min(w, step)).toFixed(1)}px`);
       b.style.zIndex = String(up && !d && at >= 0 ? 50 : i + 1);
     });
     const s = this.g.world.byId.get(focus);
@@ -216,12 +219,7 @@ export class SquadCards {
     const b = document.createElement('button');
     b.className = 'squad';
     b.dataset.squad = String(s.id);
-    b.innerHTML = `<canvas width="120" height="120"></canvas><span class="kind">${svg(s.type)}</span><span class="stars"></span><span class="mark"></span><i></i><span class="line"><b></b></span>`;
-    // The upper part of the picture on the card that trains them.
-    const f = this.g.faces[s.type + s.side];
-    b.querySelector('canvas')!
-      .getContext('2d')!
-      .drawImage(f, 0, f.height * 0.05, f.width, f.width, 0, 0, 120, 120);
+    b.innerHTML = `<span class="kind">${svg(s.type)}</span><span class="stars"></span><span class="mark"></span><i></i><span class="line"><b></b></span>`;
     // Pointers are followed by the whole hand. This is for the keyboard.
     b.addEventListener('click', (e) => e.detail === 0 && this.pick(s.id));
     this.box.insertBefore(b, this.clear);
@@ -265,7 +263,7 @@ export class SquadCards {
       moved = true;
       c.bar.style.width = `${left * 100}%`;
       c.bar.className = left > 0.5 ? '' : left > 0.25 ? 'low' : 'last';
-      c.n.textContent = count;
+      c.n.textContent = one ? '' : count; // his bar says it all
       c.stars.textContent = '★'.repeat(s.rank);
       c.mark.innerHTML = mark ? svg(mark) : '';
       c.b.className = `squad ${on ? 'on' : ''} ${s.mode === 'rout' ? 'rout' : fight ? 'fight' : ''}`;

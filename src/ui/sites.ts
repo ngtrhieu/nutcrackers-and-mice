@@ -5,39 +5,10 @@ import { BUILDS, RULES, UNITS, named } from '../sim/units.ts';
 import { svg } from './icons.ts';
 import { $ } from './page.ts';
 import type { Game } from '../app/game.ts';
-import type { Job, Site, UnitKey } from '../sim/types.ts';
+import type { Job, Site } from '../sim/types.ts';
 
 /** How much room a queue takes below the bar along the top. */
 const TALL = 62;
-
-/** The part of each card's picture that shows its face: left, top and size, for the toys and for the mice. */
-const FACE: Record<UnitKey, [Crop, Crop]> = {
-  guard: [
-    [62, 54, 122],
-    [62, 95, 122],
-  ],
-  pike: [
-    [60, 108, 122],
-    [62, 110, 120],
-  ],
-  shot: [
-    [62, 54, 122],
-    [62, 95, 125],
-  ],
-  rider: [
-    [62, 60, 130],
-    [60, 84, 140],
-  ],
-  gun: [
-    [30, 84, 165],
-    [20, 85, 175],
-  ],
-  hero: [
-    [52, 20, 140],
-    [52, 30, 140],
-  ],
-};
-type Crop = [number, number, number];
 
 export class Sites {
   g: Game;
@@ -164,8 +135,7 @@ export class Sites {
           b.disabled = !job;
           if (!job) return b;
           b.setAttribute('aria-label', `Cancel ${UNITS[this.g.you][job.type].name}`);
-          b.append(this.face(job.type));
-          b.insertAdjacentHTML('beforeend', '<i>✕</i>');
+          b.innerHTML = `${svg(job.type)}<i>✕</i>`;
           b.addEventListener('click', () => this.g.orders.cancel(site, job));
           return b;
         }),
@@ -187,7 +157,7 @@ export class Sites {
     });
     return b;
   }
-  /** What one place is making: a portrait in a ring that fills, and how many more wait behind it. */
+  /** What one place is making: its picture in a ring that fills, and how many more wait behind it. */
   sign(s: Site, on: boolean) {
     const b = document.createElement('button'),
       job = s.queue[0]?.type,
@@ -199,33 +169,13 @@ export class Sites {
       'aria-label',
       `${this.name(s)}: ${job ? `${UNITS[this.g.you][job].name}${more ? ` and ${more} more` : ''}` : 'idle'}`,
     );
-    b.innerHTML = `<span class="dial"></span>${s.loop ? `<em>${svg('loop')}</em>` : ''}${more > 0 ? `<b class="more">+${more}</b>` : ''}`;
-    const dial = b.querySelector('.dial')!;
-    if (front) dial.append(this.face(front));
-    else dial.innerHTML = svg(s.castle ? 'tower' : 'workshop');
+    b.innerHTML = `<span class="dial">${front ? `<span>${svg(front)}</span>` : svg(s.castle ? 'tower' : 'workshop')}</span>${s.loop ? `<em>${svg('loop')}</em>` : ''}${more > 0 ? `<b class="more">+${more}</b>` : ''}`;
     b.addEventListener('click', () => {
       b.blur();
       this.g.hud.closeTown();
       if (!this.tap(s)) this.show(false);
     });
     return b;
-  }
-  face(type: UnitKey) {
-    const c = document.createElement('canvas'),
-      [x, y, size] = FACE[type][this.g.you];
-    c.width = c.height = 120;
-    c.getContext('2d')!.drawImage(
-      this.g.faces[type + this.g.you],
-      x,
-      y,
-      size,
-      size,
-      0,
-      0,
-      120,
-      120,
-    );
-    return c;
   }
   /** Is this place in view, and not behind the bar? */
   seen(s: Site) {

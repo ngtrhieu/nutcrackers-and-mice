@@ -144,10 +144,7 @@ export class Hud {
       b.className = 'card unit';
       b.dataset.type = type;
       b.setAttribute('aria-label', `Train ${u.name}, ${u.cost} sugar`);
-      b.innerHTML = `<canvas width="180" height="216"></canvas><span class="kind">${svg(type)}</span><kbd>${KEYS[ORDER.indexOf(type)]}</kbd><span class="cost">${svg('sugar')}<i>${u.cost}</i></span>`;
-      b.querySelector('canvas')!
-        .getContext('2d')!
-        .drawImage(g.faces[type + side], 0, 0, 180, 216);
+      b.innerHTML = `<span class="kind">${svg(type)}</span><kbd>${KEYS[ORDER.indexOf(type)]}</kbd><span class="cost">${svg('sugar')}<i>${u.cost}</i></span>`;
       b.addEventListener('click', () => {
         b.blur();
         g.orders.train(type);
