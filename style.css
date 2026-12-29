@@ -2048,6 +2048,20 @@ body[data-try~='cards'] #roster {
     filter: brightness(0.7);
   }
 }
+/* the free end of the strip. The strip itself hears the tap. */
+body[data-try~='cards'] #clear {
+  position: absolute;
+  right: 4px;
+  top: 6px;
+  bottom: 6px;
+  width: 42px;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  flex-direction: column;
+  gap: 0;
+  pointer-events: none;
+}
 /* the cards that train squads make way for the fan */
 body.fan[data-try~='cards'] :is(#hand, #note) {
   visibility: hidden;

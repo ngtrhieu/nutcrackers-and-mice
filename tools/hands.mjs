@@ -436,20 +436,20 @@ async function cards(fingers) {
         `(()=>{const r=document.querySelector('[data-squad="'+mine()[${i}].id+'"]').getBoundingClientRect();return [r.left+r.width/2,innerHeight-20]})()`,
       );
     },
-    // A finger stays on it until the cards are up; a mouse clicks.
-    choose = async (i) => {
+    // The other way to choose, only for fingers: stay on it until the cards are up; a mouse clicks.
+    hold = async (i) => {
       const q = await card(i);
-      if (!fingers) return p.click(q);
       await p.touch('touchStart', [q]);
       await p.until('game.hud.squads.up', 3000);
       await sleep(250);
       await p.touch('touchEnd', []);
       await sleep(60);
     },
+    pick = async (i) => tap(await card(i)),
     // In the hand, but beside the cards.
     beside = () =>
       E(
-        `(()=>{const r=document.querySelector('#roster').getBoundingClientRect();return [r.left+12,innerHeight-20]})()`,
+        `(()=>{const r=document.querySelector('#roster').getBoundingClientRect();return [r.right-20,innerHeight-20]})()`,
       ),
     sel = (...l) =>
       `[...game.controls.sel].sort().join()===[${l.map((i) => `mine()[${i}].id`)}].join()`,
@@ -457,8 +457,8 @@ async function cards(fingers) {
     apart = () => sleep(450);
   await E(`game.try('cards',true);game.try('add',true);`);
   await is('one for each squad', `document.querySelectorAll('.squad').length===mine().length`);
-  await choose(0);
-  await is('choosing a card selects that squad', sel(0));
+  await pick(0);
+  await is('a tap on a card selects that squad', sel(0));
   check(
     `${who} no button for all of them`,
     !(await E(`document.querySelector('#b-all').checkVisibility()`)),
@@ -467,11 +467,11 @@ async function cards(fingers) {
   await is('and no key', sel(0));
   await is('and its card is lit', `document.querySelectorAll('.squad.on').length===1`);
   await apart();
-  await choose(1);
+  await pick(1);
   await is('a second card adds', sel(0, 1));
   await apart();
-  await choose(0);
-  await is('choosing a lit card takes it away', sel(1));
+  await pick(0);
+  await is('a tap on a lit card takes it away', sel(1));
   const x = await E('game.cam.want.x');
   await slide([600, 150], [480, 150]);
   await is('dragging the ground slides the view', `game.cam.want.x>${x}+1`);
@@ -488,15 +488,40 @@ async function cards(fingers) {
   await is('and lets go of them', 'game.controls.sel.size===0');
   await apart();
   await E(fresh);
-  await choose(0);
+  await pick(0);
   await apart();
   await tap(await beside());
   await is('a tap in the hand lets go', 'game.controls.sel.size===0');
   check(`${who} without sending anybody`, !(await E('mine().some(s=>s.order)')));
   if (fingers) {
-    await choose(0);
-    await tap(await card(1));
-    await is('a quick tap on a card lets go too', 'game.controls.sel.size===0');
+    await hold(0);
+    await is('holding a card and letting go selects it too', sel(0));
+    await tap(
+      await E(
+        `(()=>{const r=document.querySelector('#clear').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`,
+      ),
+    );
+    await is('the cross at the end lets go', 'game.controls.sel.size===0');
+    // Twelve squads: the cards lie on top of each other, and a tap still gets the one that shows.
+    await E(
+      `void (window.extra=[...'0123456789'].map((_, i) => W().spawn(0,'shot',-12+i,-3,1).id))`,
+    );
+    await is('twelve cards', `document.querySelectorAll('.squad').length===12`);
+    await card(5); // waits until they lie still
+    const [l, r] = await E(
+      `(()=>{const at=(i)=>document.querySelector('[data-squad="'+mine()[i].id+'"]').getBoundingClientRect().left;return [at(5),at(6)]})()`,
+    );
+    for (const x of [l + 4, r - 4]) {
+      await tap([x, 370]);
+      await is(`a tap ${x === r - 4 ? 'near the end' : 'at the start'} of what shows`, sel(5));
+      await tap(await beside());
+      await is('and beside them there is still room to let go', 'game.controls.sel.size===0');
+      await apart();
+    }
+    await E(
+      `W().squads=W().squads.filter(s=>!extra.includes(s.id));extra.forEach(i=>W().byId.delete(i))`,
+    );
+    await is('two again', `document.querySelectorAll('.squad').length===2`);
     const [a, b] = [await card(0), await card(1)];
     await p.touch('touchStart', [a]);
     await is('a finger down brings the cards up', 'game.hud.squads.focus===mine()[0].id');
@@ -523,24 +548,26 @@ async function cards(fingers) {
   }
   await slide([600, 150], [420, 150]);
   await apart();
-  if (!fingers) {
+  {
     const q = await card(0);
     await E(`void (game.cam.want.x = 8)`);
-    // Both clicks at once: waiting for the page to answer the first can take longer than a double click may.
+    // Both taps at once: waiting for the page to answer the first can take longer than a double tap may.
     await Promise.all(
       [1, 2].flatMap((clickCount) =>
-        ['mousePressed', 'mouseReleased'].map((type) =>
-          p.send('Input.dispatchMouseEvent', {
-            type,
-            x: q[0],
-            y: q[1],
-            button: 'left',
-            clickCount,
-          }),
-        ),
+        fingers
+          ? [p.touch('touchStart', [q]), p.touch('touchEnd', [])]
+          : ['mousePressed', 'mouseReleased'].map((type) =>
+              p.send('Input.dispatchMouseEvent', {
+                type,
+                x: q[0],
+                y: q[1],
+                button: 'left',
+                clickCount,
+              }),
+            ),
       ),
     );
-    await is('a double click on a card goes there', `Math.abs(game.cam.want.x-mine()[0].x)<1.5`);
+    await is('a double tap on a card goes there', `Math.abs(game.cam.want.x-mine()[0].x)<1.5`);
     await is('and selects it', sel(0));
   }
   await E(`game.controls.sel.clear();game.cam.go({x:-10,z:4,yaw:0,dist:26},true)`);

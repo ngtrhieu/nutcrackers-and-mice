@@ -47,7 +47,7 @@ export const SWITCHES: { key: Switch; name: string; text: string }[] = [
   {
     key: 'cards',
     name: 'Squad cards',
-    text: 'A hand of cards. Hold it, slide to a squad and let go to choose it. Tap the hand to let go of everybody.',
+    text: 'A hand of cards. Tap one to choose it, or hold, slide and let go. Tap beside the cards to let go of everybody.',
   },
   {
     key: 'add',

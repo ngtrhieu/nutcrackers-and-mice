@@ -1,6 +1,6 @@
 // Squad cards (option 4 of the prototype): a hand of cards along the bottom edge, one for each squad you own, half in sight.
-// A finger down brings them up in a fan; slide to the one you want, and let go to choose it. Slide out of the hand and they
-// go down again. A quick tap anywhere in the hand lets go of everybody. With a mouse, pointing is enough to bring them up.
+// Tap one to choose it, or keep the finger down: they come up in a fan, slide to the one you want, and let go. Slide out of
+// the hand and they go down again. A tap beside the cards lets go of everybody. With a mouse, pointing is enough to bring them up.
 import { svg, type IconKey } from './icons.ts';
 import { $ } from './page.ts';
 import type { Game } from '../app/game.ts';
@@ -15,14 +15,13 @@ interface Card {
   said: string;
 }
 const TWICE = 380, // milliseconds for a double click
-  TAP = 200, // a touch shorter than this is a tap
-  RISE = 80, // and only after this do the cards come up, so that they don't jump at every tap
-  STILL = 9; // pixels a finger may slip and still be tapping
+  RISE = 80, // only after this do the cards come up, so that they don't jump at every tap
+  STILL = 9, // pixels a finger may slip and still be tapping
+  FREE = 50; // room at the right end that no card takes, to tap for letting go
 
 interface Hold {
   pointer: number;
   at: [number, number];
-  t: number;
   moved: boolean;
 }
 
@@ -77,7 +76,6 @@ export class SquadCards {
     this.hold = {
       pointer: e.pointerId,
       at: [e.clientX, e.clientY],
-      t: e.timeStamp,
       moved: false,
     };
     if (e.pointerType === 'mouse') this.point(e);
@@ -101,31 +99,28 @@ export class SquadCards {
   release(e: PointerEvent) {
     const H = this.hold;
     if (!H || e.pointerId !== H.pointer) return;
-    const mouse = e.pointerType === 'mouse',
-      tap = !H.moved && e.timeStamp - H.t < TAP;
+    const mouse = e.pointerType === 'mouse';
     clearTimeout(this.rise);
     this.hold = null;
-    if (tap && !mouse) this.letGo(true);
-    else {
-      this.point(e);
-      if (this.focus) this.pick(this.focus, e.timeStamp);
-      else if (mouse && !H.moved) this.letGo();
-    }
+    this.point(e, !H.moved);
+    if (this.focus) this.pick(this.focus, e.timeStamp);
+    else if (!H.moved) this.letGo();
     if (!mouse) this.lower();
   }
-  /** Brings up the card at this place, or puts them all down if it is outside the hand. */
-  point({ clientX: x, clientY: y }: { clientX: number; clientY: number }) {
+  /** Brings up the card at this place, or puts them all down if it is outside the hand. `exact`: only if it is really on one. */
+  point({ clientX: x, clientY: y }: { clientX: number; clientY: number }, exact = false) {
     const r = this.box.getBoundingClientRect(),
-      { ids, w, h, step } = this.spread();
+      { ids, w, h, step, first } = this.spread();
     if (y < r.bottom - h * 1.5 || x < r.left - 30 || x > r.right + 30) {
       if (this.up) this.lay(false, 0);
       return;
     }
-    const n = (x - (r.left + r.width / 2)) / step + (ids.length - 1) / 2,
-      i = Math.min(ids.length - 1, Math.max(0, Math.round(n))),
-      off = Math.abs(n - i) * step;
-    // Beside the first and the last card there is some room for a thumb.
-    const id = ids.length && off <= w * 0.9 ? ids[i] : 0;
+    // Each card lies on the one before it, so what shows of a card starts at its left edge.
+    const from = x - (r.left + r.width / 2 + first - w / 2),
+      over = from - (ids.length - 1) * step - w,
+      slack = exact ? 0 : w * 0.4,
+      i = Math.min(ids.length - 1, Math.max(0, Math.floor(from / step))),
+      id = ids.length && from >= -slack && over <= slack ? ids[i] : 0;
     if (id && id !== this.focus && this.hold && navigator.userActivation?.hasBeenActive)
       navigator.vibrate?.(5);
     this.lay(true, id);
@@ -135,10 +130,9 @@ export class SquadCards {
     this.hold = null;
     this.lay(false, 0);
   }
-  letGo(hint = false) {
-    const { controls, audio, hud } = this.g;
+  letGo() {
+    const { controls, audio } = this.g;
     if (controls.sel.size) audio.sound('card');
-    else if (hint) hud.note('Hold, slide to a squad, and let go to choose it');
     controls.sel.clear();
     this.draw();
   }
@@ -149,14 +143,16 @@ export class SquadCards {
       b = this.cards.get(ids[0])?.b,
       w = b?.offsetWidth ?? 1,
       h = b?.offsetHeight ?? 1,
-      room = this.box.clientWidth - w;
-    return { ids, w, h, step: Math.max(1, Math.min(w * 0.94, room / Math.max(1, ids.length - 1))) };
+      room = this.box.clientWidth - FREE - w,
+      step = Math.max(1, Math.min(w * 0.94, room / Math.max(1, ids.length - 1)));
+    // `first` is the middle of the first card, counted from the middle of the strip.
+    return { ids, w, h, step, first: -FREE / 2 - ((ids.length - 1) / 2) * step };
   }
   lay(up: boolean, focus: number) {
     this.up = up;
     this.focus = focus;
     document.body.classList.toggle('fan', up);
-    const { ids, w, h, step } = this.spread(),
+    const { ids, w, h, step, first } = this.spread(),
       peek = this.box.clientHeight - 6,
       middle = (ids.length - 1) / 2,
       at = ids.indexOf(focus),
@@ -166,7 +162,7 @@ export class SquadCards {
         on = this.g.controls.sel.has(id),
         from = i - middle,
         d = at < 0 ? 0 : i - at;
-      let x = from * step,
+      let x = first + i * step,
         y = h - peek - (on ? 9 : 0),
         turn = 0,
         scale = 1;
@@ -190,7 +186,7 @@ export class SquadCards {
     this.who.textContent = this.cards.get(focus)!.b.getAttribute('aria-label');
     const r = this.box.getBoundingClientRect(),
       half = this.who.offsetWidth / 2 + 8,
-      x = r.left + r.width / 2 + (at - middle) * step;
+      x = r.left + r.width / 2 + first + at * step;
     this.who.style.left = `${Math.min(innerWidth - half, Math.max(half, x)) - r.left}px`;
     this.who.style.bottom = `${26 + h * 1.35 + 8}px`;
   }
@@ -236,7 +232,7 @@ export class SquadCards {
   draw() {
     const { controls, world: w, you, tries } = this.g,
       sel = controls.sel;
-    this.clear.hidden = !sel.size || !tries.add || tries.cards;
+    this.clear.hidden = !sel.size || !(tries.add || tries.cards);
     this.clear.querySelector('b')!.textContent = String(sel.size);
     if (!tries.cards) return;
     let moved = false;
