@@ -8,7 +8,7 @@ import type { Game } from '../app/game.ts';
 import type { Quick } from '../sim/battle.ts';
 import type { Chapter } from '../sim/types.ts';
 
-export type Dialog = 'brief' | 'menu' | 'over' | 'help';
+export type Dialog = 'brief' | 'menu' | 'over' | 'help' | 'pad';
 
 const today = () => {
     const d = new Date();
@@ -149,6 +149,61 @@ export class Menus {
     this.dialog('menu');
   }
 
+  /** Buttons for the board number. A phone's own keyboard would come up across a game that lies on its side. */
+  pad() {
+    const field = $<HTMLInputElement>('#s-seed'),
+      d = $('#d-pad'),
+      shown = d.querySelector('output')!;
+    let typed = '';
+    const draw = () => {
+        shown.textContent = typed || String(this.pick.seed);
+        shown.classList.toggle('old', !typed);
+      },
+      type = (k: string) => {
+        typed = k === '⌫' ? typed.slice(0, -1) : (typed + k).slice(0, field.maxLength);
+        this.g.audio.sound('pick');
+        draw();
+      };
+    const open = () => {
+      field.blur();
+      typed = '';
+      draw();
+      this.dialog('pad');
+    };
+    for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '⌫']) {
+      const b = document.createElement('button');
+      b.textContent = k;
+      if (k === '⌫') b.setAttribute('aria-label', 'Rub out');
+      b.addEventListener('click', () => type(k));
+      d.querySelector('.digits')!.append(b);
+    }
+    // Real keys work on it too: some tablets have them.
+    addEventListener('keydown', (e) => {
+      if (this.open !== 'pad' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^\d$/.test(e.key)) type(e.key);
+      else if (e.key === 'Backspace') type('⌫');
+      else if (e.key === 'Enter' && !e.repeat) take();
+      else return;
+      e.preventDefault(); // or Enter would press the button that was touched last as well
+    });
+    const take = () => {
+      if (typed) this.pick.seed = boardNumber(typed);
+      this.drawSetup();
+      this.closeDialog();
+    };
+    d.querySelector('.main')!.addEventListener('click', take);
+    field.readOnly = matchMedia('(pointer: coarse)').matches; // and so no keyboard comes up
+    field.addEventListener('click', () => {
+      if (field.readOnly) open();
+    });
+    field.addEventListener('keydown', (e) => {
+      if (!field.readOnly || !/^(\d|Enter|Backspace)$/.test(e.key)) return;
+      e.stopPropagation();
+      e.preventDefault();
+      open();
+      if (/^\d$/.test(e.key)) type(e.key);
+    });
+  }
   screens() {
     const on = (q: string, fn: () => void) =>
       $(q).addEventListener('click', () => {
@@ -183,6 +238,7 @@ export class Menus {
       this.pick.seed = boardNumber((e.target as HTMLInputElement).value);
       this.drawSetup();
     });
+    this.pad();
     on('#m-back', () => this.closeDialog());
     on('#m-again', () => this.g.start(this.g.last!));
     on('#m-help', () => this.dialog('help'));
@@ -204,7 +260,7 @@ export class Menus {
         this.g.audio.volume({ [k]: this.g.save[k] });
       });
     $('#shade').addEventListener('click', () => {
-      if (this.open === 'help' || this.open === 'menu') this.closeDialog();
+      if (this.open && ['help', 'menu', 'pad'].includes(this.open)) this.closeDialog();
     });
     $$('#s-sides button').forEach((b, i) => {
       b.prepend(this.face('hero' + i));

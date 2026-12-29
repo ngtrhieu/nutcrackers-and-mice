@@ -17,6 +17,7 @@ export function sideways() {
   frame.title = document.title;
   frame.allow = 'autoplay; clipboard-write; fullscreen';
   frame.src = location.href;
+  frame.addEventListener('load', () => frame.focus()); // or the keys of a keyboard would stay out here
   const fit = () => {
     const s = getComputedStyle(box),
       [t, r, b, l] = [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].map(parseFloat),

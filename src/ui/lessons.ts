@@ -12,7 +12,7 @@ function eyes(g: Game) {
     const W = innerWidth,
       H = innerHeight,
       x = Math.min(W - 44, Math.max(44, p?.[0] ?? W / 2)),
-      y = Math.min(H - 150, Math.max(W < 760 ? 140 : 112, p?.[1] ?? 0)),
+      y = Math.min(H - 150, Math.max(W < 760 && H > W ? 140 : 112, p?.[1] ?? 0)),
       q: Mark = [x, y];
     q.off = !p || Math.hypot(x - p[0], y - p[1]) > 40;
     q.edge = !p || p[0] < W * 0.2 || p[0] > W * 0.8 || p[1] < H * 0.28 || p[1] > H * 0.7;

@@ -315,6 +315,20 @@ async function mouse() {
   check('escape ends up at the menu', (await E('game.open')) === 'menu');
   await p.press('Escape', 'Escape');
   check('and back out again', !(await E('game.open')));
+  await E(`game.title();game.menus.panel('setup');document.querySelector('#s-seed').value=''`);
+  await sleep(200);
+  const seed = await E(
+    `(()=>{const r=document.querySelector('#s-seed').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`,
+  );
+  await p.click(seed);
+  await p.send('Input.insertText', { text: '42' });
+  await p.press('Enter', 'Enter');
+  await p.press('Tab', 'Tab');
+  check(
+    'the board number is typed straight into its field',
+    await E(`document.querySelector('#s-seed').value==='42' && !game.open`),
+    await E(`[document.querySelector('#s-seed').value, game.open]`),
+  );
   check('no errors in the console', !p.errors.length, p.errors);
   await p.close();
 }
@@ -674,6 +688,102 @@ async function sideways() {
   check(
     `${who} no spells on the table`,
     !(await p.eval(`frames[0].document.querySelector('#spells').checkVisibility()`)),
+  );
+  // What Safari's own bars leave of an iPhone, and of a small one.
+  for (const [width, height] of [
+    [393, 708],
+    [340, 553],
+  ]) {
+    const phone = `${height} by ${width}`,
+      show = async (what, js) => {
+        await p.eval(js);
+        await sleep(200);
+        const [need, have] = await p.eval(
+          `(()=>{const d=frames[0].document,e=[...d.querySelectorAll('.sheet')].find(e=>e.checkVisibility())??d.querySelector('#title');return [e.scrollHeight,e.clientHeight]})()`,
+        );
+        return [what, need, have];
+      };
+    await p.send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: 1 / 4,
+      mobile: true,
+    });
+    await is(`${phone}: the game takes that size`, `frames[0].innerWidth===${height}`);
+    await show('', `${I}.title()`);
+    for (const panel of ['home', 'setup']) {
+      const [, need, have] = await show(panel, `${I}.menus.panel('${panel}')`);
+      check(`${who} ${phone}: ${panel} fits`, need <= have, [need, have]);
+    }
+    // The board number, without the phone's own keyboard.
+    const press = async (q) => {
+      const [x, y] = await p.eval(
+        `(()=>{const r=frames[0].document.querySelector('${q}').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`,
+      );
+      await p.touch('touchStart', [[width - y, x]]);
+      await p.touch('touchEnd', []);
+      await sleep(150);
+    };
+    await press('#s-seed');
+    await is(`${phone}: the board number opens the number pad`, `${I}.open==='pad'`);
+    const [, tall, room] = await show('pad', 'null');
+    check(`${who} ${phone}: which fits`, tall <= room, [tall, room]);
+    check(
+      `${who} ${phone}: and no keyboard comes up`,
+      await p.eval(
+        `(()=>{const d=frames[0].document;return d.querySelector('#s-seed').readOnly&&d.activeElement?.tagName!=='INPUT'})()`,
+      ),
+    );
+    for (const n of [4, 2]) await press(`.digits button:nth-child(${n})`);
+    await press('#d-pad .main');
+    await is(
+      `${phone}: and takes the number`,
+      `!${I}.open && frames[0].document.querySelector('#s-seed').value==='42'`,
+    );
+    // The same with real keys, which some tablets have. Nothing has the keyboard but the frame.
+    const key = async (key, code, n) => {
+      for (const type of ['rawKeyDown', ...(key.length > 1 ? [] : ['char']), 'keyUp'])
+        await p.send('Input.dispatchKeyEvent', {
+          type,
+          key,
+          code,
+          windowsVirtualKeyCode: n,
+          ...(type === 'char' ? { text: key } : {}),
+        });
+    };
+    await press('#s-seed');
+    await press('.digits button:nth-child(9)');
+    await key('Backspace', 'Backspace', 8);
+    await key('2', 'Digit2', 50);
+    await key('7', 'Digit7', 55);
+    await key('Enter', 'Enter', 13);
+    await is(
+      `${phone}: a real keyboard works on the pad`,
+      `!${I}.open && frames[0].document.querySelector('#s-seed').value==='27'`,
+    );
+    const [, need, have] = await show('help', `${I}.menus.dialog('help')`),
+      drag = async (from, to) => {
+        const at = (y) => [[width - y, height / 2]];
+        await p.touch('touchStart', at(from));
+        for (let i = 1; i <= 6; i++) await p.touch('touchMove', at(from + ((to - from) * i) / 6));
+        await p.touch('touchEnd', []);
+        await sleep(100);
+      },
+      end = `(()=>{const e=frames[0].document.querySelector('#d-help');return e.scrollTop+e.clientHeight>=e.scrollHeight-2})()`;
+    check(`${who} ${phone}: the help is taller than the screen`, need > have, [need, have]);
+    for (let i = 0; i < 6 && !(await p.eval(end)); i++) await drag(width - 60, 60);
+    await is(`${phone}: a finger drags it to its end`, end);
+    check(`${who} ${phone}: which closes nothing`, (await p.eval(`${I}.open`)) === 'help');
+    await p.eval(`${I}.closeDialog()`);
+  }
+  await p.eval(`${I}.start({seed:27,foe:0,side:0}); ${I}.minds=[]; ${I}.stage.hurry();`);
+  await p.until(`${I}.playing`, 15000);
+  await p.eval(
+    `(()=>{const g=${I},v=g.world.villages[0];v.owner=0;v.hold=1;g.cam.go({x:v.x,z:v.z,yaw:0,dist:22},true);g.hud.openTown(v)})()`,
+  );
+  await is(
+    'every button of the shop can be tapped on the small one',
+    `(()=>{const d=frames[0].document,l=[...d.querySelectorAll('#town .pick')];return l.length>2&&l.every(b=>{const r=b.getBoundingClientRect();return b.contains(d.elementFromPoint(r.left+r.width/2,r.bottom-4))})})()`,
   );
   await p.send('Emulation.setDeviceMetricsOverride', {
     width: 844,

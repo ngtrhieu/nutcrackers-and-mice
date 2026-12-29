@@ -203,7 +203,7 @@ export class Coach {
     }
     const [w, h] = this.size,
       side = p[0] > W / 2 ? -1 : 1,
-      top = W < 760 ? 132 : 104;
+      top = W < 760 && H > W ? 132 : 104;
     let x = tap ? p[0] + side * Math.min(90, W * 0.16) : mid[0],
       y = mid[1] - (tap ? 80 : 30) - h / 2;
     x = clamp(x, w / 2 + 14, W - w / 2 - 14);

@@ -4,6 +4,7 @@ import { Coach } from '../ui/coach.ts';
 import { Controls } from '../ui/controls.ts';
 import { Hud } from '../ui/hud.ts';
 import { Menus } from '../ui/menus.ts';
+import { scrolling } from '../ui/scroll.ts';
 import { $ } from '../ui/page.ts';
 import { portraits } from '../view/portraits.ts';
 import type { Game } from './game.ts';
@@ -39,6 +40,7 @@ export async function load(game: Game) {
   game.controls = new Controls(game, game.canvas);
   game.coach = new Coach(game);
   game.menus = new Menus(game);
+  scrolling();
   game.title();
   addEventListener('resize', () => game.loop.size());
   game.canvas.addEventListener('webglcontextlost', (e) => {
