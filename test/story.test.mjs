@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CHAPTERS, ALL, advice } from '../src/sim/chapters.ts';
+import { UNITS } from '../src/sim/units.ts';
+import { World } from '../src/sim/world.ts';
 import { play } from '../tools/chapters.mjs';
 import { march, trepak, plum, read } from '../src/audio/scores.ts';
 
@@ -36,6 +38,23 @@ test('advice after losing says the most useful thing first', () => {
   assert.match(advice(w({ trained: 3 })), /loop/);
   assert.match(advice(w({ lost: 60 })), /together/);
   assert.match(advice(w({})), /Keep/);
+});
+test('in the level about sugar, the loop spends it faster than two villages bring it in', () => {
+  const C = CHAPTERS.find((c) => c.lesson === 'sugar'),
+    w = new World(structuredClone(C.setup)),
+    S = w.sides[0],
+    guard = UNITS[0].guard;
+  for (const i of [0, 2]) {
+    w.villages[i].owner = 0;
+    w.villages[i].hold = 1;
+  }
+  w.step();
+  assert.ok(S.income < (guard.cost / guard.time) * 0.6, `${S.income} a second`);
+  S.sugar = 300; // saved up while listening
+  w.repeat(0, 'guard', true);
+  while (w.time < 60) w.step();
+  assert.ok(S.sugar < 150, `${S.sugar} left`);
+  assert.ok(w.mine(0).length >= 6, `${w.mine(0).length} squads`);
 });
 test('the teaching levels end on their own goal, not because the mice ran out', () => {
   for (const [i, C] of CHAPTERS.entries())

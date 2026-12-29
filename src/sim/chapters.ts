@@ -58,8 +58,8 @@ export const CHAPTERS: Chapter[] = [
     setup: {
       seed: 12,
       layout: 0,
-      income: [1.5, 0],
-      sugar: [90, 0],
+      income: [0.75, 0], // less than the castle can spend, or sugar piles up and villages stop mattering
+      sugar: [60, 0],
       goal: { kind: 'hold', n: 3, secs: 2, only: true },
       owned: [[], [1, 3, 4, 5, 6]],
       squads: [['guard', 'guard'], []],
