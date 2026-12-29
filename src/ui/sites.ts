@@ -22,6 +22,7 @@ export class Sites {
   /** The queue in the panel, and what it was drawn from. */
   row: HTMLElement;
   close: HTMLButtonElement;
+  flag: HTMLButtonElement;
   jobs: Job[];
   rowKey: string;
   /** How high a queue may hang: just below the bar along the top. */
@@ -45,6 +46,16 @@ export class Sites {
     this.close.addEventListener('click', () => {
       this.close.blur();
       this.show(false);
+    });
+    this.flag = document.createElement('button');
+    this.flag.className = 'gather';
+    this.flag.innerHTML = svg('flag');
+    this.flag.setAttribute('aria-label', 'Choose where new squads gather');
+    this.flag.addEventListener('click', () => {
+      this.flag.blur();
+      const site = this.now();
+      this.show(false);
+      this.g.controls.gather(site);
     });
     this.top = 0;
   }
@@ -127,35 +138,26 @@ export class Sites {
     if (key !== this.rowKey || jobs.length !== q.length || q.some((job, i) => job !== jobs[i])) {
       this.rowKey = key;
       this.jobs = [...q];
+      row.dataset.title = `Queue ${q.length}/${RULES.queue}`;
       row.replaceChildren(
         ...Array.from({ length: RULES.queue }, (_, i) => {
           const job = q[i],
             b = document.createElement('button');
           b.className = 'job';
           b.disabled = !job;
-          if (!job) return b;
+          if (!job) {
+            b.textContent = String(i + 1);
+            return b;
+          }
           b.setAttribute('aria-label', `Cancel ${UNITS[this.g.you][job.type].name}`);
-          b.innerHTML = `${svg(job.type)}<i>✕</i>`;
+          b.innerHTML = `<span>${svg(job.type)}</span><i>✕</i>`;
           b.addEventListener('click', () => this.g.orders.cancel(site, job));
           return b;
         }),
-        this.gather(site),
+        this.flag,
       );
     }
     row.style.setProperty('--k', String(q[0] ? 1 - q[0].left / q[0].time : 0));
-  }
-  /** Where the squads made here go first. */
-  gather(site: Site) {
-    const b = document.createElement('button');
-    b.className = 'gather';
-    b.innerHTML = svg('flag');
-    b.setAttribute('aria-label', 'Choose where new squads gather');
-    b.addEventListener('click', () => {
-      b.blur();
-      this.show(false);
-      this.g.controls.gather(site);
-    });
-    return b;
   }
   /** What one place is making: its picture in a ring that fills, and how many more wait behind it. */
   sign(s: Site, on: boolean) {
