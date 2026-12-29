@@ -240,6 +240,29 @@ async function mouse() {
     'Z trains a squad',
     (await E('W().castles[0].queue.length')) === 1 && (await E('W().sides[0].sugar')) < s0,
   );
+  const mid = (q) =>
+    E(
+      `(()=>{const r=document.querySelector('${q}').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`,
+    );
+  const panel = () => E(`document.querySelector('#hand').offsetWidth>0`),
+    squads = () => E(`document.querySelector('#roster').offsetWidth>0`);
+  check('the squad cards are along the bottom', !(await panel()) && (await squads()));
+  await p.click(await mid('.dial'));
+  check('the sign above the castle puts its panel there', (await panel()) && !(await squads()));
+  await p.press('KeyX', 'x');
+  check(
+    'the sign says how many more wait, and the panel shows five places',
+    await E(
+      `document.querySelector('.site .more').textContent==='+1' && document.querySelectorAll('.job').length===5 && document.querySelectorAll('.job:not(:disabled)').length===2`,
+    ),
+  );
+  await p.click(await mid('.job:nth-child(2)'));
+  check(
+    'a click on a squad in the queue takes out that one, and the sugar comes back',
+    await E(
+      `W().castles[0].queue.map(q=>q.type).join()==='guard' && W().sides[0].sugar>=${s0}-101`,
+    ),
+  );
   const card = await E(
     `(()=>{const r=document.querySelector('[data-type=guard]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`,
   );
@@ -256,6 +279,15 @@ async function mouse() {
   await p.press('KeyZ', 'Z', 8);
   check('shift Z stops it', (await E('W().castles[0].loop')) === null);
   await E('W().castles[0].queue.length=0');
+  await p.click(await mid('.loop'));
+  await E('W().step();game.hud.refresh()');
+  await p.click(await mid('.job'));
+  check(
+    'taking out what the loop makes stops the loop',
+    await E('!W().castles[0].loop && !W().castles[0].queue.length'),
+  );
+  await p.click(await mid('.close'));
+  check('the cross brings the squad cards back', !(await panel()) && (await squads()));
   const c = await E('at(W().castles[0].x,W().castles[0].z,.8)');
   await p.click(c);
   await p.click(await E('at(-8,5)'), 'right');
@@ -271,7 +303,7 @@ async function mouse() {
       `(()=>{const r=document.querySelector('${q}').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`,
     );
   check(
-    'each place has its queue above it',
+    'each place has its sign above it',
     await E(
       `(()=>{const b=[...document.querySelectorAll('.site')].map((e)=>e.getBoundingClientRect()),v=W().villages[0],q=at(v.x,v.z,1);return b.length===2&&Math.abs(b[1].left+b[1].width/2-q[0])<40&&b[1].bottom<q[1]})()`,
     ),
@@ -299,10 +331,8 @@ async function mouse() {
     `W().castles[0].loop=null;W().castles[0].queue=[];W().empty(W().villages[0]);game.hud.refresh()`,
   );
   check(
-    'when the workshop is lost, its queue goes, and an idle castle shows none',
-    await E(
-      `document.querySelectorAll('.site:not([hidden])').length===0 && !!game.hud.site().castle`,
-    ),
+    'when the workshop is lost, its sign goes, and the castle keeps its own',
+    await E(`document.querySelectorAll('.site').length===1 && !!game.hud.site().castle`),
   );
   const z = await E('game.cam.want.dist');
   await p.send('Input.dispatchMouseEvent', {

@@ -36,14 +36,24 @@ function eyes(g: Game) {
     const l = g.world.mine(0).filter((s) => !sent(s));
     return thing(l.find((s) => !thing(s)?.off) ?? l[0] ?? g.world.mine(0)[0]); // rather one that is on the screen
   };
+  // The cards are in the panel beside the castle, which has to be open first.
+  const sign = () => {
+      const { sites } = g.hud,
+        home = g.world.castles[0];
+      return (sites.seen(home) && el('.site', 0.5)) || thing(home, 3.6);
+    },
+    inPanel = (q: string, k?: number) => (g.hud.sites.out ? el(q, k) : sign());
   let was: [number, number] | null = null;
   const looked = () => {
     const c = g.cam.want;
     was ??= [c.x, c.z];
     return Math.hypot(c.x - was[0], c.z - was[1]) > 3;
   };
-  return { spot, thing, el, aim, looked };
+  return { spot, thing, el, aim, looked, inPanel };
 }
+/** What to say about the panel, or how to open it. */
+const opened = (g: Game, text: string) =>
+  g.hud.sites.out ? text : `${touch() ? 'Tap' : 'Click'} the sign above your castle.`;
 const send = () => (touch() ? 'tap' : 'right-click'),
   Send = () => (touch() ? 'Tap' : 'Right-click'),
   // On its way somewhere, or in no state to go.
@@ -112,7 +122,7 @@ export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
   sugar(g) {
     const w = g.world,
       S = w.sides[0],
-      { thing, el, aim, looked } = eyes(g),
+      { thing, el, aim, looked, inPanel } = eyes(g),
       [a, , b] = w.villages,
       m = w.villages[6],
       ours = (v: Village) => v.owner === 0,
@@ -140,12 +150,12 @@ export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
         say: () =>
           S.sugar < 100
             ? 'Nearly enough sugar for this card…'
-            : `Sugar buys squads. ${touch() ? 'Tap' : 'Click'} this card!`,
-        at: () => el(card('guard')),
+            : opened(g, `Sugar buys squads. ${touch() ? 'Tap' : 'Click'} this card!`),
+        at: () => inPanel(card('guard')),
         done: (s) => s.train || S.trained > 0,
       },
       {
-        say: 'The bar fills up, and a new squad walks out of your castle.',
+        say: 'The ring fills up, and a new squad walks out of your castle.',
         at: () => thing(w.castles[0], 1.6),
         done: () => S.trained > 0,
       },
@@ -165,14 +175,15 @@ export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
       },
       {
         reveal: ['loop'],
-        say: 'Press the loop, and your castle keeps making them. One kind at a time.',
-        at: () => el('.loop', 0.3),
+        say: () =>
+          opened(g, 'Press the loop, and your castle keeps making them. One kind at a time.'),
+        at: () => inPanel('.loop', 0.5),
         done: () => !!w.castles[0].loop,
       },
       {
         reveal: ['second'],
         say: 'A new card! Tin Fusiliers shoot from far away. Keep them behind the others.',
-        at: () => el(card('shot')),
+        at: () => inPanel(card('shot')),
         last: 8,
         done: (s) => s.train,
       },
@@ -189,7 +200,7 @@ export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
   // ---------- three: how to win ----------
   keep(g) {
     const w = g.world,
-      { thing, el, aim } = eyes(g),
+      { thing, el, aim, inPanel } = eyes(g),
       keep = w.castles[1],
       home = w.castles[0],
       raid = () => w.foes(0).filter((s) => s.raid),
@@ -216,9 +227,9 @@ export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
             ? 'They are coming! Fight beside your castle. It shoots too.'
             : home.loop
               ? `Now build up to 5 squads. You have ${w.mine(0).length}.`
-              : 'Set a loop going. You want 5 squads.',
+              : opened(g, 'Set a loop going. You want 5 squads.'),
         at: () =>
-          raid().length ? thing(raid()[0]) : home.loop ? thing(home, 1.6) : el('.loop', 0.3),
+          raid().length ? thing(raid()[0]) : home.loop ? thing(home, 1.6) : inPanel('.loop', 0.5),
         done: () => w.mine(0).length >= 5 && !raid().length && !w.waves.length,
       },
       {
@@ -242,11 +253,11 @@ export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
   },
   // ---------- later: one word about each new thing, until these have levels of their own ----------
   pikes(g) {
-    const { el } = eyes(g);
+    const { inPanel } = eyes(g);
     return [
       {
         say: 'New cards! Pikes beat riders, three to one.',
-        at: () => el('.card[data-type=pike]'),
+        at: () => inPanel('.card[data-type=pike]'),
         last: 8,
       },
     ];

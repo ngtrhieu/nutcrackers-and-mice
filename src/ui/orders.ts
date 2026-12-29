@@ -2,7 +2,16 @@
 // The battle decides whether it can be done.
 import { UNITS, POWERS, BUILDS, named } from '../sim/units.ts';
 import type { Game } from '../app/game.ts';
-import type { BuildKey, Castle, Point, PowerKey, Squad, UnitKey, Village } from '../sim/types.ts';
+import type {
+  BuildKey,
+  Job,
+  Point,
+  Site,
+  PowerKey,
+  Squad,
+  UnitKey,
+  Village,
+} from '../sim/types.ts';
 import type { Deed, Verb } from './coach.ts';
 
 export class Orders {
@@ -49,11 +58,21 @@ export class Orders {
   }
   untrain(type: UnitKey) {
     const site = this.g.hud.site(),
-      i = site.queue.findLastIndex((q) => q.type === type);
-    if (i < 0) return;
-    this.g.world.cancel(this.g.you, site, i);
-    this.g.audio.sound('card');
-    this.g.hud.note('Put back in the box. Sugar returned.');
+      job = site.queue.findLast((q) => q.type === type);
+    if (job) this.cancel(site, job);
+  }
+  /** Takes a squad out of a queue. */
+  cancel(site: Site, job: Job) {
+    const { world, you, hud, audio } = this.g,
+      i = site.queue.indexOf(job);
+    if (!this.g.playing || i < 0) return;
+    world.cancel(you, site, i);
+    // A loop would start the same one again at once.
+    const looped = site.loop === job.type && !site.queue.length;
+    if (looped) world.repeat(you, job.type, false, site);
+    audio.sound('card');
+    hud.note(looped ? 'Loop stopped. Sugar returned.' : 'Put back in the box. Sugar returned.');
+    hud.refresh();
   }
   build(v: Village, what: BuildKey) {
     const why = this.g.world.build(this.g.you, v.id, what);
@@ -87,7 +106,7 @@ export class Orders {
     this.g.controls.aim(null);
     this.did('cast');
   }
-  rally(home: Castle, [x, z]: Point) {
+  rally(home: Site, [x, z]: Point) {
     if (!this.g.world.board.tileAt(x, z)) return;
     home.rally = this.g.world.board.settle(x, z);
     this.g.stage.ping(x, z, 'go');

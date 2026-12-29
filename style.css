@@ -773,34 +773,6 @@ body.paused #stopped {
   height: 15px;
   color: var(--side);
 }
-.card .line {
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  top: 103px;
-  height: 7px;
-  border-radius: 0;
-  visibility: hidden;
-  background: rgba(20, 5, 5, 0.7);
-}
-.card .line.on {
-  visibility: visible;
-}
-.card .count {
-  position: absolute;
-  right: -4px;
-  top: 76px;
-  min-width: 24px;
-  height: 24px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  background: var(--gold);
-  font-weight: 700;
-}
-.card .count:empty {
-  display: none;
-}
 .card.off canvas {
   filter: saturate(0.35) brightness(0.75);
 }
@@ -1419,14 +1391,8 @@ body:not([data-table~='magic']) #spells {
     width: 72px;
     height: 86px;
   }
-  .card .line {
-    top: 87px;
-  }
   .card .cost {
     top: 97px;
-  }
-  .card .count {
-    top: 62px;
   }
   #corner,
   #map {
@@ -1455,11 +1421,6 @@ body:not([data-table~='magic']) #spells {
     width: 13px;
     height: 13px;
   }
-  .card .line {
-    top: 63px;
-    left: 4px;
-    right: 4px;
-  }
   .card .cost {
     top: 71px;
     font-size: 15px;
@@ -1468,9 +1429,6 @@ body:not([data-table~='magic']) #spells {
   .card .cost svg {
     width: 12px;
     height: 12px;
-  }
-  .card .count {
-    top: 42px;
   }
   #hand {
     gap: 5px;
@@ -1979,56 +1937,179 @@ body.fan :is(#hand, #note) {
   width: 13px;
   height: 13px;
 }
-.site .next {
+.site .more {
   z-index: 2;
-  height: 28px;
-  min-width: 28px;
-  margin-left: 3px;
-  padding: 0 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  border-radius: 14px;
+  height: 26px;
+  margin-left: -7px;
+  padding: 0 9px 0 12px;
+  display: grid;
+  place-items: center;
+  border-radius: 0 13px 13px 0;
   background: var(--deep);
-  font-size: 14px;
+  font-size: 16px;
   box-shadow: 0 2px 6px rgba(20, 5, 5, 0.4);
 }
-.site .next svg {
-  width: 15px;
-  height: 15px;
-}
-.site .next i {
-  font-style: normal;
-}
-/* the cards come out beside the building they train at */
-body:not(.training) #hand {
+/* what can be trained at the chosen place, and its queue, instead of the squad cards */
+body:not(.training) #hand,
+body.training #roster {
   display: none;
 }
 body.training #hand {
-  left: 0;
-  top: 0;
-  right: auto;
-  bottom: auto;
-  display: grid;
-  grid-template-columns: repeat(2, auto);
+  --c: 56px;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
   gap: 5px;
-  padding: 6px;
-  border-radius: 11px;
-  background: rgba(40, 14, 14, 0.72);
+  padding: 8px 8px 6px;
+  pointer-events: auto;
+  touch-action: none;
+  border-radius: 14px 14px 0 0;
+  background: linear-gradient(rgba(43, 17, 16, 0.75), rgba(43, 17, 16, 0.9));
+  box-shadow: inset 0 1.5px 0 rgba(255, 215, 122, 0.4);
+}
+body.training .slot {
+  flex-direction: column;
+  width: var(--c);
 }
 body.training .card {
-  width: 62px;
-  height: 42px;
+  width: 100%;
+  height: 52px;
+  transform: none;
+}
+body.training .slot:has(.loop) .card {
+  border-radius: 7px 7px 0 0;
+}
+body.training .card canvas {
+  display: block;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 35px;
+  border-radius: 0;
+  object-fit: cover;
+  object-position: 50% 38%;
 }
 body.training .card .kind {
-  width: 26px;
+  width: 17px;
+  height: 18px;
+  border-radius: 0 0 6px 0;
+}
+body.training .card .kind svg {
+  width: 12px;
+  height: 12px;
 }
 body.training .card .cost {
-  left: 26px;
+  left: 0;
+  right: 0;
+  top: auto;
+  bottom: 0;
+  height: 17px;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  line-height: 1;
+}
+body.training .card .cost svg {
+  display: none;
 }
 body.training .slot .loop {
-  width: 34px;
+  width: 100%;
+  height: 28px;
+  border-radius: 0 0 7px 7px;
+}
+body.training #note {
+  bottom: 106px;
+}
+.close {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  right: 8px;
+  top: -17px;
+  width: 38px;
+  height: 27px;
+  border-radius: 14px;
+  background: var(--deep);
+  color: #ffd98a;
+  font-size: 14px;
+  box-shadow: inset 0 0 0 1.5px var(--gold);
+}
+.close::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+}
+.jobs {
+  --k: 0;
+  display: grid;
+  grid-template-columns: repeat(3, var(--c));
+  grid-auto-rows: 1fr;
+  gap: 4px;
+  height: 80px;
+  margin-left: 4px;
+  padding-left: 9px;
+  border-left: 1.5px solid rgba(243, 217, 174, 0.3);
+}
+.job,
+.gather {
+  position: relative;
+  border-radius: 6px;
+}
+.job {
+  overflow: hidden;
+  background: #17332d;
+}
+.job:disabled {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px rgba(243, 217, 174, 0.3);
+}
+.job canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.job i {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 15px;
+  height: 15px;
+  border-radius: 0 0 0 6px;
+  background: var(--deep);
+  color: #ffd98a;
+  font: 700 10px/15px var(--text);
+  text-align: center;
+}
+/* the one being made */
+.job:first-child:not(:disabled) {
+  box-shadow: 0 0 0 2px var(--gold);
+}
+.job:first-child:not(:disabled)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(var(--k) * 100%);
+  height: 5px;
+  background: var(--gold);
+}
+.gather {
+  display: grid;
+  place-items: center;
+  background: var(--deep);
+  color: #ffd98a;
+}
+.gather svg {
+  width: 17px;
+  height: 17px;
+}
+body:not([data-table~='second']) .gather {
+  display: none;
 }
 /* the page around a game that lies on its side */
 #sideways {
@@ -2096,21 +2177,6 @@ body {
     height: 100%;
     gap: 3px;
   }
-  & .card .line {
-    left: 0;
-    right: 0;
-    top: auto;
-    bottom: 0;
-    height: 5px;
-  }
-  & .card .count {
-    left: 18px;
-    right: auto;
-    top: 1px;
-    min-width: 16px;
-    height: 16px;
-    font-size: 13px;
-  }
   & .card.off .kind {
     filter: saturate(0.4) brightness(0.75);
   }
@@ -2126,6 +2192,9 @@ body {
   }
 }
 @media (max-width: 1020px), (max-height: 620px) {
+  body.training #hand {
+    --c: 48px;
+  }
   body #roster,
   body #hand {
     left: 176px;
@@ -2170,9 +2239,6 @@ body {
     }
     & .card .cost svg {
       display: none;
-    }
-    & .card .count {
-      left: 9px;
     }
     & .slot .loop {
       width: 24px;
@@ -2396,6 +2462,11 @@ body {
   }
 }
 @media (orientation: landscape) and (max-width: 640px) {
+  body.training #hand {
+    --c: 39px;
+    gap: 3px;
+    padding: 8px 5px 6px;
+  }
   #purse > span {
     padding: 0 5px;
     gap: 4px;

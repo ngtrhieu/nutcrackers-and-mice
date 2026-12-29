@@ -6,7 +6,7 @@ import { POWERS, ORDER, BONUS, named } from '../sim/units.ts';
 import { TINT } from '../view/stage.ts';
 import { Planner } from './plan.ts';
 import type { Game } from '../app/game.ts';
-import type { Castle, Point, PowerKey, Squad, Village } from '../sim/types.ts';
+import type { Castle, Point, PowerKey, Site, Squad, Village } from '../sim/types.ts';
 import type { Verb } from './coach.ts';
 
 type Pixel = [x: number, y: number];
@@ -59,7 +59,8 @@ export class Controls {
   planner: Planner;
   touch: boolean;
   /** The castle whose gathering place is being chosen. */
-  home?: Castle | null;
+  /** The place whose new squads are being told where to gather. */
+  home?: Site | null;
   /** What the label last said, and where. */
   said?: { a: Aim; at: Pixel; t: number };
 
@@ -293,10 +294,11 @@ export class Controls {
       if (!spot) return;
       if (this.home) {
         this.g.orders.rally(this.home, spot);
+        if (this.touch) this.home = null;
         return;
       }
       if (this.touch && P.hit?.village?.owner === this.you && this.g.has('shops')) {
-        if (!this.g.hud.sites.choose(P.hit.village)) this.g.hud.openTown(P.hit.village);
+        if (!this.g.hud.sites.tap(P.hit.village)) this.g.hud.openTown(P.hit.village);
         return;
       }
       const off = !P.hit && !this.w.board.tileAt(...spot);
@@ -334,29 +336,36 @@ export class Controls {
 
   /** Selects this squad and lets go of any other. */
   choose(s: Squad) {
+    this.g.hud.sites.show(false);
     this.sel.clear();
     this.sel.add(s.id);
   }
+  gather(site: Site) {
+    this.sel.clear();
+    this.home = site;
+    this.g.hud.note(`${this.touch ? 'Tap' : 'Right-click'} where new squads should gather`);
+  }
   click(hit: Hit | null) {
-    const s = hit?.squad;
+    const s = hit?.squad,
+      { sites } = this.g.hud;
     this.g.hud.closeTown();
-    if (!this.g.chapter) this.g.hud.sites.show(false);
     this.home = null;
-    if (s?.side === this.you) {
-      this.choose(s);
-      this.g.orders.say('pick', s);
-      return;
-    }
     if (hit?.village) {
-      // The first tap on a workshop is to train there, the next one to change it.
-      if (!this.g.hud.sites.choose(hit.village)) this.g.hud.openTown(hit.village);
+      // The first tap on a workshop opens its panel, the next one is to change it into something else.
+      if (sites.tap(hit.village)) return;
+      sites.show(false);
+      this.g.hud.openTown(hit.village);
       return;
     }
     if (hit?.castle?.side === this.you && this.g.has('cards')) {
-      this.sel.clear();
-      this.home = hit.castle;
-      if (!this.g.hud.sites.choose(hit.castle)) this.g.hud.sites.show(true);
-      this.g.hud.note(`${this.touch ? 'Tap' : 'Right-click'} where new squads should gather`);
+      if (!this.touch) this.gather(hit.castle);
+      if (!sites.tap(hit.castle)) sites.show(false);
+      return;
+    }
+    sites.show(false);
+    if (s?.side === this.you) {
+      this.choose(s);
+      this.g.orders.say('pick', s);
       return;
     }
     if (!this.touch) this.sel.clear();
@@ -416,6 +425,7 @@ export class Controls {
       : [];
   }
   command(a: Aim, o: How = {}) {
+    this.g.hud.sites.show(false);
     const ids = this.chosen()
       .filter((s) => s.mode !== 'rout')
       .map((s) => s.id);
@@ -540,6 +550,7 @@ export class Controls {
         this.press = null;
         this.quiet();
       } else if (this.sel.size) this.sel.clear();
+      else if (this.g.hud.sites.out) this.g.hud.sites.show(false);
       else this.g.menus.menu();
       return;
     }

@@ -11,7 +11,7 @@ It runs in the browser on a computer, a tablet or a phone. Nothing to install.
 1. **Drag a squad where it should go**, like any piece on a board. Drop it on an enemy to attack, or on a village to take it.
 2. Or click a squad, or its card at the bottom, and **right-click**. You lead one squad at a time. The label at the pointer says what will happen, and who has the upper hand.
 3. **While you hold a squad, time slows to a tenth**, for both sides. The lines on the snow show where every squad is going. Up to three squads fit on a tile.
-4. **Press the loop beside a card** and the castle keeps making that kind of squad, so your hands are free for the battle. A village with a workshop has its own queue and its own loop: tap the queue above the castle or the village to train there.
+4. **Tap your castle** to train squads. Its panel takes the place of the squad cards: tap a unit to train it, tap a squad in the queue to cancel it (five at most), and press the loop under a unit to keep making that kind. A village with a workshop has a queue and a loop of its own.
 5. **Space** stops the clock. You can still look around and give orders.
 
 The first three levels of the story teach the rest, one thing at a time, with a handwritten note and an arrow. `?` lists every key. On a touch screen: drag a squad, or tap it or its card and then the board; keep a finger on the cards to leaf through them; pinch and twist for the view.

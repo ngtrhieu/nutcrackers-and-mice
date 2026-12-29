@@ -45,8 +45,6 @@ interface Card {
   b: HTMLButtonElement;
   u: Unit;
   loop: HTMLButtonElement | null;
-  line: HTMLElement;
-  count: HTMLElement;
 }
 
 export class Hud {
@@ -146,7 +144,7 @@ export class Hud {
       b.className = 'card unit';
       b.dataset.type = type;
       b.setAttribute('aria-label', `Train ${u.name}, ${u.cost} sugar`);
-      b.innerHTML = `<canvas width="180" height="216"></canvas><span class="kind">${svg(type)}</span><kbd>${KEYS[ORDER.indexOf(type)]}</kbd><span class="cost">${svg('sugar')}<i>${u.cost}</i></span><span class="line"><b></b></span><span class="count"></span>`;
+      b.innerHTML = `<canvas width="180" height="216"></canvas><span class="kind">${svg(type)}</span><kbd>${KEYS[ORDER.indexOf(type)]}</kbd><span class="cost">${svg('sugar')}<i>${u.cost}</i></span>`;
       b.querySelector('canvas')!
         .getContext('2d')!
         .drawImage(g.faces[type + side], 0, 0, 180, 216);
@@ -194,8 +192,6 @@ export class Hud {
         b,
         u,
         loop,
-        line: b.querySelector<HTMLElement>('.line b')!,
-        count: b.querySelector<HTMLElement>('.count')!,
       };
     });
     const magic = $('#magic');
@@ -500,16 +496,6 @@ export class Hud {
       c.b.classList.toggle('again', again);
       c.b.classList.toggle('off', !!why);
       c.b.classList.toggle('locked', !!why && why !== 'Not enough sugar');
-      let n = 0,
-        best = 0;
-      site.queue.forEach((q, i) => {
-        if (q.type !== c.type) return;
-        n++;
-        if (!i) best = 1 - q.left / q.time;
-      });
-      put(c.count, n ? String(n) : '');
-      c.line.parentElement!.classList.toggle('on', n > 0);
-      c.line.style.width = `${best * 100}%`;
     }
     $('#candles b').style.width = `${S.candles}%`;
     put($('#candles i'), String(Math.floor(S.candles)));
