@@ -84,6 +84,8 @@ export class World {
   hexes: boolean[];
   /** And whether squads that stand face one of six sides, and turn to it at their own speed. */
   facing: boolean;
+  /** Magic works, for both sides. The prototype can do without. */
+  spells: boolean;
 
   constructor({
     seed = 1,
@@ -105,6 +107,7 @@ export class World {
   }: Setup = {}) {
     this.hexes = [false, false];
     this.facing = false;
+    this.spells = true;
     this.king = king; // how much more the Mouse King can take, for the last chapter
     this.seed = seed;
     this.board = new Board(seed, { layout });
@@ -381,12 +384,12 @@ export class World {
   }
   /** The hexes this side's other squads stand on, or are on their way to. */
   claimed(side: Side, except: Set<number>) {
-    const out = new Set<string>();
+    const out = new Set<number>();
     for (const s of this.squads) {
       if (s.side !== side || s.mode === 'rout' || except.has(s.id)) continue;
       const o = s.next.at(-1) ?? s.order;
-      if (!o) out.add(hexAt(...s.post));
-      else if (o.kind === 'go') out.add(hexAt(o.x, o.z));
+      if (!o) out.add(hexAt(this.board, ...s.post));
+      else if (o.kind === 'go') out.add(hexAt(this.board, o.x, o.z));
     }
     return out;
   }
@@ -487,6 +490,7 @@ export class World {
   cast(side: Side, key: PowerKey, x: number, z: number) {
     const P = POWERS.find((p) => p.key === key)!,
       S = this.sides[side];
+    if (!this.spells) return 'No spells in this battle';
     if (S.candles < P.cost) return 'Not enough candles';
     if (!this.board.tileAt(x, z)) return 'Off the board';
     if (key === 'gift') [x, z] = this.board.settle(x, z);

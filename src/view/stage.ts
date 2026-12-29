@@ -184,7 +184,6 @@ export class Stage {
   field: Field;
   plan: Plan | null;
   wheel: Wheel | null;
-  focus: Point | null;
   /** Time can run slowly, so what jumps from step to step has to be smoothed. */
   smooth: boolean;
   /** How far between two steps of the battle the picture is. */
@@ -211,7 +210,7 @@ export class Stage {
     this.you = 0;
     this.tries = allOff();
     this.field = new Field();
-    this.plan = this.wheel = this.focus = null;
+    this.plan = this.wheel = null;
     this.smooth = false;
     this.alpha = 1;
     this.flakes = [...Array(520)].map(() => [

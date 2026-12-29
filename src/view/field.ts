@@ -1,11 +1,11 @@
-// The marks on the snow that the prototype adds (issue 19): the small hexes, the paths and where they end, the way each
+// The marks on the snow that the prototype adds (issue 19): the hexes squads are sent to, the paths and where they end, the way each
 // squad faces, and a ring under the ones that are selected. Like the rest of the view, it never changes the battle.
 import { forward } from '../sim/arrange.ts';
-import { EDGE, FACES, HEX, hexes, turnTo } from '../sim/hexes.ts';
+import { FACES, turnTo } from '../sim/hexes.ts';
 import type { Switches } from '../app/prototype.ts';
 import type { Vec3 } from '../gfx/kit.ts';
 import type { Renderer } from '../gfx/renderer.ts';
-import type { Board } from '../sim/board.ts';
+import { TW } from '../sim/board.ts';
 import type { Point, Side, Squad } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import type { Plan } from '../ui/plan.ts';
@@ -32,8 +32,6 @@ export interface Sight {
   select: Set<number>;
   plan: Plan | null;
   wheel: Wheel | null;
-  /** Where the player is pointing. */
-  focus: Point | null;
   time: number;
   /** How far between the last step of the battle and the next, 0 to 1. */
   alpha: number;
@@ -42,14 +40,6 @@ interface Seen {
   x: number;
   z: number;
   dir: number;
-}
-/** An edge of the grid, or a third of one, where it leans on a hill. */
-interface Stroke {
-  mesh: 'edge' | 'bit';
-  x: number;
-  y: number;
-  z: number;
-  turn: [number, number, number, number];
 }
 
 const GOLD: Vec3 = [1, 0.72, 0.25],
@@ -60,6 +50,8 @@ const GOLD: Vec3 = [1, 0.72, 0.25],
   MICE: Vec3 = [0.62, 0.42, 1],
   TOYS: Vec3 = [1, 0.36, 0.26],
   LIFT = 0.05,
+  // The mesh has a side straight ahead; the tiles have one to the east.
+  FLAT = [0, Math.SQRT1_2, 0, Math.SQRT1_2] as const,
   clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v)),
   far = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
@@ -85,24 +77,17 @@ export class Field {
   seen: Map<number, Seen>;
   /** Paths that the battle doesn't have to hand, because the squad is busy on the way. */
   found: Map<number, { to: string; t: number; pts: Point[] }>;
-  grid: { board: Board; strokes: Stroke[] } | null;
-  /** How far the grid has faded in. */
-  shown: number;
   last: number;
   s!: Sight;
 
   constructor() {
     this.seen = new Map();
     this.found = new Map();
-    this.grid = null;
-    this.shown = 0;
     this.last = 0;
   }
   open() {
     this.seen.clear();
     this.found.clear();
-    this.grid = null;
-    this.shown = 0;
   }
 
   draw(s: Sight) {
@@ -116,9 +101,6 @@ export class Field {
     for (const id of this.seen.keys()) if (!w.byId.has(id)) this.seen.delete(id);
     for (const id of this.found.keys()) if (!w.byId.has(id)) this.found.delete(id);
 
-    const grid = T.hexes && (chosen.length || s.plan) ? 1 : 0;
-    this.shown += (grid - this.shown) * (1 - Math.exp(-dt * (grid ? 9 : 4)));
-    if (this.shown > 0.02) this.hexes(this.shown);
     if (T.paths) for (const q of mine) this.path(q, s.select.has(q.id));
     if (T.facing) for (const q of w.squads) this.arc(q, s.select.has(q.id));
     if (T.cards) for (const q of chosen) this.ring(q);
@@ -309,9 +291,24 @@ export class Field {
     this.found.set(q.id, { to, t: this.s.time, pts });
     return pts;
   }
+  /** The tile that a squad is sent to. Without the hexes, a small mark on the spot. */
+  mark(x: number, z: number, col: Vec3, a: number) {
+    const t = this.s.tries.hexes && this.s.world.board.tileAt(x, z);
+    if (!t) this.lay('hex', x, z, FACES[0], 0.38, 0.8, col, a);
+    else if (t.kind !== 'hill')
+      this.s.gfx.put('hex', t.x, LIFT, t.z, 0.97, ...FLAT, 0, 0, 0.35, 0, ...col, a);
+    // A hill is level only along its sides.
+    else
+      for (const f of FACES) {
+        const [fx, fz] = forward(f),
+          d = TW * 0.45;
+        // The stroke lies across the way out of the tile.
+        this.lay('edge', t.x + fx * d, t.z + fz * d, f + Math.PI / 2, 1, 0.1, col, a);
+      }
+  }
   /** Where a squad will stand, and which way it will face. */
   end(x: number, z: number, face: number, col: Vec3, a: number) {
-    this.lay('hex', x, z, FACES[0], 1, EDGE * 0.8, col, a);
+    this.mark(x, z, col, a);
     const [fx, fz] = forward(face);
     this.lay('arrow', x + fx * 0.42, z + fz * 0.42, face, 0.62, 0.3, col, a, 0.03, 0.8);
   }
@@ -327,63 +324,8 @@ export class Field {
     }
     if (p.target) this.lay('ring', p.target.x, p.target.z, 0, p.target.r, p.target.r, RED, beat);
     for (const q of p.places) {
-      this.lay('hex', q.x, q.z, FACES[0], 1.06, EDGE * 0.8, DARK, 0.35);
       this.end(q.x, q.z, q.face, GOLD, beat);
     }
-  }
-
-  // ---------- the grid ----------
-  hexes(k: number) {
-    const { world: w, gfx: G, focus, plan } = this.s;
-    if (this.grid?.board !== w.board) this.grid = { board: w.board, strokes: this.rule(w.board) };
-    const lit: Point[] = plan?.places.map((p) => [p.x, p.z]) ?? [];
-    if (focus) lit.push(focus);
-    for (const s of this.grid.strokes) {
-      let near = 0;
-      for (const p of lit) near = Math.max(near, 1 - far(p, [s.x, s.z]) / 6);
-      G.put(s.mesh, s.x, s.y, s.z, 1, ...s.turn, 0, 0, 0.2, 0, ...PALE, k * (0.17 + 0.33 * near));
-    }
-  }
-  rule(b: Board): Stroke[] {
-    // Every edge once, and in three pieces where the ground isn't flat.
-    const out: Stroke[] = [],
-      all = hexes(b),
-      had = new Set<string>(),
-      h = (x: number, z: number) => (b.tileAt(x, z) ? b.height(x, z) : 0);
-    for (const t of all.values())
-      for (const a of FACES) {
-        const [fx, fz] = forward(a),
-          x = t.x + (fx * HEX) / 2,
-          z = t.z + (fz * HEX) / 2,
-          key = `${Math.round(x * 20)} ${Math.round(z * 20)}`;
-        if (had.has(key)) continue;
-        had.add(key);
-        const [ux, uz] = [fz, -fx],
-          yaw = Math.atan2(ux, uz) / 2,
-          half = EDGE / 2,
-          flat = [-1, 0, 1].every((i) => Math.abs(h(x + ux * half * i, z + uz * half * i)) < 0.06);
-        for (const i of flat ? [0] : [-1, 0, 1]) {
-          const long = flat ? EDGE : EDGE / 3,
-            px = x + ux * long * i,
-            pz = z + uz * long * i,
-            h0 = h(px - (ux * long) / 2, pz - (uz * long) / 2),
-            h1 = h(px + (ux * long) / 2, pz + (uz * long) / 2),
-            dip = flat ? 0 : -Math.atan2(h1 - h0, long) / 2;
-          out.push({
-            mesh: flat ? 'edge' : 'bit',
-            x: px,
-            y: (h0 + h1) / 2 + LIFT,
-            z: pz,
-            turn: [
-              Math.cos(yaw) * Math.sin(dip),
-              Math.sin(yaw) * Math.cos(dip),
-              -Math.sin(yaw) * Math.sin(dip),
-              Math.cos(yaw) * Math.cos(dip),
-            ],
-          });
-        }
-      }
-    return out;
   }
 
   // ---------- choosing a side ----------
@@ -392,7 +334,7 @@ export class Field {
     if (left <= 0) return;
     const age = o.lit - left,
       k = clamp(left * 3) * clamp(age * 8);
-    this.lay('hex', o.x, o.z, FACES[0], 1.12, 0.9, PALE, k * 0.5);
+    this.mark(o.x, o.z, PALE, k * 0.25);
     for (const a of FACES) {
       const on = o.over === null ? Math.abs(turnTo(a, o.face)) < 0.1 : a === o.over,
         [fx, fz] = forward(a),

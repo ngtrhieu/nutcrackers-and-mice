@@ -602,7 +602,7 @@ export class Hud {
           : 'Paused. Click or press any key to carry on'
         : calm === 'stop'
           ? 'while you choose. An order starts the clock'
-          : 'while you choose',
+          : 'until you let go',
     );
     if (m) {
       this.stopped = performance.now();
@@ -612,7 +612,7 @@ export class Hud {
       this.g.audio.sound('clock');
     } else if (calm === 'slow' && !this.hinted) {
       this.hinted = true;
-      this.note('Take your time: both sides are slow while you choose.');
+      this.note('Take your time: both sides are slow while you hold a squad.');
     }
   }
 

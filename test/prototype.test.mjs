@@ -5,8 +5,8 @@ import { allOff, fromTry, readSwitches, turn, writeSwitches } from '../src/app/p
 import { Tempo } from '../src/app/tempo.ts';
 import { fromLink, toLink } from '../src/app/share.ts';
 import { advance, quickBattle } from '../src/sim/battle.ts';
-import { Board } from '../src/sim/board.ts';
-import { FACES, HEX, hexAt, hexes, sideOf, turnTo } from '../src/sim/hexes.ts';
+import { Board, TW } from '../src/sim/board.ts';
+import { FACES, hexAt, hexes, sideOf, turnTo } from '../src/sim/hexes.ts';
 import { DT, World } from '../src/sim/world.ts';
 
 const near = (a, b, by = 0.01) => Math.abs(turnTo(a, b)) < by;
@@ -75,23 +75,17 @@ test('the switches are kept on their own, away from the save', () => {
 });
 
 // ---------- hexes ----------
-test('seven small hexes to a tile, but none under a house, a castle or a mountain', () => {
-  for (const seed of [1, 27, 33]) {
+test('every tile is one hex to stand on, except a mountain', () => {
+  for (let seed = 1; seed <= 40; seed++) {
     const b = new Board(seed),
-      n = new Map();
-    for (const h of hexes(b).values()) {
-      const t = b.tileAt(h.x, h.z);
-      n.set(t.id, (n.get(t.id) ?? 0) + 1);
-      assert.equal(hexAt(h.x, h.z), h.key);
-      assert.equal(hexAt(...h.at), h.key);
+      all = hexes(b);
+    for (const t of b.tiles) {
+      const h = all.get(t.id);
+      assert.equal(!!h, t.kind !== 'peak', `${t.kind} on board ${seed}`);
+      if (!h) continue;
+      assert.equal(hexAt(b, ...h.at), t.id);
       assert.ok(b.open(...h.at));
     }
-    for (const t of b.tiles)
-      assert.equal(
-        n.get(t.id) ?? 0,
-        t.kind === 'peak' ? 0 : t.kind === 'village' || t.kind === 'castle' ? 6 : 7,
-        `${t.kind} on board ${seed}`,
-      );
   }
 });
 test('one squad to a hex: a second order to it takes the nearest one that is free', () => {
@@ -101,17 +95,19 @@ test('one squad to a hex: a second order to it takes the nearest one that is fre
   w.order(0, [a.id], { kind: 'go', x: 0.2, z: 0.1 });
   const shown = w.places(0, [b], 0.2, 0.1)[0];
   w.order(0, [b.id], { kind: 'go', x: 0.2, z: 0.1 });
-  assert.equal(hexAt(a.order.x, a.order.z), hexAt(0, 0));
-  assert.notEqual(hexAt(b.order.x, b.order.z), hexAt(0, 0));
-  assert.ok(Math.hypot(b.order.x, b.order.z) < HEX * 1.01);
+  assert.equal(hexAt(w.board, a.order.x, a.order.z), hexAt(w.board, 0, 0));
+  assert.notEqual(hexAt(w.board, b.order.x, b.order.z), hexAt(w.board, 0, 0));
+  assert.ok(Math.hypot(b.order.x, b.order.z) < TW * 1.01);
   assert.deepEqual([shown.x, shown.z], [b.order.x, b.order.z], 'what is shown is what is done');
   run(w, 20, () => !a.order && !b.order);
-  assert.equal(hexAt(a.x, a.z), hexAt(0, 0));
+  assert.equal(hexAt(w.board, a.x, a.z), hexAt(w.board, 0, 0));
   // Standing there counts too, and so does being told to hold.
   w.order(0, [b.id], { kind: 'halt', hold: true });
   const c = w.spawn(0, 'shot', 6, 0, 0);
   w.order(0, [c.id], { kind: 'go', x: 0, z: 0 });
-  const all = [a, b, c].map((s) => (s.order ? hexAt(s.order.x, s.order.z) : hexAt(...s.post)));
+  const all = [a, b, c].map((s) =>
+    s.order ? hexAt(w.board, s.order.x, s.order.z) : hexAt(w.board, ...s.post),
+  );
   assert.equal(new Set(all).size, 3);
 });
 test('a group: fighters in front, shooters behind, riders on the wings, each on a hex of its own', () => {
@@ -125,7 +121,7 @@ test('a group: fighters in front, shooters behind, riders on the wings, each on 
       of = (t) => places.filter((p) => w.byId.get(p.id).type === t),
       ahead = (p) => p.x * f[0] + p.z * f[1],
       across = (p) => Math.abs(p.x * f[1] - p.z * f[0]);
-    assert.equal(new Set(places.map((p) => hexAt(p.x, p.z))).size, team.length);
+    assert.equal(new Set(places.map((p) => hexAt(w.board, p.x, p.z))).size, team.length);
     const fighters = [...of('guard'), ...of('pike')];
     assert.ok(Math.max(...of('shot').map(ahead)) < Math.min(...fighters.map(ahead)));
     assert.ok(Math.min(...of('rider').map(across)) > Math.max(...fighters.map(across)));
@@ -184,9 +180,10 @@ test('a squad that fights somebody in front does not turn to a second enemy behi
   const dir = s.dir,
     back = w.spawn(1, 'pike', s.x + at(3, 2)[0], s.z + at(3, 2)[1], FACES[0]);
   w.order(1, [back.id], { kind: 'attack', target: s.id });
-  run(w, 4);
+  run(w, 2.5);
+  assert.ok(s.figs.length > 0);
   assert.equal(s.foe, front);
-  assert.ok(near(s.dir, dir, 0.7));
+  assert.ok(near(s.dir, dir, Math.PI / 3)); // it may follow the one in front, but the other is half a turn away
 });
 test('hexes and facing: nobody leaves the board, no two squads share a hex, no number goes bad', () => {
   for (const seed of [4, 27]) {
@@ -206,7 +203,7 @@ test('hexes and facing: nobody leaves the board, no two squads share a hex, no n
         );
         const ends = m
           .filter((s) => s.mode !== 'rout' && s.order?.kind === 'go')
-          .map((s) => hexAt(s.order.x, s.order.z));
+          .map((s) => hexAt(w.board, s.order.x, s.order.z));
         assert.equal(new Set(ends).size, ends.length, `seed ${seed} at ${w.time}`);
       }
       advance(battle);
@@ -219,31 +216,42 @@ test('hexes and facing: nobody leaves the board, no two squads share a hex, no n
   }
 });
 
+// ---------- spells ----------
+test('without spells, neither side can cast', () => {
+  const w = new World({ seed: 5, candles: [100, 100] });
+  assert.equal(w.cast(0, 'rush', 0, 0), null);
+  w.spells = false;
+  for (const side of [0, 1])
+    for (const key of ['rush', 'frost', 'gift', 'drop'])
+      assert.match(w.cast(side, key, 0, 0), /No spells/);
+  assert.equal(w.sides[1].candles, 100);
+});
+
 // ---------- the clock ----------
 const table = (T, world) => ({
   tries: { ...allOff(), ...T },
   world,
   you: 0,
   sel: [],
-  down: false,
+  held: false,
   ready() {
     return this.sel;
   },
-  touching() {
-    return this.down;
+  holding() {
+    return this.held;
   },
 });
 test('with every switch off, the clock is left alone', () => {
   const g = table({}, new World({ seed: 5 })),
     t = new Tempo(g);
   g.sel = [1];
-  g.down = true;
+  g.held = true;
   t.see({ k: 'wave', side: 1, x: 0, z: 0, left: 1 });
   t.watch();
   assert.equal(t.update(0.016), 1);
   assert.equal(t.calm, '');
 });
-test('time slows while a squad is selected, and picks up a moment after the order', () => {
+test('time slows while a squad is held, not while it is only selected, and not for a tap', () => {
   const g = table({ slow: true, pace: 10 }, new World({ seed: 5 })),
     t = new Tempo(g),
     after = (secs) => {
@@ -251,23 +259,22 @@ test('time slows while a squad is selected, and picks up a moment after the orde
       for (let i = 0; i < secs * 60; i++) k = t.update(1 / 60);
       return k;
     };
-  assert.equal(after(1), 1);
-  g.sel = [4];
+  g.sel = [4, 5];
+  assert.equal(after(2), 1);
+  g.held = true;
+  assert.equal(after(0.1), 1);
+  assert.equal(t.calm, '');
   assert.ok(after(1) < 0.105);
-  t.ordered(); // still selected, but it has its order
-  assert.ok(after(0.2) < 0.2);
-  assert.equal(after(3), 1);
-  g.sel = [4, 5]; // choosing again
-  assert.ok(after(1) < 0.105);
-  g.sel = [];
-  assert.equal(after(3), 1);
-  g.down = true;
-  assert.ok(after(1) < 0.105);
+  assert.equal(t.calm, 'slow');
+  g.held = false;
+  t.update(1 / 60);
+  assert.equal(t.calm, '');
+  assert.equal(after(0.5), 1);
 });
 test('time stops while a squad is selected, and an order starts it', () => {
   const g = table({ stop: true }, new World({ seed: 5 })),
     t = new Tempo(g);
-  g.down = true;
+  g.held = true;
   assert.equal(t.update(0.016), 1);
   g.sel = [4];
   assert.equal(t.update(0.016), 0);
@@ -337,8 +344,9 @@ test('slowing and stopping never change a battle: the same orders at the same ti
           w.order(0, ids, todo.shift()[1]);
           t.ordered();
           g.sel = [];
+          g.held = false;
         }
-      } else if (todo[0] && w.tick === todo[0][0] - 20) g.sel = T.slow ? ids : [];
+      } else if (todo[0] && w.tick === todo[0][0] - 20) g.held = true;
       acc += dt * 8 * t.update(dt);
       while (acc >= DT && w.tick < (todo[0]?.[0] ?? 1600) && !t.moment) {
         acc -= DT;

@@ -68,7 +68,7 @@ export class Orders {
     }
   }
   arm(key: PowerKey) {
-    if (!this.g.playing || !this.g.has('magic')) return;
+    if (!this.g.playing || !this.g.has('magic') || !this.g.world.spells) return;
     const P = POWERS.find((p) => p.key === key)!,
       S = this.g.world.sides[this.g.you];
     if (this.g.controls.aiming !== key && S.candles < P.cost) {

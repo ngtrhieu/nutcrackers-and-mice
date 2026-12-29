@@ -129,8 +129,10 @@ export class Game {
     this.stage.tries = T;
     this.stage.smooth = T.slow;
     w.facing = T.facing;
+    w.spells = !T.nospells;
+    if (T.nospells) this.controls.aim(null);
     w.hexes[this.you] = T.hexes;
-    // Whoever has nothing to do steps onto a hex, so that everybody starts on the grid.
+    // Whoever has nothing to do steps onto a hex of their own.
     if (T.hexes && !was)
       for (const s of w.mine(this.you)) if (!s.order && s.mode === 'idle') w.stand(s);
     if (!T.facing) for (const s of w.squads) s.kept = false;
@@ -144,9 +146,8 @@ export class Game {
       .filter((s) => s.mode !== 'rout')
       .map((s) => s.id);
   }
-  touching() {
-    const { press, pinch, wheel } = this.controls;
-    return !!press || !!pinch || !!wheel;
+  holding() {
+    return this.controls.press?.kind === 'piece' || this.hud.squads.held;
   }
   carryOn() {
     this.tempo.carryOn();

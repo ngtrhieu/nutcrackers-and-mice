@@ -477,13 +477,14 @@ export class Controls {
         s &&
         now - this.lastClick.t < 380 &&
         this.lastClick.type === s.type &&
-        (!this.tries.add || this.lastClick.id === s.id); // two quick taps on two squads add both
+        (!this.tries.add || this.lastClick.id === s.id); // two quick taps on one squad keep it, on two squads add both
     this.lastClick = { t: now, type: s?.type, id: s?.id };
     this.g.hud.closeTown();
     this.home = null;
     if (s?.side === this.you) {
       this.wheel = null;
-      if (twice) {
+      if (twice && this.tries.add) this.sel.add(s.id);
+      else if (twice) {
         this.sel.add(s.id);
         for (const o of this.w.mine(this.you))
           if (o.type === s.type && this.seen(o)) this.sel.add(o.id);
@@ -649,12 +650,14 @@ export class Controls {
     const p = places.reduce((b, q) =>
       Math.hypot(q.x - aim.x, q.z - aim.z) < Math.hypot(b.x - aim.x, b.z - aim.z) ? q : b,
     );
-    const st = this.g.stage;
+    const st = this.g.stage,
+      tile = this.tries.hexes ? this.w.board.tileAt(p.x, p.z) : null;
     st.wheel = {
-      x: p.x,
-      z: p.z,
+      // With hexes, the sides of the tile itself.
+      x: tile?.x ?? p.x,
+      z: tile?.z ?? p.z,
       // At least a fingertip apart, however far away the camera is.
-      r: Math.min(3.2, Math.max(1.35, (this.touch ? 46 : 30) * this.scale())),
+      r: Math.min(3.2, Math.max(tile ? 1.9 : 1.35, (this.touch ? 46 : 30) * this.scale())),
       face: p.face,
       over: null,
       until: st.time + LIT,
@@ -696,7 +699,6 @@ export class Controls {
       st = this.g.stage,
       P = this.press;
     st.plan = null;
-    st.focus = null;
     if (st.wheel && (st.wheel.until < st.time || (!this.wheel && st.wheel.until > st.time + 0.6)))
       st.wheel = null;
     if (this.wheel && !st.wheel) this.wheel = null;
@@ -716,7 +718,6 @@ export class Controls {
     } else if (P) aim = null;
     if (!aim || !team.length) return;
     const at = line ?? aim;
-    st.focus = [at.x, at.z];
     st.plan = this.planner.make(
       this.w,
       this.you,
@@ -870,6 +871,7 @@ export class Controls {
     } else if (k === 'Home' || k === 'Backspace') this.g.home();
   }
   all() {
+    if (this.tries.add) return; // squads are chosen one by one
     this.sel.clear();
     for (const s of this.w.mine(this.you)) this.sel.add(s.id);
     this.g.orders.say('pick');

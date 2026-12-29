@@ -46,7 +46,11 @@ function eyes(g: Game) {
       : null;
   };
   const aim = (o: Spot | undefined, up?: number, n = 1) =>
-    touch() && g.controls.sel.size < n ? el('#b-all') : thing(o, up); // nobody chosen: point at the button that chooses them
+    g.tries.add && g.controls.sel.size < n
+      ? thing(g.world.mine(0).find((s) => !g.controls.sel.has(s.id)) ?? o, up) // or, one by one, at the next one
+      : touch() && g.controls.sel.size < n
+        ? el('#b-all')
+        : thing(o, up); // nobody chosen: point at the button that chooses them
   let was: [number, number] | null = null;
   const looked = () => {
     const c = g.cam.want;
@@ -60,9 +64,11 @@ const send = () => (touch() ? 'tap' : 'right-click'),
   first = (g: Game, text: string) =>
     g.controls.sel.size
       ? text
-      : touch()
-        ? 'Press All first, to choose your squads.'
-        : 'Choose your squads first. F takes them all.';
+      : g.tries.add
+        ? 'Choose your squads first, one by one.'
+        : touch()
+          ? 'Press All first, to choose your squads.'
+          : 'Choose your squads first. F takes them all.';
 
 export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
   // ---------- one: move, fight, take a village ----------
@@ -86,11 +92,13 @@ export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
       },
       {
         say: () =>
-          touch()
-            ? 'Now press All, to choose both squads.'
-            : 'Drag a box around both squads, or press F.',
-        move: touch() ? 'tap' : 'box',
-        at: () => (touch() ? el('#b-all') : around(w.mine(0))),
+          g.tries.add
+            ? `Now ${touch() ? 'tap' : 'click'} both squads, to choose them.`
+            : touch()
+              ? 'Now press All, to choose both squads.'
+              : 'Drag a box around both squads, or press F.',
+        move: touch() || g.tries.add ? 'tap' : 'box',
+        at: () => (g.tries.add ? aim(undefined, 0, 2) : touch() ? el('#b-all') : around(w.mine(0))),
         skip: true,
         done: () => g.controls.sel.size > 1 || beaten(),
       },
@@ -188,9 +196,11 @@ export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
           w.mine(0).length < 5
             ? `Three mouse squads guard this one. Wait until you have 5 squads. You have ${w.mine(0).length}.`
             : g.controls.sel.size < 4
-              ? touch()
-                ? 'Now all together. Press All!'
-                : 'Now all together. Press F!'
+              ? g.tries.add
+                ? 'Now all together. Choose them one by one!'
+                : touch()
+                  ? 'Now all together. Press All!'
+                  : 'Now all together. Press F!'
               : `And ${send()} the village!`,
         at: () => (w.mine(0).length < 5 ? thing(m, 1.2) : aim(m, 1.2, 4)),
         done: () => ours(m),
@@ -200,7 +210,7 @@ export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
   // ---------- three: how to win ----------
   keep(g) {
     const w = g.world,
-      { thing, el } = eyes(g),
+      { thing, el, aim } = eyes(g),
       keep = w.castles[1],
       home = w.castles[0],
       raid = () => w.foes(0).filter((s) => s.raid),
@@ -245,11 +255,13 @@ export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
       {
         say: () =>
           g.controls.sel.size < 4
-            ? touch()
-              ? 'Time to win. Press All, to take everybody.'
-              : 'Time to win. Press F, to take everybody.'
+            ? g.tries.add
+              ? 'Time to win. Choose your squads, one by one.'
+              : touch()
+                ? 'Time to win. Press All, to take everybody.'
+                : 'Time to win. Press F, to take everybody.'
             : `Now ${send()} the Keep!`,
-        at: () => (g.controls.sel.size < 4 && touch() ? el('#b-all') : thing(keep, 1.6)),
+        at: () => aim(keep, 1.6, 4),
         done: () => w.mine(0).filter((s) => s.order?.castle).length > 1,
       },
       {

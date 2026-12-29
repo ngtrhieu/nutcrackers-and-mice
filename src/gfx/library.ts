@@ -51,7 +51,6 @@ export function* stock(gfx: Renderer) {
       'arrow',
       'beam',
       'edge',
-      'bit',
       'dash',
       'chevron',
       'hex',

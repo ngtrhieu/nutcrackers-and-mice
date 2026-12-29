@@ -20,6 +20,8 @@ export class SquadCards {
   clear: HTMLButtonElement;
   cards: Map<number, Card>;
   last: { id: number; t: number };
+  /** A finger or a button is down on a card. */
+  held: boolean;
 
   constructor(game: Game) {
     this.g = game;
@@ -27,6 +29,9 @@ export class SquadCards {
     this.clear = $<HTMLButtonElement>('#clear');
     this.cards = new Map();
     this.last = { id: 0, t: 0 };
+    this.held = false;
+    for (const up of ['pointerup', 'pointercancel', 'blur'])
+      addEventListener(up, () => (this.held = false));
     this.clear.addEventListener('click', () => {
       this.clear.blur();
       game.controls.sel.clear();
@@ -69,6 +74,7 @@ export class SquadCards {
       b.blur();
       this.tap(s.id, e.timeStamp);
     });
+    b.addEventListener('pointerdown', () => (this.held = true));
     b.addEventListener('contextmenu', (e) => e.preventDefault());
     this.box.insertBefore(b, this.clear);
     const q = (p: string) => b.querySelector<HTMLElement>(p)!;

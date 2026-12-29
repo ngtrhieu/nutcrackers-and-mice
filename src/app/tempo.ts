@@ -1,4 +1,4 @@
-// How fast the clock runs while the player is choosing, and when it stops by itself (options 1 to 3 of the prototype).
+// How fast the clock runs while the player holds a squad, and when it stops by itself (options 1 to 3 of the prototype).
 // It only decides how much time passes between two steps of the battle, never what happens in one.
 import { SIDES, UNITS } from '../sim/units.ts';
 import type { Happening, Side, Spot } from '../sim/types.ts';
@@ -12,8 +12,8 @@ export interface Table {
   you: Side;
   /** The squads that are selected and will listen to an order. */
   ready: () => number[];
-  /** A finger or a button is down on the board, or a way to face is being chosen. */
-  touching: () => boolean;
+  /** A finger or a button is down on one of your squads, or on its card. */
+  holding: () => boolean;
 }
 export type Calm = '' | 'slow' | 'stop' | 'moment';
 /** Something big happened, and the clock waits. */
@@ -21,7 +21,7 @@ export interface Moment extends Spot {
   text: string;
 }
 const APART = 15, // seconds between two big moments
-  LINGER = 0.45; // and this long after an order before time picks up again
+  TAP = 0.15; // a touch shorter than this is a tap, and doesn't slow time
 
 export class Tempo {
   g: Table;
@@ -30,8 +30,8 @@ export class Tempo {
   /** Why the clock isn't running as usual. */
   calm: Calm;
   moment: Moment | null;
-  /** Until when time stays slow, on `now`, in real seconds. */
-  until: number;
+  /** For how long a squad has been held, in real seconds. */
+  held: number;
   now: number;
   /** When the last moment was over: in real seconds, and on the clock of the battle. */
   last: [real: number, battle: number] | null;
@@ -46,7 +46,7 @@ export class Tempo {
     this.factor = 1;
     this.calm = '';
     this.moment = null;
-    this.until = 0;
+    this.held = 0;
     this.last = null;
     this.told = new Set();
     this.sent = null;
@@ -56,7 +56,7 @@ export class Tempo {
     this.factor = 1;
     this.calm = '';
     this.moment = null;
-    this.until = 0;
+    this.held = 0;
     this.last = null;
     this.told.clear();
     this.sent = null;
@@ -75,20 +75,19 @@ export class Tempo {
     const T = this.g.tries;
     this.now += dt;
     if (!T.moments) this.moment = null;
-    const choosing = this.choosing();
     this.calm = this.moment ? 'moment' : '';
     let goal = 1;
     if (T.slow) {
-      if (choosing || this.g.touching()) this.until = this.now + LINGER;
-      if (this.now < this.until) {
+      this.held = this.g.holding() ? this.held + dt : 0;
+      if (this.held > TAP) {
         goal = T.pace / 100;
         this.calm ||= 'slow';
       }
-    } else if (T.stop && choosing) this.calm ||= 'stop';
-    // It eases in quickly and out gently, so that it feels like a hand on the clock and not like a stutter.
+    } else if (T.stop && this.choosing()) this.calm ||= 'stop';
+    // It eases in and out, quickly, so that it feels like a hand on the clock and not like a stutter.
     if (!T.slow) this.factor = 1;
     else {
-      this.factor += (goal - this.factor) * (1 - Math.exp(-dt * (goal < this.factor ? 14 : 5)));
+      this.factor += (goal - this.factor) * (1 - Math.exp(-dt * 14));
       if (Math.abs(goal - this.factor) < 0.01) this.factor = goal;
     }
     return this.calm === 'moment' || this.calm === 'stop' ? 0 : this.factor;

@@ -438,6 +438,12 @@ async function cards(fingers) {
   await is('one for each squad', `document.querySelectorAll('.squad').length===mine().length`);
   await tap(await card(0));
   await is('a tap on a card selects that squad', sel(0));
+  check(
+    `${who} no button for all of them`,
+    !(await E(`document.querySelector('#b-all').checkVisibility()`)),
+  );
+  await p.press('KeyF', 'f');
+  await is('and no key', sel(0));
   await is('and its card is lit', `document.querySelectorAll('.squad.on').length===1`);
   await apart();
   await tap(await card(1));
@@ -494,6 +500,48 @@ async function cards(fingers) {
   await is('and selects it', sel(0));
   await E(`game.controls.sel.clear();game.cam.go({x:-10,z:4,yaw:0,dist:26},true)`);
   await sleep(500);
+  // Slow only while a squad is held.
+  await E(`game.try('slow',true);game.controls.sel.add(mine()[0].id)`);
+  await sleep(500);
+  check(`${who} a selected squad doesn't slow time`, (await E('game.tempo.factor')) === 1);
+  const down = (q) =>
+      fingers
+        ? p.touch('touchStart', [q])
+        : p.send('Input.dispatchMouseEvent', {
+            type: 'mousePressed',
+            x: q[0],
+            y: q[1],
+            button: 'left',
+            buttons: 1,
+            clickCount: 1,
+          }),
+    up = (q) =>
+      fingers
+        ? p.touch('touchEnd', [])
+        : p.send('Input.dispatchMouseEvent', {
+            type: 'mouseReleased',
+            x: q[0],
+            y: q[1],
+            button: 'left',
+            clickCount: 1,
+          });
+  for (const [what, q] of [
+    ['a squad', await E('fig(1)')],
+    ['its card', await card(1)],
+  ]) {
+    await down(q);
+    await is(`holding ${what} slows time`, `game.tempo.calm==='slow' && game.tempo.factor<.5`);
+    await up(q);
+    await is('and letting go brings it back', `game.tempo.calm==='' && game.tempo.factor===1`);
+    await apart();
+  }
+  const bare = [600, 150];
+  await down(bare);
+  await sleep(700);
+  check(`${who} holding the ground doesn't`, (await E('game.tempo.calm')) === '');
+  await up(bare);
+  await E(`game.try('slow',false);${fresh}`);
+  await apart();
   await slide(await E('fig(1)'), await E('at(-7,3)'));
   await is(
     'dragging your own squad still moves it',
@@ -504,6 +552,74 @@ async function cards(fingers) {
   check(`${who} no errors in the console`, !p.errors.length, p.errors);
   await p.close();
 }
+// A phone held upright, with the game on its side in a frame. The fingers are real, so this shows that they land where they should.
+async function sideways() {
+  const size = { width: 390, height: 844 },
+    p = await launch(size),
+    who = 'sideways:',
+    I = 'frames[0].game',
+    is = async (name, expression) => check(`${who} ${name}`, await p.until(expression, 8000));
+  p.errors = [];
+  p.onlog = (t, s) => {
+    if (/EXCEPTION|error|ERR/i.test(t) && !/favicon|fonts/.test(s)) p.errors.push(s.slice(0, 300));
+  };
+  await p.send('Emulation.setDeviceMetricsOverride', {
+    ...size,
+    deviceScaleFactor: 1 / 4,
+    mobile: true,
+  });
+  await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await p.goto(`http://localhost:${port}/?try=wide,nospells,cards,add`);
+  if (!(await p.until('window.frames[0]?.ready===true', 40000))) throw new Error('did not load');
+  await is(
+    'the game is wider than high',
+    'frames[0].innerWidth===844 && frames[0].innerHeight===390',
+  );
+  await p.eval(`${I}.start({seed:27,foe:0,side:0}); ${I}.minds=[]; ${I}.stage.hurry();`);
+  await p.until(`${I}.playing`, 15000);
+  await p.eval(`clearTimeout(${I}.arriving); ${I}.cam.go({x:-10,z:4,yaw:0,dist:26},true)`);
+  await sleep(500);
+  // From a place in the game to the place on the glass: a quarter turn clockwise.
+  const glass = ([x, y]) => [390 - y, x],
+    tap = async (q) => {
+      await p.touch('touchStart', [glass(q)]);
+      await p.touch('touchEnd', []);
+      await sleep(500);
+    };
+  p.touch = (type, pts) =>
+    p.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: pts.map(([x, y], id) => ({ x, y, id })),
+    });
+  const fig = await p.eval(
+    `(()=>{const g=${I},f=g.world.mine(0)[0].figs[5];return g.cam.screen(f.x,.35+g.world.board.height(f.x,f.z),f.z,844,390).slice(0,2)})()`,
+  );
+  await p.eval(
+    `frames[0].addEventListener('pointerdown', (e) => (window.landed = [e.clientX, e.clientY]), true)`,
+  );
+  await tap(fig);
+  await is(
+    'a finger lands where it should',
+    `Math.hypot(landed[0]-${fig[0]},landed[1]-${fig[1]})<1`,
+  );
+  // Two squads stand close together here, so it may be either.
+  await is('a tap on a squad selects it', `${I}.controls.sel.size===1`);
+  const x = await p.eval(`${I}.cam.want.x`);
+  await p.touch('touchStart', [glass([600, 150])]);
+  for (let i = 1; i <= 6; i++) await p.touch('touchMove', [glass([600 - i * 20, 150])]);
+  await p.touch('touchEnd', []);
+  await is('dragging along the game slides it that way', `${I}.cam.want.x>${x}+1`);
+  check(
+    `${who} no spells on the table`,
+    !(await p.eval(`frames[0].document.querySelector('#spells').checkVisibility()`)),
+  );
+  await p.eval(`${I}.try('wide',false)`);
+  await is('switched off, it stands up again', 'frames[0].innerWidth===390');
+  await p.eval(`${I}.try('wide',true)`);
+  await is('and on, it lies down', 'frames[0].innerWidth===844');
+  check(`${who} no errors in the console`, !p.errors.length, p.errors);
+  await p.close();
+}
 const wants = (name) => !only || only === name;
 try {
   await Promise.all([
@@ -511,6 +627,7 @@ try {
     wants('fingers') && fingers(),
     wants('cards') && cards(false),
     wants('cards') && cards(true),
+    wants('sideways') && sideways(),
   ]);
 } catch (e) {
   bad++;

@@ -2,7 +2,7 @@
 // somebody turns them on, in the menu or with a link (`?try=slow,cards`). Kept apart from the save, which can't change.
 
 export interface Switches {
-  /** Time runs slower while the player is choosing. */
+  /** Time runs slower while a finger or a button is down on a squad. */
   slow: boolean;
   /** Time stops while squads are selected. Never together with `slow`. */
   stop: boolean;
@@ -14,10 +14,14 @@ export interface Switches {
   add: boolean;
   /** Every squad shows where it is going. */
   paths: boolean;
-  /** Squads are sent to small hexes. */
+  /** Squads are sent to hexes, one to a tile. */
   hexes: boolean;
   /** Squads face one of six sides. */
   facing: boolean;
+  /** No spells and no candles, for either side. */
+  nospells: boolean;
+  /** A phone always shows the game lying on its side. */
+  wide: boolean;
   /** How slow is slow, in hundredths. */
   pace: number;
 }
@@ -27,8 +31,8 @@ export const PACES = [10, 25, 50];
 export const SWITCHES: { key: Switch; name: string; text: string }[] = [
   {
     key: 'slow',
-    name: 'Slow while choosing',
-    text: 'The battle slows down while a squad is selected or the board is touched.',
+    name: 'Slow while holding a squad',
+    text: 'The battle slows down while a finger is on one of your squads, and until you let go.',
   },
   {
     key: 'stop',
@@ -48,7 +52,7 @@ export const SWITCHES: { key: Switch; name: string; text: string }[] = [
   {
     key: 'add',
     name: 'Select one, then add',
-    text: 'Taps add squads, a tap on the ground sends them. Dragging the ground slides the view.',
+    text: 'Squads are chosen one by one: taps add them, a tap on the ground sends them. Dragging the ground slides the view.',
   },
   {
     key: 'paths',
@@ -58,12 +62,22 @@ export const SWITCHES: { key: Switch; name: string; text: string }[] = [
   {
     key: 'hexes',
     name: 'Orders go to hexes',
-    text: 'One squad to a hex. A group spreads out over the hexes around it.',
+    text: 'One squad to a tile. A group spreads out over the tiles around it.',
   },
   {
     key: 'facing',
     name: 'Facing on six sides',
     text: 'See which way squads face, and choose it: tap a side after an order, or right-drag.',
+  },
+  {
+    key: 'nospells',
+    name: 'No spells',
+    text: 'No candles and no magic, for you or for the other side.',
+  },
+  {
+    key: 'wide',
+    name: 'Always sideways',
+    text: 'On a phone held upright, the game lies on its side. Turned on here, it starts when the page is opened again.',
   },
 ];
 const KEY = 'nutcrackers.prototype';
@@ -76,6 +90,8 @@ export const allOff = (): Switches => ({
   paths: false,
   hexes: false,
   facing: false,
+  nospells: false,
+  wide: false,
   pace: 25,
 });
 

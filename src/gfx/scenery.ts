@@ -2,7 +2,6 @@
 import { MAT, mix, type Builder, type Colour, type Vec3 } from './kit.ts';
 import type { Kind, Point, Rand } from '../sim/types.ts';
 import { R, hexNorm, rng } from '../sim/board.ts';
-import { EDGE } from '../sim/hexes.ts';
 import { HALF_W, HALF_H } from '../sim/board.ts';
 
 const TAU = Math.PI * 2,
@@ -1209,9 +1208,8 @@ export const SCENERY: Record<string, (b: Builder) => void> = {
       );
     }
   },
-  // The marks of the prototype (issue 19). `edge` and `bit` are sides of a small hex, whole and a third; `bit` can follow a hill.
-  edge: (b: Builder) => stroke(b, EDGE, 0.045),
-  bit: (b: Builder) => stroke(b, EDGE / 3, 0.045),
+  // The marks of the prototype (issue 19). `edge` is a side of a tile, a little inside it.
+  edge: (b: Builder) => stroke(b, R * 0.9, 0.16),
   dash: (b: Builder) => stroke(b, 0.24, 0.07),
   chevron(b: Builder) {
     b.quad([-0.5, 0, -0.4], [0, 0, 0.12], [0, 0, 0.45], [-0.5, 0, -0.07], W, MAT.over, 1);
@@ -1221,7 +1219,7 @@ export const SCENERY: Record<string, (b: Builder) => void> = {
     // one side of it lies straight ahead
     const q = (k: number, r: number): Vec3 => {
       const a = ((k + 0.5) / 6) * TAU;
-      return [Math.sin(a) * r * EDGE, 0, Math.cos(a) * r * EDGE];
+      return [Math.sin(a) * r * R, 0, Math.cos(a) * r * R];
     };
     for (let k = 0; k < 6; k++) {
       b.tri([0, 0, 0], q(k, 0.78), q(k + 1, 0.78), W, MAT.over, [0.16, 0.24, 0.24]);
