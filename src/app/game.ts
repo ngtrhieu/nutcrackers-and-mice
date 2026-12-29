@@ -11,15 +11,6 @@ import { Orders } from '../ui/orders.ts';
 import { $ } from '../ui/page.ts';
 import { Stage } from '../view/stage.ts';
 import { Loop } from './loop.ts';
-import {
-  forgetTry,
-  fromTry,
-  readSwitches,
-  turn,
-  writeSwitches,
-  type Switch,
-  type Switches,
-} from './prototype.ts';
 import { readSave, writeSave, type Save } from './save.ts';
 import { toLink } from './share.ts';
 import { Tempo } from './tempo.ts';
@@ -49,8 +40,6 @@ export class Game {
   /** The side the player is on. */
   you: Side;
   save: Save;
-  /** What the player has turned on of the prototype. */
-  tries: Switches;
   tempo: Tempo;
   canvas: HTMLCanvasElement;
   audio: Audio;
@@ -84,9 +73,6 @@ export class Game {
     this.rate = 1;
     this.you = 0;
     this.save = readSave();
-    this.tries = readSwitches();
-    const asked = fromTry(location.search);
-    if (asked) writeSwitches((this.tries = asked));
     this.tempo = new Tempo(this);
     this.canvas = $<HTMLCanvasElement>('#view');
     this.audio = new Audio();
@@ -112,50 +98,17 @@ export class Game {
     this.audio.wake();
   }
 
-  // ---------- the prototype ----------
-  try(key: Switch, on: boolean) {
-    this.tries = turn(this.tries, key, on);
-    forgetTry();
-    this.tried();
-  }
-  /** The switches have changed, or a battle has begun with them. */
-  tried(keep = true) {
-    const T = this.tries,
-      w = this.world,
-      was = w.hexes[this.you];
-    if (keep) writeSwitches(T);
-    document.body.dataset.try = Object.entries(T)
-      .filter(([, v]) => v === true)
-      .map(([k]) => k)
-      .join(' ');
-    this.stage.tries = T;
-    this.stage.smooth = T.slow;
-    w.facing = T.facing;
-    w.spells = !T.nospells;
-    if (T.nospells) this.controls.aim(null);
-    w.hexes[this.you] = T.hexes;
-    // Whoever has nothing to do steps onto a hex.
-    if (T.hexes && !was)
-      for (const s of w.mine(this.you)) if (!s.order && s.mode === 'idle') w.stand(s);
-    if (!T.facing) for (const s of w.squads) s.kept = false;
-    this.controls.box = null;
-    this.controls.wheel = null;
+  /** How the squads of a new battle are led: on hexes, and nobody has spells. */
+  lead() {
+    const w = this.world;
+    w.spells = false;
+    w.hexes[this.you] = true;
+    for (const s of w.mine(this.you)) if (!s.order && s.mode === 'idle') w.stand(s);
     this.hud.squads.open();
-  }
-  ready() {
-    return this.controls
-      .chosen()
-      .filter((s) => s.mode !== 'rout')
-      .map((s) => s.id);
   }
   holding() {
     return this.controls.press?.kind === 'piece' || this.hud.squads.held;
   }
-  carryOn() {
-    this.tempo.carryOn();
-    this.audio.sound('pick');
-  }
-
   // ---------- which screen ----------
   show(state: State) {
     this.state = state;
@@ -230,9 +183,8 @@ export class Game {
     this.stage.open(w);
     this.stage.night = 0;
     this.controls.sel.clear();
-    this.controls.groups = {};
     this.tempo.reset();
-    this.tried(false);
+    this.lead();
     this.controls.aim(null);
     this.controls.home = null;
     this.hearing.heat = 0;

@@ -48,13 +48,11 @@ export class Loop {
       g.stage.on(e);
       g.hearing.hear(e);
       if (g.state === 'play') {
-        g.tempo.see(e);
         g.hud.on(e);
         if (e.k === 'taken' && e.side === g.you) g.orders.did('taken');
       }
     }
     w.events.length = 0;
-    if (g.state === 'play') g.tempo.watch();
     if (w.over && g.state === 'play' && !w.told) {
       w.told = true;
       g.finish();
@@ -72,12 +70,11 @@ export class Loop {
     if (rate) {
       this.acc += dt * rate;
       let n = 0;
-      while (this.acc >= DT && !g.tempo.moment && n++ < 14) {
+      while (this.acc >= DT && n++ < 14) {
         this.acc -= DT;
         this.tick();
       }
       if (n >= 14) this.acc = 0;
-      if (g.tempo.moment) this.acc = Math.min(this.acc, DT * 0.99); // what is left over isn't owed
     }
     const alpha = clamp(this.acc / DT, 0, 1);
     g.hearing.update(dt);

@@ -30,51 +30,41 @@ function eyes(g: Game) {
     const r = document.querySelector(q)?.getBoundingClientRect();
     return r?.width ? [r.left + r.width / 2, r.top + r.height * k] : null;
   };
-  const around = (list: Squad[]) => {
-    const P = list
-        .flatMap((s) => s.figs.map((f) => g.cam.screen(f.x, 0.4, f.z, innerWidth, innerHeight)))
-        .filter(Boolean),
-      X = P.map((p) => p![0]),
-      Y = P.map((p) => p![1]);
-    return P.length
-      ? [
-          Math.max(12, Math.min(...X) - 42),
-          Math.max(90, Math.min(...Y) - 46),
-          Math.min(innerWidth - 12, Math.max(...X) + 42),
-          Math.min(innerHeight - 40, Math.max(...Y) + 36),
-        ]
-      : null;
+  // First a squad has to be chosen that isn't on its way already: point at one, and only then at where to send it.
+  const aim = (o: Spot | undefined, up?: number) => {
+    if (!needed(g)) return thing(o, up);
+    const l = g.world.mine(0).filter((s) => !sent(s));
+    return thing(l.find((s) => !thing(s)?.off) ?? l[0] ?? g.world.mine(0)[0]); // rather one that is on the screen
   };
-  const aim = (o: Spot | undefined, up?: number, n = 1) =>
-    g.tries.add && g.controls.sel.size < n
-      ? thing(g.world.mine(0).find((s) => !g.controls.sel.has(s.id)) ?? o, up) // or, one by one, at the next one
-      : touch() && g.controls.sel.size < n
-        ? el('#b-all')
-        : thing(o, up); // nobody chosen: point at the button that chooses them
   let was: [number, number] | null = null;
   const looked = () => {
     const c = g.cam.want;
     was ??= [c.x, c.z];
     return Math.hypot(c.x - was[0], c.z - was[1]) > 3;
   };
-  return { spot, thing, el, around, aim, looked };
+  return { spot, thing, el, aim, looked };
 }
 const send = () => (touch() ? 'tap' : 'right-click'),
   Send = () => (touch() ? 'Tap' : 'Right-click'),
+  // On its way somewhere, or in no state to go.
+  sent = (s: Squad) => !!s.order || s.mode === 'fight' || s.mode === 'rout',
+  /** Somebody to choose, if the player holds nobody who is still waiting for an order. */
+  needed = (g: Game) => {
+    const held = g.controls.chosen(),
+      l = g.world.mine(0);
+    if (held.some((s) => !sent(s))) return undefined;
+    return l.find((s) => !sent(s)) ?? (held.length ? undefined : l[0]);
+  },
   first = (g: Game, text: string) =>
-    g.controls.sel.size
-      ? text
-      : g.tries.add
-        ? 'Choose your squads first, one by one.'
-        : touch()
-          ? 'Press All first, to choose your squads.'
-          : 'Choose your squads first. F takes them all.';
+    needed(g)
+      ? `${touch() ? 'Tap' : 'Click'} ${g.controls.sel.size ? 'the next' : 'a'} squad, to choose it.`
+      : text;
 
 export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
   // ---------- one: move, fight, take a village ----------
   steps(g) {
     const w = g.world,
-      { spot, thing, el, around, aim } = eyes(g),
+      { spot, thing, aim } = eyes(g),
       v = w.villages[2],
       mice = () => w.foes(0).filter((s) => s.mode !== 'rout' && far(s, v) < 7),
       beaten = () => !mice().length,
@@ -91,22 +81,17 @@ export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
         done: moved,
       },
       {
-        say: () =>
-          g.tries.add
-            ? `Now ${touch() ? 'tap' : 'click'} both squads, to choose them.`
-            : touch()
-              ? 'Now press All, to choose both squads.'
-              : 'Drag a box around both squads, or press F.',
-        move: touch() || g.tries.add ? 'tap' : 'box',
-        at: () => (g.tries.add ? aim(undefined, 0, 2) : touch() ? el('#b-all') : around(w.mine(0))),
-        skip: true,
-        done: () => g.controls.sel.size > 1 || beaten(),
-      },
-      {
         say: () => first(g, `${Send()} the mice to attack.`),
         at: () => aim(mice()[0]),
         skip: true,
         done: (s) => s.attack || beaten() || mice()[0].mode === 'fight',
+      },
+      {
+        say: () => first(g, `${Send()} the mice again, to send this one too.`),
+        at: () => aim(mice()[0]),
+        skip: true,
+        done: () =>
+          beaten() || w.mine(0).every((s) => s.order?.kind === 'attack' || s.mode === 'fight'),
       },
       { say: 'They know what to do. Watch!', at: () => thing(mice()[0]), skip: true, done: beaten },
       {
@@ -195,14 +180,8 @@ export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
         say: () =>
           w.mine(0).length < 5
             ? `Three mouse squads guard this one. Wait until you have 5 squads. You have ${w.mine(0).length}.`
-            : g.controls.sel.size < 4
-              ? g.tries.add
-                ? 'Now all together. Choose them one by one!'
-                : touch()
-                  ? 'Now all together. Press All!'
-                  : 'Now all together. Press F!'
-              : `And ${send()} the village!`,
-        at: () => (w.mine(0).length < 5 ? thing(m, 1.2) : aim(m, 1.2, 4)),
+            : first(g, `Now all together, one after the other. ${Send()} the village!`),
+        at: () => (w.mine(0).length < 5 ? thing(m, 1.2) : aim(m, 1.2)),
         done: () => ours(m),
       },
     ];
@@ -254,14 +233,8 @@ export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
       },
       {
         say: () =>
-          g.controls.sel.size < 4
-            ? g.tries.add
-              ? 'Time to win. Choose your squads, one by one.'
-              : touch()
-                ? 'Time to win. Press All, to take everybody.'
-                : 'Time to win. Press F, to take everybody.'
-            : `Now ${send()} the Keep!`,
-        at: () => aim(keep, 1.6, 4),
+          first(g, `Time to win. Send your squads to the Keep, one after the other. ${Send()} it!`),
+        at: () => aim(keep, 1.6),
         done: () => w.mine(0).filter((s) => s.order?.castle).length > 1,
       },
       {

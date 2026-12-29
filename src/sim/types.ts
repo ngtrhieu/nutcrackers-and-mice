@@ -113,8 +113,6 @@ export type GoOrder = {
   face?: number | null;
   cols?: number;
   run?: boolean;
-  /** Somebody chose which way to face. Only noted when `World.facing` is on. */
-  set?: boolean;
   castle?: undefined;
 };
 export type AttackOrder = { kind: 'attack'; target?: number; castle?: boolean; run?: boolean };
@@ -178,8 +176,6 @@ export interface Squad extends Piece {
   routed?: number;
   repath?: number;
   dirWant?: number | null;
-  /** It faces the way it was told to, and doesn't look round for enemies. */
-  kept?: boolean;
   /** Kept by the machine: when these shooters may step back again. */
   stepped?: number;
   /** Kept by the view: where its flag is on the screen. */

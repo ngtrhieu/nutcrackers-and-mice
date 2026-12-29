@@ -5,7 +5,7 @@ import { World } from '../src/sim/world.ts';
 import { Commander, LEVELS } from '../src/sim/commander.ts';
 import { CHAPTERS } from '../src/sim/chapters.ts';
 import { rng } from '../src/sim/board.ts';
-// A person has one pair of hands: one thing every few seconds, and the whole army goes together.
+// A person has one pair of hands: one thing every few seconds, and one squad at a time.
 export class Person {
   constructor(world, { every = 8, repeat = false, lazy = false } = {}) {
     this.w = world;
@@ -37,16 +37,33 @@ export class Person {
     }
     const all = w.mine(side).filter((s) => s.mode !== 'rout');
     if (!all.length) return;
-    const ids = all.map((s) => s.id),
-      x = all.reduce((n, s) => n + s.x, 0) / all.length,
+    const x = all.reduce((n, s) => n + s.x, 0) / all.length,
       z = all.reduce((n, s) => n + s.z, 0) / all.length,
       near = (l) =>
         [...l].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0],
-      G = w.goal;
-    if (all.some((s) => s.mode === 'fight' || s.mode === 'shoot')) return;
+      G = w.goal,
+      busy = (s) => s.mode === 'fight' || s.mode === 'shoot',
+      // The next squad that isn't on its way there yet, nearest first. Whoever fights is left alone.
+      send = (o, at) => {
+        const there = (s) => {
+          const q = s.next.at(-1) ?? s.order;
+          if (o.kind === 'attack')
+            return q?.kind === 'attack' && (o.castle ? !!q.castle : q.target === o.target);
+          const [px, pz] = q?.kind === 'go' ? [q.x, q.z] : q ? [1e9, 1e9] : [s.x, s.z];
+          return Math.hypot(px - o.x, pz - o.z) < 6;
+        };
+        const s = all
+          .filter((s) => !busy(s) && !there(s))
+          .sort(
+            (a, b) =>
+              Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z) ||
+              a.id - b.id,
+          )[0];
+        if (s) w.order(side, [s.id], o);
+      };
     if (G.kind === 'survive') {
       const c = w.castles[0];
-      w.order(side, ids, { kind: 'go', x: c.x + 3, z: c.z - 1.5 });
+      send({ kind: 'go', x: c.x + 3, z: c.z - 1.5 }, c);
       return;
     }
     const v = near(
@@ -54,16 +71,16 @@ export class Person {
       ),
       king = w.foes(side).find((s) => s.type === 'hero');
     if (v && w.held(side) < (G.kind === 'hold' ? G.n + 1 : 3))
-      w.order(side, ids, { kind: 'go', x: v.x, z: v.z + 1.4 });
-    else if (G.kind === 'slay' && king) w.order(side, ids, { kind: 'attack', target: king.id });
-    else if (G.kind !== 'hold') w.order(side, ids, { kind: 'attack', castle: true });
+      send({ kind: 'go', x: v.x, z: v.z + 1.4 }, v);
+    else if (G.kind === 'slay' && king) send({ kind: 'attack', target: king.id }, king);
+    else if (G.kind !== 'hold') send({ kind: 'attack', castle: true }, w.castles[1]);
     else {
       const t = near(
         w.villages.filter(
           (q) => q.owner === side && w.foes(side).some((s) => Math.hypot(s.x - q.x, s.z - q.z) < 6),
         ),
       );
-      if (t) w.order(side, ids, { kind: 'go', x: t.x, z: t.z + 1.4 });
+      if (t) send({ kind: 'go', x: t.x, z: t.z + 1.4 }, t);
     }
   }
 }
@@ -82,6 +99,10 @@ export function play(i, level, n = 0) {
       typeof level === 'number'
         ? new Commander(w, 0, level, { spells: false })
         : new Person(w, level);
+  // As the game leads the player's squads.
+  w.hexes[0] = true;
+  w.spells = false;
+  for (const s of w.mine(0)) w.stand(s);
   if (foe) foe.rand = rng(n * 97 + 5);
   me.rand = rng(n * 31 + 7);
   while (!w.over && w.time < 900) {

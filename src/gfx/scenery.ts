@@ -265,35 +265,22 @@ const ring = (
   }
 };
 
-const ARC: [number, number][] = [
-  [0.45, 0],
-  [0.9, 0.42],
-  [0.91, 1],
-  [0.985, 1],
-  [1, 0],
-];
 /** A soft line, lying along the way ahead. */
 function stroke(b: Builder, long: number, half: number) {
   const l = long / 2;
   b.quad([-half, 0, -l], [0, 0, -l], [0, 0, l], [-half, 0, l], W, MAT.over, [0, 1, 1, 0]);
   b.quad([0, 0, -l], [half, 0, -l], [half, 0, l], [0, 0, l], W, MAT.over, [1, 0, 0, 1]);
 }
-/** A piece of a round band in the middle of the way ahead. `rim` is how strong it is at each distance; the ends fade over `soft`. */
-function fan(b: Builder, wide: number, n: number, soft: number, rim: [number, number][]) {
-  const q = (a: number, r: number): Vec3 => [Math.sin(a) * r, 0, Math.cos(a) * r],
-    k = (a: number) => (soft ? Math.min(1, Math.max(0, (wide / 2 - Math.abs(a)) / soft)) : 1);
+/** A round band. `rim` is how strong it is at each distance. */
+function band(b: Builder, n: number, rim: [number, number][]) {
+  const q = (a: number, r: number): Vec3 => [Math.sin(a) * r, 0, Math.cos(a) * r];
   for (let i = 0; i < n; i++) {
-    const a = (i / n - 0.5) * wide,
-      c = ((i + 1) / n - 0.5) * wide;
+    const a = (i / n) * TAU,
+      c = ((i + 1) / n) * TAU;
     for (let j = 0; j < rim.length - 1; j++) {
       const [r0, v0] = rim[j],
         [r1, v1] = rim[j + 1];
-      b.quad(q(a, r0), q(c, r0), q(c, r1), q(a, r1), W, MAT.over, [
-        v0 * k(a),
-        v0 * k(c),
-        v1 * k(c),
-        v1 * k(a),
-      ]);
+      b.quad(q(a, r0), q(c, r0), q(c, r1), q(a, r1), W, MAT.over, [v0, v0, v1, v1]);
     }
   }
 }
@@ -1208,7 +1195,7 @@ export const SCENERY: Record<string, (b: Builder) => void> = {
       );
     }
   },
-  // The marks of the prototype (issue 19). `edge` is a side of a tile, a little inside it.
+  // The marks on the snow. `edge` is a side of a tile, a little inside it.
   edge: (b: Builder) => stroke(b, R * 0.9, 0.16),
   dash: (b: Builder) => stroke(b, 0.24, 0.07),
   chevron(b: Builder) {
@@ -1228,15 +1215,12 @@ export const SCENERY: Record<string, (b: Builder) => void> = {
     }
   },
   ring: (b: Builder) =>
-    fan(b, TAU, 48, 0, [
+    band(b, 48, [
       [0.8, 0],
       [0.88, 1],
       [0.96, 1],
       [1, 0],
     ]),
-  // Straight ahead, and as wide as the front of a squad: 120 degrees. A flank is 60.
-  front: (b: Builder) => fan(b, TAU / 3, 24, 0.09, ARC),
-  flank: (b: Builder) => fan(b, TAU / 6, 14, 0.09, ARC),
 };
 
 // ---------- the table ----------

@@ -7,7 +7,7 @@ import type { TableItem } from '../sim/types.ts';
 /** What an order comes to. */
 export type Verb = 'march' | 'attack' | 'take' | 'regroup';
 /** What a lesson can wait for the player to do. */
-export type Deed = Verb | 'line' | 'pause' | 'train' | 'repeat' | 'build' | 'cast' | 'taken';
+export type Deed = Verb | 'pause' | 'train' | 'repeat' | 'build' | 'cast' | 'taken';
 /** How often each has been done since the step began. */
 export type Sum = Partial<Record<Deed, number>>;
 /** A place on the screen, or the four sides of a box. */

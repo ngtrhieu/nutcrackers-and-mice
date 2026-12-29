@@ -12,7 +12,7 @@ Read this before changing anything. The [README](README.md) says what the game i
 
    Keep the meaning of `foe` (0 to 2) and `side` (0 toys, 1 mice) too. Battles on an old board may play out differently after a balance change; the board may not.
 2. **Saves keep loading.** They sit in the browser under `nutcrackers.save`, read and written in `src/app/save.ts`. Don't rename the key or its fields, and give any new field a default. `chapter` counts the levels won, so adding or reordering levels moves players' stars.
-3. **A newcomer can finish the story with one pair of hands**, about one order every eight seconds. `test/story.test.mjs` plays every level that way. If it fails, make the level easier; don't loosen the test.
+3. **A newcomer can finish the story with one pair of hands**, about one order every eight seconds, for one squad. `test/story.test.mjs` plays every level that way. If it fails, make the level easier; don't loosen the test.
 
 ## Where things go
 
@@ -30,16 +30,16 @@ Read this before changing anything. The [README](README.md) says what the game i
 
 The game has no libraries, and no image or sound files. Don't add any unless the issue asks for it. TypeScript, Prettier and ESLint are developer tools only; nothing in `src` may import a package.
 
-## The prototype switches
+## How the player leads the squads
 
-Ten ways to play that are being tried out ([issue 19](https://github.com/ngtrhieu/nutcrackers-and-mice/issues/19)). All are off unless the player turns them on, in the menu during a battle or with a link: `?try=slow,cards` turns on those and turns off the rest, `?try=all` is all of them but `stop`, and `?try=stop,all` is all of them but `slow`. It goes with a board: `?board=27&foe=0&side=0&try=all`. The links the game copies never carry it.
+This is being tried out ([issue 19](https://github.com/ngtrhieu/nutcrackers-and-mice/issues/19)). There are no switches: it is how the game plays.
 
-- **With all of them off, nothing may change**: not a pixel, not a battle. Everything a switch does sits behind a check of that switch.
-- `src/app/prototype.ts` has the list, reads the link and keeps the switches in the browser under `nutcrackers.prototype`, apart from the save.
-- With `add`, squads are chosen one by one: the All button, its keys and the double click for all of a kind are off.
-- Slowing and stopping (`src/app/tempo.ts`) only decide how much time passes between two steps. They never reach the rules.
-- Three switches do reach them, `hexes`, `facing` and `nospells`. `World` has a flag for each, and by default they change nothing; the hexes are the tiles of the board, up to three squads of a side to each (`ROOM`), in `src/sim/hexes.ts`.
-- `wide` puts the game in a frame that lies on its side when a phone is held upright (`src/app/sideways.ts`). `window.game` is then in the frame. A battle can't be moved into the frame, so turning it on in the menu offers to open the page again. Once a switch is changed in the menu, `?try=` is taken out of the address: what the player chose wins.
+- **One squad at a time.** Nothing selects several: no box, no groups, no key or button for all. No order to hold ground either.
+- **Time runs at a tenth of the speed while a squad or its card is held** (`src/app/tempo.ts`). That only decides how much time passes between two steps. It never reaches the rules.
+- **Orders go to the tiles of the board**, up to three squads of a side to each (`ROOM` in `src/sim/hexes.ts`). `World.hexes` turns it on for a side; the game does so for the player's, not for the machine's.
+- **No spells.** `World.spells` is off in every battle of the game (`lead()` in `src/app/game.ts`), and the style sheet hides the candles. The rules for them are still there.
+- Both flags leave the rules as they were by default. A test or a tool that should play as the game does has to set them, like `play()` in `tools/chapters.mjs`.
+- **Always sideways on a phone.** `src/app/sideways.ts` puts the game in a frame that lies on its side when the phone is held upright. `window.game` is then in the frame. A browser check that wants the game itself on a touch screen sets `self.name='sideways'` before the page loads.
 - The cards are a hand along the bottom edge. Its whole strip listens, so that no touch in it reaches the board.
 - The cards are in `src/ui/squadcards.ts`, what is drawn on the snow in `src/view/field.ts`, and the preview while aiming in `src/ui/plan.ts`.
 
@@ -56,7 +56,7 @@ You need Node 22.18 or newer. Run `npm install` once; only `test`, `chapters` an
 
 | Command | What it checks | When |
 | --- | --- | --- |
-| `npm test` | Boards, battles, story, score, saves, links and the prototype switches. About a minute. | Always |
+| `npm test` | Boards, battles, story, score, saves, links, and how squads share a tile. About a minute. | Always |
 | `npm run smoke` | The game opens in a real browser and a quick battle runs, with no errors in the console. About a minute. | Always |
 | `npm run share` | A copied link, and one from the past, open the same battle: board, opponent and side. About a minute. | Always |
 | `npm run typecheck` | Wrong names, mismatched arguments and forgotten empty cases, in all of `src`. A few seconds. | Always |
@@ -69,7 +69,7 @@ You need Node 22.18 or newer. Run `npm install` once; only `test`, `chapters` an
 
 `npm start` builds the game and serves it at http://localhost:4242. After a change, run `npm run build` and reload. `smoke`, `share`, `hands` and `lessons` build it first by themselves.
 
-`hands` and `lessons` need Chrome with WebGL 2, and in practice a graphics card. If Chrome isn't found, put its path in `CHROME`. "did not load" often means there is no WebGL 2, as in most cloud containers. Chrome's software drawing (`--use-angle=swiftshader --enable-unsafe-swiftshader`, added in a small wrapper script that `CHROME` points to) gets the game open, but it is slow enough to fail checks that depend on timing. `npm run hands -- fingers` is the lightest one to try. `npm run hands -- cards` (squad cards, select one, then add, and slowing while a squad is held) and `npm run hands -- sideways` are the exceptions: they wait for things to happen and draw few pixels, so they pass without a graphics card too. Pictures land in `.shots/`. A run that fails can leave Chrome open; close it before trying again.
+`hands` and `lessons` need Chrome with WebGL 2, and in practice a graphics card. If Chrome isn't found, put its path in `CHROME`. "did not load" often means there is no WebGL 2, as in most cloud containers. Chrome's software drawing (`--use-angle=swiftshader --enable-unsafe-swiftshader`, added in a small wrapper script that `CHROME` points to) gets the game open, but it is slow enough to fail checks that depend on timing. `npm run hands -- fingers` is the lightest one to try. `npm run hands -- cards` (squad cards, one squad at a time, and slowing while one is held) and `npm run hands -- sideways` are the exceptions: they wait for things to happen and draw few pixels, so they pass without a graphics card too. Pictures land in `.shots/`. A run that fails can leave Chrome open; close it before trying again.
 
 `smoke` and `share` need Chrome too, but no graphics card: they always use software drawing, and wait for things to happen instead of counting on speed. What they have in common is in `tools/browser.mjs`. When one fails, it names the step and prints what the console said.
 

@@ -1,17 +1,12 @@
-// How a hand on a mouse, a trackpad or a phone becomes an order. The rules, in order of importance:
-//   1. Touching your own squad selects it. Dragging it moves it, as you would a piece on a board.
-//   2. With squads selected, right-click (or tap) does the obvious thing: march, attack, take the village, regroup.
-//   3. Hold that and drag to draw the line they should form.
-// Nothing needs a key, but there is a key for everything.
-// The prototype (issue 19) can change some of this: with `add`, taps add squads and send them, an order lets go of them,
-// and dragging the ground always slides the view. With `facing`, pulling away from a destination turns them to a side.
-import { faceAcross } from '../sim/arrange.ts';
+// How a hand on a mouse, a trackpad or a phone becomes an order. One squad at a time. The rules, in order of importance:
+//   1. Touching your own squad selects it, and only it. Dragging it moves it, as you would a piece on a board.
+//   2. With a squad selected, right-click (or tap) does the obvious thing: march, attack, take the village, regroup.
+//   3. Dragging the ground slides the view.
 import { POWERS, ORDER, BONUS, named } from '../sim/units.ts';
-import { FACES, turnTo } from '../sim/hexes.ts';
 import { TINT } from '../view/stage.ts';
-import { Planner, pulled } from './plan.ts';
+import { Planner } from './plan.ts';
 import type { Game } from '../app/game.ts';
-import type { Castle, Place, Point, PowerKey, Squad, UnitKey, Village } from '../sim/types.ts';
+import type { Castle, Point, PowerKey, Squad, Village } from '../sim/types.ts';
 import type { Verb } from './coach.ts';
 
 type Pixel = [x: number, y: number];
@@ -27,12 +22,6 @@ interface Aim {
   squad?: Squad;
   village?: Village;
 }
-interface Line {
-  x: number;
-  z: number;
-  face: number;
-  width: number;
-}
 /** A button or finger that is down. */
 interface Press {
   at: Pixel;
@@ -41,31 +30,22 @@ interface Press {
   hit: Hit | null;
   button: number;
   moved: boolean;
-  add: boolean;
   t: number;
-  kind?: 'turn' | 'cast' | 'order' | 'pan' | 'piece' | 'box';
+  kind?: 'turn' | 'cast' | 'order' | 'pan' | 'piece';
   /** Who is being dragged, and what letting go would do. */
   team?: Squad[];
   aim?: Aim;
-  /** The line being drawn. */
-  line?: Line | null;
-  /** The side they will face, pulled out from where they are sent. */
-  face?: number | null;
 }
 export interface How {
   queue?: boolean;
   run?: boolean;
-  face?: number;
-  width?: number;
 }
 
-/** How many seconds the six sides stay lit. */
-const LIT = 1.9;
 const far = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export class Controls {
   g: Game;
   el: HTMLCanvasElement;
-  /** The squads the player has chosen, by id. The stage draws them. */
+  /** The squad the player has chosen, by id: one or none. The stage draws it. */
   sel: Set<number>;
   keys: Set<string>;
   mouse: Pixel | null;
@@ -73,19 +53,10 @@ export class Controls {
   touches: Map<number, Pixel>;
   /** Two fingers: how far apart, at what angle, and the point between them. */
   pinch?: { d: number; a: number; m: Pixel } | null;
-  hold?: number;
-  groups: Record<string, number[]>;
   aiming: PowerKey | null;
   touchAim?: Pixel;
-  lastClick: { t: number; type?: UnitKey; id?: number };
-  lastOrder: { t: number; at?: Pixel; ids?: number[]; aim?: Aim };
-  /** The six sides of the last destination, while they are lit, and who was sent there. */
-  wheel: { ids: number[]; aim: Aim; run?: boolean; places: Place[] } | null;
+  lastOrder: { t: number; at?: Pixel };
   planner: Planner;
-  lastDigit?: string;
-  digitAt?: number;
-  box: number[] | null;
-  verb: null;
   touch: boolean;
   /** The castle whose gathering place is being chosen. */
   home?: Castle | null;
@@ -100,14 +71,9 @@ export class Controls {
     this.mouse = null;
     this.press = null;
     this.touches = new Map();
-    this.groups = {};
     this.aiming = null;
-    this.lastClick = { t: 0 };
     this.lastOrder = { t: 0 };
-    this.box = null;
-    this.wheel = null;
     this.planner = new Planner();
-    this.verb = null;
     this.touch = matchMedia('(pointer: coarse)').matches;
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('pointerdown', (e) => this.down(e));
@@ -146,10 +112,7 @@ export class Controls {
   get you() {
     return this.g.you;
   }
-  get tries() {
-    return this.g.tries;
-  }
-  /** The squads that are selected. */
+  /** The squad that is selected, if any. */
   chosen() {
     const out: Squad[] = [];
     for (const id of this.sel) {
@@ -213,9 +176,7 @@ export class Controls {
     if (this.touch) {
       this.touches.set(e.pointerId, at);
       if (this.touches.size === 2) {
-        clearTimeout(this.hold);
         this.press = null;
-        this.box = null;
         this.quiet();
         const [a, b] = [...this.touches.values()];
         this.pinch = {
@@ -236,7 +197,6 @@ export class Controls {
         hit,
         button: e.button,
         moved: false,
-        add: e.shiftKey,
         t: performance.now(),
       });
     if (e.button === 1 || (e.button === 0 && e.altKey)) {
@@ -252,36 +212,11 @@ export class Controls {
       }
       return;
     }
-    if (e.button === 0 && !this.inWay(hit, spot) && this.pickSide(spot)) {
-      this.press = null;
-      return;
-    }
     if (e.button === 2) {
       P.kind = this.chosen().length || this.home ? 'order' : 'pan';
       return;
     }
-    P.kind =
-      hit?.squad?.side === this.you && hit.squad.mode !== 'rout'
-        ? 'piece'
-        : this.touch || this.tries.add
-          ? 'pan'
-          : 'box';
-    if (this.tries.add) {
-      // Hold still on a destination and it is planted: pull from there to choose the way they face.
-      if (P.kind === 'pan' && this.tries.facing && this.chosen().length)
-        this.hold = setTimeout(() => {
-          if (this.press !== P || P.moved || !P.spot) return;
-          P.kind = 'order';
-          navigator.vibrate?.(12);
-        }, 380);
-    } else if (this.touch && P.kind === 'pan')
-      this.hold = setTimeout(() => {
-        if (this.press === P && !P.moved) {
-          P.kind = 'box';
-          navigator.vibrate?.(12);
-          this.box = [...at, ...at];
-        }
-      }, 380);
+    P.kind = hit?.squad?.side === this.you && hit.squad.mode !== 'rout' ? 'piece' : 'pan';
   }
   move(e: PointerEvent) {
     const at: Pixel = [e.clientX, e.clientY];
@@ -319,13 +254,9 @@ export class Controls {
       c.slide(-dx * k, -dy * k * 1.25);
       c.now.x = c.want.x;
       c.now.z = c.want.z;
-    } else if (P.kind === 'box') this.box = [P.at[0], P.at[1], ...at];
-    else if (P.kind === 'piece' && spot) {
+    } else if (P.kind === 'piece' && spot) {
       if (!P.team) {
-        if (!this.sel.has(P.hit!.squad!.id)) {
-          if (!P.add) this.sel.clear();
-          this.sel.add(P.hit!.squad!.id);
-        }
+        this.choose(P.hit!.squad!);
         P.team = this.chosen();
         this.g.orders.say('pick');
       }
@@ -333,34 +264,11 @@ export class Controls {
       P.aim = aim;
       const s = P.hit!.squad!;
       this.g.stage.drag = [s.x, s.z, ...spot, aim.verb === 'attack' ? [1, 0.3, 0.2] : undefined];
-      this.preview(P.team, aim.verb === 'attack' ? null : aim, {});
+      this.preview(P.team, aim.verb === 'attack' ? null : aim);
       this.label(aim, at);
-    } else if (P.kind === 'order' && spot && P.spot && !this.home) {
-      const vx = spot[0] - P.spot[0],
-        vz = spot[1] - P.spot[1],
-        d = Math.hypot(vx, vz);
-      if (this.tries.facing) {
-        P.aim ??= this.meaning(P.hit, P.spot);
-        P.face = P.aim.verb === 'attack' ? null : pulled(P.spot, spot);
-        if (P.face === null) this.quiet();
-        else this.preview(this.chosen(), P.aim, { face: P.face });
-      } else if (d > 0.7) {
-        P.line = {
-          x: (spot[0] + P.spot[0]) / 2,
-          z: (spot[1] + P.spot[1]) / 2,
-          face: faceAcross(vx, vz),
-          width: d,
-        };
-        this.preview(this.chosen(), P.line, P.line);
-        this.g.stage.drag = [...P.spot, ...spot];
-      } else {
-        P.line = null;
-        this.quiet();
-      }
     }
   }
   up(e: PointerEvent) {
-    clearTimeout(this.hold);
     this.touches.delete(e.pointerId);
     if (this.pinch) {
       if (this.touches.size < 2) this.pinch = null;
@@ -373,37 +281,15 @@ export class Controls {
     const at: Pixel = [e.clientX, e.clientY],
       spot = this.spot(e);
     this.quiet();
-    const add = e.shiftKey;
+    const queue = e.shiftKey;
     if (P.kind === 'cast') {
       if (spot) this.g.orders.cast(this.aiming!, ...spot);
       return;
     }
-    if (P.kind === 'box' && P.moved) {
-      this.gather(P.at, at, add);
-      this.box = null;
-      return;
-    }
-    this.box = null;
-    if (P.kind === 'order' && typeof P.face === 'number' && P.aim) {
-      this.command(P.aim, { face: P.face, queue: add });
-      return;
-    }
-    if (this.tries.add && (P.kind === 'order' || (P.kind === 'pan' && !P.moved)) && !P.line) {
-      this.tapped(P, at, spot, add);
-      return;
-    }
-    if (P.kind === 'piece' && P.moved) {
-      if (P.aim) this.command(P.aim, { queue: add });
-      return;
-    }
     if (
       P.kind === 'order' ||
-      (this.touch && !P.moved && P.kind === 'pan' && this.chosen().length)
+      (this.touch && P.kind === 'pan' && !P.moved && this.chosen().length)
     ) {
-      if (P.line) {
-        this.command({ verb: 'march', x: P.line.x, z: P.line.z }, { ...P.line, queue: add });
-        return;
-      }
       if (!spot) return;
       if (this.home) {
         this.g.orders.rally(this.home, spot);
@@ -413,20 +299,28 @@ export class Controls {
         this.g.hud.openTown(P.hit.village);
         return;
       }
-      const twice = performance.now() - this.lastOrder.t < 340 && far(at, this.lastOrder.at!) < 30;
-      this.lastOrder = { t: performance.now(), at };
-      this.command(this.promised(P.at) ?? this.meaning(P.hit, spot), { queue: add, run: twice });
+      const off = !P.hit && !this.w.board.tileAt(...spot);
+      if (off) return; // the table isn't a place to go
+      const now = performance.now(),
+        twice = now - this.lastOrder.t < 340 && far(at, this.lastOrder.at!) < 30;
+      this.lastOrder = { t: now, at };
+      this.command(this.promised(P.at) ?? this.meaning(P.hit, spot), { queue, run: twice });
+      return;
+    }
+    if (P.kind === 'piece' && P.moved) {
+      if (P.aim) this.command(P.aim, { queue });
       return;
     }
     if (P.moved) return;
-    this.click(P.hit, at, add);
+    if (this.touch && this.home && spot && !P.hit) {
+      this.g.orders.rally(this.home, spot);
+      this.home = null;
+    } else this.click(P.hit);
   }
   drop(e: PointerEvent) {
     this.touches.delete(e.pointerId);
-    clearTimeout(this.hold);
     this.press = null;
     this.pinch = null;
-    this.box = null;
     this.quiet();
   }
   quiet() {
@@ -438,61 +332,17 @@ export class Controls {
     return (c.dist * 0.54) / innerHeight;
   }
 
-  /** With `add`: a tap that wasn't on a squad of yours. It sends whoever is selected. */
-  tapped(P: Press, at: Pixel, spot: Point | null, add: boolean) {
-    const now = performance.now(),
-      L = this.lastOrder,
-      off = !spot || (!P.hit && !this.w.board.tileAt(...spot));
-    if (this.home) {
-      if (!off) this.g.orders.rally(this.home, spot);
-      this.home = null;
-      return;
-    }
-    if (!this.chosen().length) {
-      // They were let go with the first tap; a second one on the same place makes them run.
-      if (L.ids && L.aim && now - L.t < 340 && far(at, L.at!) < 30) {
-        for (const id of L.ids) this.sel.add(id);
-        const aim = L.aim;
-        this.lastOrder = { t: 0 };
-        this.command(aim, { run: true });
-      } else if (P.button !== 2) this.click(P.hit, at, add);
-      return;
-    }
-    if (off) {
-      this.sel.clear(); // the table isn't a place to go
-      return;
-    }
-    const aim = this.promised(P.at) ?? this.meaning(P.hit, spot);
-    this.lastOrder = { t: now, at, aim, ids: this.chosen().map((s) => s.id) };
-    this.command(aim, { queue: add });
+  /** Selects this squad and lets go of any other. */
+  choose(s: Squad) {
+    this.sel.clear();
+    this.sel.add(s.id);
   }
-  toggle(s: Squad) {
-    this.sel.has(s.id) ? this.sel.delete(s.id) : this.sel.add(s.id);
-  }
-
-  click(hit: Hit | null, at: Pixel, add: boolean) {
-    const now = performance.now(),
-      s = hit?.squad,
-      twice =
-        s &&
-        now - this.lastClick.t < 380 &&
-        this.lastClick.type === s.type &&
-        (!this.tries.add || this.lastClick.id === s.id); // two quick taps on one squad keep it, on two squads add both
-    this.lastClick = { t: now, type: s?.type, id: s?.id };
+  click(hit: Hit | null) {
+    const s = hit?.squad;
     this.g.hud.closeTown();
     this.home = null;
     if (s?.side === this.you) {
-      this.wheel = null;
-      if (twice && this.tries.add) this.sel.add(s.id);
-      else if (twice) {
-        this.sel.add(s.id);
-        for (const o of this.w.mine(this.you))
-          if (o.type === s.type && this.seen(o)) this.sel.add(o.id);
-      } else if (add || this.tries.add) this.toggle(s);
-      else {
-        this.sel.clear();
-        this.sel.add(s.id);
-      }
+      this.choose(s);
       this.g.orders.say('pick', s);
       return;
     }
@@ -503,39 +353,10 @@ export class Controls {
     if (hit?.castle?.side === this.you && this.g.has('cards')) {
       this.sel.clear();
       this.home = hit.castle;
-      this.g.hud.note(
-        this.tries.add
-          ? 'Tap where new squads should gather'
-          : 'Right-click where new squads should gather',
-      );
+      this.g.hud.note(`${this.touch ? 'Tap' : 'Right-click'} where new squads should gather`);
       return;
     }
-    if (!add && !this.touch) this.sel.clear();
-  }
-  seen(s: Squad) {
-    const p = this.g.cam.screen(s.x, 0.3, s.z, innerWidth, innerHeight);
-    return p && p[0] > 0 && p[1] > 0 && p[0] < innerWidth && p[1] < innerHeight;
-  }
-  gather(a: Pixel, b: Pixel, add: boolean) {
-    const [x0, x1] = [Math.min(a[0], b[0]), Math.max(a[0], b[0])],
-      [y0, y1] = [Math.min(a[1], b[1]), Math.max(a[1], b[1])];
-    if (!add) this.sel.clear();
-    this.home = null;
-    for (const s of this.w.mine(this.you))
-      if (
-        s.figs.some((f) => {
-          const p = this.g.cam.screen(
-            f.x,
-            this.w.board.height(f.x, f.z) + 0.25,
-            f.z,
-            innerWidth,
-            innerHeight,
-          );
-          return p && p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1;
-        })
-      )
-        this.sel.add(s.id);
-    if (this.sel.size) this.g.orders.say('pick');
+    if (!this.touch) this.sel.clear();
   }
 
   // ---------- what would happen here? ----------
@@ -582,13 +403,9 @@ export class Controls {
       ? s.a
       : null;
   } // if the label said attack, it is an attack, however fast they run
-  preview(
-    team: Squad[],
-    at: { x: number; z: number; verb?: Verb } | null,
-    o: { face?: number; width?: number },
-  ) {
+  preview(team: Squad[], at: { x: number; z: number; verb?: Verb } | null) {
     this.g.stage.ghosts = at
-      ? this.w.places(this.you, team, at.x, at.z, o).map((p) => ({
+      ? this.w.places(this.you, team, at.x, at.z).map((p) => ({
           ...p,
           u: this.w.byId.get(p.id)!.u,
           col: at.verb === 'take' ? TINT[this.you] : undefined,
@@ -616,130 +433,34 @@ export class Controls {
         kind: 'go',
         x: a.x,
         z: a.z,
-        face: o.face ?? null,
-        width: o.width ?? 0,
         run: o.run,
         queue: o.queue,
       });
     this.g.orders.say(a.verb, this.w.byId.get(ids[0]));
-    this.g.orders.did(a.verb, o);
-    this.sent(ids, a, o);
-  }
-  /** After an order, with the prototype: let go of the squads, let the clock run, and offer the six sides. */
-  sent(ids: number[], a?: Aim, o: How = {}) {
-    const T = this.tries;
-    this.wheel = null;
-    if (o.queue && (T.add || T.stop)) return; // more stops to come
-    if (a && a.verb !== 'attack' && T.facing && o.face === undefined && !o.queue)
-      this.offer(ids, a, o.run);
-    this.g.tempo.ordered();
-    if (T.add || T.stop) this.sel.clear();
-  }
-
-  // ---------- facing ----------
-  offer(ids: number[], aim: Aim, run?: boolean) {
-    const places = ids.flatMap((id): Place[] => {
-      const o = this.w.byId.get(id)?.order;
-      return o?.kind === 'go'
-        ? [{ id, x: o.x, z: o.z, face: o.face ?? 0, cols: o.cols ?? 1, n: 1 }]
-        : [];
-    });
-    if (!places.length) return;
-    this.wheel = { ids, aim, run, places };
-    // In a group, around the one that stands where you pointed.
-    const p = places.reduce((b, q) =>
-      Math.hypot(q.x - aim.x, q.z - aim.z) < Math.hypot(b.x - aim.x, b.z - aim.z) ? q : b,
-    );
-    const st = this.g.stage,
-      tile = this.tries.hexes ? this.w.board.tileAt(p.x, p.z) : null;
-    st.wheel = {
-      // With hexes, the sides of the tile itself.
-      x: tile?.x ?? p.x,
-      z: tile?.z ?? p.z,
-      // At least a fingertip apart, however far away the camera is.
-      r: Math.min(3.2, Math.max(tile ? 1.9 : 1.35, (this.touch ? 46 : 30) * this.scale())),
-      face: p.face,
-      over: null,
-      until: st.time + LIT,
-      lit: LIT,
-    };
-  }
-  /** One of your squads is under the pointer. Not the ones that were just sent: they can still stand on a lit side. Nor
-   * one that shares their hex, if the pointer is out at the sides. */
-  inWay(hit: Hit | null, spot: Point | null) {
-    const s = hit?.squad,
-      o = this.g.stage.wheel;
-    if (this.tries.hexes && s && o && spot && this.sideAt(spot) !== null) {
-      const { board } = this.w,
-        far = Math.hypot(spot[0] - o.x, spot[1] - o.z) > o.r * 0.75;
-      if (far && board.tileAt(...s.post) === board.tileAt(o.x, o.z)) return false;
-    }
-    return !!s && s.side === this.you && !this.wheel?.ids.includes(s.id);
-  }
-  /** The side of the lit destination that this point is on, if any. */
-  sideAt(spot: Point | null) {
-    const o = this.g.stage.wheel;
-    if (!this.wheel || !o || !spot || o.until < this.g.stage.time) return null;
-    const x = spot[0] - o.x,
-      z = spot[1] - o.z,
-      d = Math.hypot(x, z) / o.r;
-    if (d < 0.5 || d > 1.6) return null;
-    return FACES.reduce((a, b) =>
-      Math.abs(turnTo(b, Math.atan2(x, z))) < Math.abs(turnTo(a, Math.atan2(x, z))) ? b : a,
-    );
-  }
-  pickSide(spot: Point | null) {
-    const face = this.sideAt(spot),
-      W = this.wheel;
-    if (face === null || !W) return false;
-    const st = this.g.stage;
-    this.w.order(this.you, W.ids, { kind: 'go', x: W.aim.x, z: W.aim.z, face, run: W.run });
-    Object.assign(st.wheel!, { face, over: null, until: Math.min(st.wheel!.until, st.time + 0.6) });
-    this.wheel = null;
-    this.g.orders.say(W.aim.verb);
-    this.g.hud.note('They will face that way');
-    return true;
+    this.g.orders.did(a.verb);
   }
   /** What the player is about to do, for the marks on the snow. */
   foresee(hover: Aim | null) {
-    const T = this.tries,
-      st = this.g.stage,
+    const st = this.g.stage,
       P = this.press;
     st.plan = null;
-    if (st.wheel && (st.wheel.until < st.time || (!this.wheel && st.wheel.until > st.time + 0.6)))
-      st.wheel = null;
-    if (this.wheel && !st.wheel) this.wheel = null;
-    if (!(T.paths || T.hexes || T.facing)) return;
     let aim = hover,
-      team = this.chosen(),
-      face: number | null = null,
-      line: Line | null = null;
+      team = this.chosen();
     if (P?.kind === 'piece') {
       aim = P.moved ? (P.aim ?? null) : null;
       team = P.team ?? team;
-    } else if (P?.kind === 'order' || (P?.kind === 'pan' && !P.moved && (this.touch || T.add))) {
+    } else if (P?.kind === 'order' || (P?.kind === 'pan' && !P.moved && this.touch)) {
       const there = P.spot && (P.hit || this.w.board.tileAt(...P.spot));
-      aim = there && !this.home ? (P.aim ?? this.meaning(P.hit, P.spot!)) : null;
-      face = P.face ?? null;
-      line = P.line ?? null;
+      aim = there && !this.home ? this.meaning(P.hit, P.spot!) : null;
     } else if (P) aim = null;
     if (!aim || !team.length) return;
-    const at = line ?? aim;
-    st.plan = this.planner.make(
-      this.w,
-      this.you,
-      team,
-      {
-        x: at.x,
-        z: at.z,
-        attack: aim.verb === 'attack' && !line,
-        target: aim.target,
-        castle: aim.castle,
-        face: line?.face ?? face,
-        width: line?.width,
-      },
-      T.paths,
-    );
+    st.plan = this.planner.make(this.w, this.you, team, {
+      x: aim.x,
+      z: aim.z,
+      attack: aim.verb === 'attack',
+      target: aim.target,
+      castle: aim.castle,
+    });
   }
   advice(squad: Squad): [text: string, tone: '' | 'good' | 'bad'] {
     // who is good against whom, said out loud
@@ -814,40 +535,14 @@ export class Controls {
       if (this.aiming) this.aim(null);
       else if (this.press) {
         this.press = null;
-        this.box = null;
         this.quiet();
       } else if (this.sel.size) this.sel.clear();
       else this.g.menus.menu();
       return;
     }
     if (!this.on || e.metaKey) return;
-    const k = e.code,
-      digit = /^Digit([1-9])$/.exec(k)?.[1];
-    if (digit) {
-      e.preventDefault();
-      if (e.ctrlKey || e.altKey) {
-        this.groups[digit] = [...this.sel];
-        this.g.hud.note(`Group ${digit} is these ${this.sel.size}`);
-      } else {
-        const ids = (this.groups[digit] ?? []).filter((i) => this.w.byId.has(i));
-        if (ids.length) {
-          const again = this.lastDigit === digit && performance.now() - this.digitAt! < 400;
-          if (!e.shiftKey) this.sel.clear();
-          ids.forEach((i) => this.sel.add(i));
-          if (again) this.look();
-          this.lastDigit = digit;
-          this.digitAt = performance.now();
-        } else this.g.hud.note(`Select some squads, then Ctrl+${digit} makes them group ${digit}`);
-      }
-      return;
-    }
-    if (e.ctrlKey) {
-      if (k === 'KeyA') {
-        e.preventDefault();
-        this.all();
-      }
-      return;
-    }
+    if (e.ctrlKey) return;
+    const k = e.code;
     if (e.repeat && !/^(Arrow|Key[WASDQE])/.test(k)) return;
     if (/^(Arrow|Key[WASDQE]$)/.test(k)) {
       e.preventDefault();
@@ -862,9 +557,7 @@ export class Controls {
     if (k === 'Space') {
       e.preventDefault();
       this.g.pause();
-    } else if (k === 'KeyF') this.all();
-    else if (k === 'KeyH') this.halt();
-    else if (k === 'Tab') {
+    } else if (k === 'Tab') {
       e.preventDefault();
       this.next(e.shiftKey);
     } else if (k === 'Enter') this.g.hud.visit();
@@ -877,28 +570,12 @@ export class Controls {
       this.g.hud.help();
     } else if (k === 'Home' || k === 'Backspace') this.g.home();
   }
-  all() {
-    if (this.tries.add) return; // squads are chosen one by one
-    this.sel.clear();
-    for (const s of this.w.mine(this.you)) this.sel.add(s.id);
-    this.g.orders.say('pick');
-  }
-  halt() {
-    const ids = this.chosen().map((s) => s.id);
-    if (ids.length) {
-      this.w.order(this.you, ids, { kind: 'halt', hold: true });
-      this.g.hud.note('Holding this ground');
-      this.g.orders.say('halt');
-      this.sent(ids);
-    }
-  }
   next(back: boolean) {
     const l = this.w.mine(this.you),
       i = l.findIndex((s) => this.sel.has(s.id));
     if (!l.length) return;
     const s = l[(i + (back ? -1 : 1) + l.length) % l.length];
-    this.sel.clear();
-    this.sel.add(s.id);
+    this.choose(s);
     this.look();
   }
   look() {
@@ -913,8 +590,7 @@ export class Controls {
   update(dt: number) {
     if (!this.on) {
       this.el.style.cursor = 'default';
-      this.wheel = null;
-      this.g.stage.plan = this.g.stage.wheel = null;
+      this.g.stage.plan = null;
       return;
     }
     let hover: Aim | null = null;
@@ -978,14 +654,6 @@ export class Controls {
     const hit = this.under(...m),
       spot = c.ground(...m, innerWidth, innerHeight, () => 0);
     if (hit?.squad) st.hover = hit.squad.id;
-    const side = this.inWay(hit, spot) ? null : this.sideAt(spot);
-    if (st.wheel) st.wheel.over = side;
-    if (side !== null) {
-      this.el.style.cursor = 'pointer';
-      T.tip(m, 'Face this way');
-      this.foresee(null);
-      return;
-    }
     const any = this.chosen().length;
     if (any && spot && !(hit?.squad?.side === this.you)) {
       const a = this.meaning(hit, spot);
@@ -1007,7 +675,7 @@ export class Controls {
               ? 'Running away'
               : s.mending
                 ? 'Recovering near home'
-                : 'Drag to move, click to select'
+                : 'Drag to move, click to choose'
             : s.u.text,
         );
       } else if (hit?.village)

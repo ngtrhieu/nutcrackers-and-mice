@@ -16,6 +16,9 @@ const check = (name, ok, more = '') => {
   console.log(ok ? '  ok  ' : ' FAIL ', name, ok ? '' : JSON.stringify(more));
 };
 
+// A touch screen is lower, and the cards take the bottom of it: look a little further down there, so both squads are in sight.
+const look = (touch) => `game.cam.go({x:-10,z:${touch ? 7 : 4},yaw:0,dist:26},true)`;
+
 async function open(size, touch, scale = 0) {
   const page = await launch(size);
   // Far fewer pixels, in the same places: many times quicker without a graphics card.
@@ -38,17 +41,19 @@ async function open(size, touch, scale = 0) {
   page.onlog = (t, s) => {
     if (/EXCEPTION|error|ERR/i.test(t) && !/favicon/.test(s)) page.errors.push(s.slice(0, 300));
   };
+  // As it is inside the frame that turns it: `sideways` below checks the frame itself.
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `self.name='sideways'` });
   await page.goto(`http://localhost:${port}/`);
   if (!(await page.until('window.ready===true', 40000))) throw new Error('did not load');
   await page.eval(
-    `game.start({seed:27,foe:0,side:0}); game.minds=[]; game.stage.hurry(); window.W=()=>game.world; window.mine=()=>W().mine(0); window.at=(x,z,y=0.2)=>{const p=game.cam.screen(x,y+W().board.height(x,z),z,innerWidth,innerHeight);return [p[0],p[1]]}; window.fig=(i)=>{const f=mine()[i].figs[5];return at(f.x,f.z,.35)}; game.cam.go({x:-10,z:4,yaw:0,dist:26},true); clearTimeout(game.arriving);`,
+    `game.start({seed:27,foe:0,side:0}); game.minds=[]; game.stage.hurry(); window.W=()=>game.world; window.mine=()=>W().mine(0); window.at=(x,z,y=0.2)=>{const p=game.cam.screen(x,y+W().board.height(x,z),z,innerWidth,innerHeight);return [p[0],p[1]]}; window.same=(a,b)=>W().board.tileAt(a.x,a.z)===W().board.tileAt(b.x,b.z); window.fig=(i)=>{const f=mine()[i].figs[5];return at(f.x,f.z,.35)}; ${look(touch)}; clearTimeout(game.arriving);`,
   );
   await page.until('game.playing', 15000);
   await page.eval(
     `new Promise((ok) => { let n = 0; const f = () => (++n > 20 ? ok() : requestAnimationFrame(f)); f(); })`,
   );
   await sleep(200);
-  await page.eval(`game.cam.go({x:-10,z:4,yaw:0,dist:26},true)`);
+  await page.eval(look(touch));
   await sleep(400);
   const M = (type, [x, y], o = {}) =>
     page.send('Input.dispatchMouseEvent', {
@@ -125,29 +130,30 @@ async function mouse() {
     (await E('[...game.controls.sel].join()')) === (await E('String(mine()[0].id)')),
   );
   await p.click(await E('fig(1)'), 'left', { shift: true });
-  check('shift adds another', (await E('game.controls.sel.size')) === 2);
+  check(
+    'a second one takes its place',
+    await E('[...game.controls.sel].join()===String(mine()[1].id)'),
+  );
   const bare = await E('at(-5,7)');
   await p.click(bare);
   check('click on the snow lets go', (await E('game.controls.sel.size')) === 0);
-  await p.click(await E('fig(0)'), 'left', { count: 1 });
-  await p.click(await E('fig(0)'), 'left', { count: 2 });
-  check('double click takes all of a kind', (await E('game.controls.sel.size')) === 2);
-  await E(fresh);
   const to = await E('at(-6,8)');
   await p.drag(await E('fig(0)'), to, 'left', { shot: 'h-drag' });
   let o = await E('mine()[0].order');
   check(
     'dragging a squad moves it there',
-    o?.kind === 'go' && Math.hypot(o.x + 6, o.z - 8) < 0.8,
+    o?.kind === 'go' && (await E(`same(mine()[0].order,{x:-6,z:8})`)),
     o,
   );
   check('and leaves the other alone', !(await E('mine()[1].order')));
   await E(fresh);
-  const box = await E(
-    `(()=>{const a=mine().flatMap(s=>s.figs.map(f=>at(f.x,f.z)));return [[Math.min(...a.map(p=>p[0]))-30,Math.min(...a.map(p=>p[1]))-34],[Math.max(...a.map(p=>p[0]))+30,Math.max(...a.map(p=>p[1]))+20]]})()`,
-  );
-  await p.drag(box[0], box[1]);
-  check('a box selects both', (await E('game.controls.sel.size')) === 2, box);
+  const x0 = await E('game.cam.want.x');
+  await p.drag([700, 200], [600, 200]);
+  check('dragging the ground slides the view', (await E('game.cam.want.x')) > x0);
+  check('and selects nobody', (await E('game.controls.sel.size')) === 0);
+  await E(look());
+  await sleep(300);
+  await p.click(await E('fig(0)'));
   await p.hover(to);
   check(
     'the pointer says march',
@@ -158,22 +164,30 @@ async function mouse() {
     ),
   );
   await p.click(to, 'right');
-  check('right click sends both', await E(`mine().every(s=>s.order?.kind==='go')`));
-  await p.click(to, 'right');
-  check('twice makes them run', await E(`mine().every(s=>s.order?.run)`));
-  await sleep(500);
-  await p.drag(await E('at(-11,6.5)'), await E('at(-3,6.5)'), 'right', { shot: 'h-line' });
-  o = await E(`mine().map(s=>[s.order.x,s.order.z,s.order.face,s.order.cols])`);
   check(
-    'right drag draws a line facing away',
-    o.every((q) => Math.abs(q[1] - 6.5) < 1.2 && Math.cos(q[2]) < -0.9),
-    o,
+    'right click sends it, and only it',
+    await E(`mine()[0].order?.kind==='go' && !mine()[1].order`),
   );
-  check('and it is as wide as drawn', Math.abs(o[0][0] - o[1][0]) > 3, o);
+  await sleep(400);
+  // Both clicks at once: waiting for the page to answer the first can take longer than a double click may.
+  await Promise.all(
+    [1, 2].flatMap(() =>
+      ['mousePressed', 'mouseReleased'].map((type) =>
+        p.send('Input.dispatchMouseEvent', {
+          type,
+          x: to[0],
+          y: to[1],
+          button: 'right',
+          clickCount: 1,
+        }),
+      ),
+    ),
+  );
+  await sleep(100);
+  check('twice makes it run', await E(`mine()[0].order?.run`));
+  await sleep(500);
   await p.click(await E('at(-4,4)'), 'right', { shift: true });
-  check('shift adds a stop', await E(`mine().every(s=>s.next.length===1)`));
-  await p.press('KeyH', 'h');
-  check('H holds the ground', await E(`mine().every(s=>s.hold&&!s.order)`));
+  check('shift adds a stop', await E(`mine()[0].next.length===1`));
   const v = await E(
     `(()=>{const v=W().villages.map(v=>[v,at(v.x,v.z,.5)]).filter(([v,q])=>q[0]>260&&q[0]<1150&&q[1]>110&&q[1]<620)[0];return v&&[v[0].id,v[1]]})()`,
   );
@@ -195,10 +209,9 @@ async function mouse() {
   }
   await E(`void W().spawn(1,'rider',-6,7,0)`);
   await sleep(150);
-  const foe = await E(
-    `(()=>{const f=W().foes(0).find(s=>s.type==='rider').figs[1];return at(f.x,f.z,.5)})()`,
-  );
-  await p.hover(foe);
+  const foe = () =>
+    E(`(()=>{const f=W().foes(0).find(s=>s.type==='rider').figs[1];return at(f.x,f.z,.5)})()`);
+  await p.hover(await foe());
   await sleep(120);
   check(
     'the pointer offers to attack',
@@ -206,10 +219,10 @@ async function mouse() {
     await E(`document.querySelector('#tip').textContent`),
   );
   writeFileSync('.shots/h-attack.jpg', await p.shot('jpeg', 88));
-  await p.click(foe, 'right');
+  await p.click(await foe(), 'right');
   check(
     'right click attacks',
-    await E(`mine().every(s=>s.order?.kind==='attack')`),
+    await E(`mine()[0].order?.kind==='attack'`),
     await E(`mine().map(s=>s.order)`),
   );
   await p.press('Space', ' ');
@@ -228,7 +241,7 @@ async function mouse() {
     (await E('W().castles[0].queue.length')) === 1 && (await E('W().sides[0].sugar')) < s0,
   );
   const card = await E(
-    `(()=>{const r=document.querySelector('[data-type=guard]').getBoundingClientRect();return [r.left+r.width/2,r.top+60]})()`,
+    `(()=>{const r=document.querySelector('[data-type=guard]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`,
   );
   await p.click(card, 'right');
   check('right click on the card puts it back', (await E('W().castles[0].queue.length')) === 0);
@@ -246,19 +259,6 @@ async function mouse() {
   await p.press('KeyZ', 'Z', 8);
   check('shift Z stops it', (await E('W().sides[0].repeat.length')) === 0);
   await E('W().castles[0].queue.length=0');
-  await p.press('KeyF', 'f');
-  await p.press('Digit1', '1', 2);
-  await E('game.controls.sel.clear()');
-  await p.press('Digit1', '1');
-  check('ctrl 1 makes a group and 1 recalls it', (await E('game.controls.sel.size')) === 2);
-  await E('W().sides[0].candles=100');
-  await p.press('KeyY', 'y');
-  await p.click(await E('at(-6,7)'));
-  check(
-    'Y and a click throws the slipper',
-    await E(`W().effects.some(e=>e.key==='drop')||W().sides[0].candles<60`),
-  );
-  check('and the slipper is spent', !(await E('game.controls.aiming')));
   const c = await E('at(W().castles[0].x,W().castles[0].z,.8)');
   await p.click(c);
   await p.click(await E('at(-8,5)'), 'right');
@@ -336,7 +336,11 @@ async function fingers() {
   );
   await tap(await E('at(-6,6)'));
   let o = await E('mine()[0].order');
-  check('tap on the board sends them', o?.kind === 'go' && Math.hypot(o.x + 6, o.z - 6) < 1, o);
+  check(
+    'tap on the board sends it to that hex',
+    o?.kind === 'go' && (await E(`same(mine()[0].order,{x:-6,z:6})`)),
+    o,
+  );
   const slide = async (a, b) => {
     await p.touch('touchStart', [a]);
     for (let i = 1; i <= 6; i++) {
@@ -370,29 +374,14 @@ async function fingers() {
   await p.touch('touchEnd', []);
   await sleep(60);
   check('two fingers zoom', (await E('game.cam.want.dist')) < d);
-  await E(`game.cam.go({x:-10,z:4,yaw:0,dist:26},true)`);
+  await E(look(true));
   await sleep(200);
   await E(fresh);
-  const a = [230, 80],
-    b = [640, 300];
-  await p.touch('touchStart', [a]);
-  await sleep(480);
-  for (let i = 1; i <= 6; i++) {
-    await p.touch('touchMove', [[a[0] + ((b[0] - a[0]) * i) / 6, a[1] + ((b[1] - a[1]) * i) / 6]]);
-    await sleep(16);
-  }
-  await p.touch('touchEnd', []);
-  await sleep(80);
-  check(
-    'hold, then drag, selects several',
-    (await E('game.controls.sel.size')) >= 1,
-    await E('[fig(0),fig(1)]'),
-  );
   writeFileSync('.shots/h-phone.jpg', await p.shot('jpeg', 88));
   check('no errors in the console', !p.errors.length, p.errors);
   await p.close();
 }
-// Options 4 and 5 of the prototype (issue 19): squad cards, and select one, then add. It waits for things to happen
+// Squad cards, one squad at a time, and time that slows while one is held. It waits for things to happen
 // instead of counting on speed, so it can run without a graphics card.
 async function cards(fingers) {
   const p = await open(
@@ -455,37 +444,39 @@ async function cards(fingers) {
       `[...game.controls.sel].sort().join()===[${l.map((i) => `mine()[${i}].id`)}].join()`,
     // Longer than a double tap, so that the next tap is a tap of its own.
     apart = () => sleep(450);
-  await E(`game.try('cards',true);game.try('add',true);`);
   await is('one for each squad', `document.querySelectorAll('.squad').length===mine().length`);
   await pick(0);
   await is('a tap on a card selects that squad', sel(0));
-  check(
-    `${who} no button for all of them`,
-    !(await E(`document.querySelector('#b-all').checkVisibility()`)),
-  );
   await p.press('KeyF', 'f');
-  await is('and no key', sel(0));
+  await is('no key takes them all', sel(0));
   await is('and its card is lit', `document.querySelectorAll('.squad.on').length===1`);
   await apart();
   await pick(1);
-  await is('a second card adds', sel(0, 1));
+  await is('a second card takes its place', sel(1));
   await apart();
-  await pick(0);
-  await is('a tap on a lit card takes it away', sel(1));
+  await pick(1);
+  await is('a tap on a lit card lets go', 'game.controls.sel.size===0');
+  await apart();
+  await pick(1);
   const x = await E('game.cam.want.x');
   await slide([600, 150], [480, 150]);
   await is('dragging the ground slides the view', `game.cam.want.x>${x}+1`);
-  await is('and changes nothing about who is selected', sel(1) + ' && !game.controls.box');
+  await is('and changes nothing about who is selected', sel(1));
   check(`${who} nor does it send anybody`, !(await E('mine().some(s=>s.order)')));
-  await E(`game.cam.go({x:-10,z:4,yaw:0,dist:26},true)`);
+  await E(look(fingers));
   await p.until(`Math.abs(game.cam.now.x+10)<.01`, 5000);
   await sleep(400);
   await tap(await E('fig(0)'));
-  await is('a tap on a squad on the board adds it too', sel(0, 1));
+  await is('a tap on a squad on the board takes its place too', sel(0));
   await apart();
-  await tap(await E('at(-6,4)'));
-  await is('a tap on the ground sends them all', `mine().every(s=>s.order?.kind==='go')`);
-  await is('and lets go of them', 'game.controls.sel.size===0');
+  const to = await E('at(-6,4)');
+  fingers ? await tap(to) : await p.click(to, 'right');
+  await is(
+    'then the ground sends it, and only it',
+    `mine()[0].order?.kind==='go' && !mine()[1].order`,
+  );
+  await is('and it stays selected', sel(0));
+  check(`${who} to that hex`, await E(`same(mine()[0].order,{x:-6,z:4})`));
   await apart();
   await E(fresh);
   await pick(0);
@@ -570,10 +561,10 @@ async function cards(fingers) {
     await is('a double tap on a card goes there', `Math.abs(game.cam.want.x-mine()[0].x)<1.5`);
     await is('and selects it', sel(0));
   }
-  await E(`game.controls.sel.clear();game.cam.go({x:-10,z:4,yaw:0,dist:26},true)`);
+  await E(`game.controls.sel.clear();${look(fingers)}`);
   await sleep(500);
   // Slow only while a squad is held.
-  await E(`game.try('slow',true);game.controls.sel.add(mine()[0].id)`);
+  await E(`void game.controls.sel.add(mine()[0].id)`);
   await sleep(500);
   check(`${who} a selected squad doesn't slow time`, (await E('game.tempo.factor')) === 1);
   const down = (q) =>
@@ -602,24 +593,23 @@ async function cards(fingers) {
     ['its card', await card(1)],
   ]) {
     await down(q);
-    await is(`holding ${what} slows time`, `game.tempo.calm==='slow' && game.tempo.factor<.5`);
+    await is(`holding ${what} slows time`, `game.tempo.slow && game.tempo.factor===.1`);
     await up(q);
-    await is('and letting go brings it back', `game.tempo.calm==='' && game.tempo.factor===1`);
+    await is('and letting go brings it back', `!game.tempo.slow && game.tempo.factor===1`);
     await apart();
   }
   const bare = [600, 150];
   await down(bare);
   await sleep(700);
-  check(`${who} holding the ground doesn't`, (await E('game.tempo.calm')) === '');
+  check(`${who} holding the ground doesn't`, !(await E('game.tempo.slow')));
   await up(bare);
-  await E(`game.try('slow',false);${fresh}`);
+  await E(fresh);
   await apart();
   await slide(await E('fig(1)'), await E('at(-7,3)'));
   await is(
     'dragging your own squad still moves it',
     `mine()[1].order?.kind==='go' && !mine()[0].order`,
   );
-  await is('and it is let go as well', 'game.controls.sel.size===0');
   writeFileSync(`.shots/h-cards-${fingers ? 'phone' : 'mouse'}.jpg`, await p.shot('jpeg', 88));
   check(`${who} no errors in the console`, !p.errors.length, p.errors);
   await p.close();
@@ -641,7 +631,7 @@ async function sideways() {
     mobile: true,
   });
   await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  await p.goto(`http://localhost:${port}/?try=wide,nospells,cards,add`);
+  await p.goto(`http://localhost:${port}/`);
   if (!(await p.until('window.frames[0]?.ready===true', 40000))) throw new Error('did not load');
   await is(
     'the game is wider than high',
@@ -685,22 +675,17 @@ async function sideways() {
     `${who} no spells on the table`,
     !(await p.eval(`frames[0].document.querySelector('#spells').checkVisibility()`)),
   );
-  await p.eval(`${I}.try('wide',false)`);
-  await is('switched off, it stands up again', 'frames[0].innerWidth===390');
-  await p.eval(`${I}.try('wide',true)`);
-  await is('and on, it lies down', 'frames[0].innerWidth===844');
-  // The way a player finds it: in the menu, on a page whose link had other switches.
-  await p.eval('localStorage.clear()');
-  await p.goto(`http://localhost:${port}/?board=27&foe=0&side=0&try=add`);
-  if (!(await p.until('window.ready===true', 40000))) throw new Error('did not load');
-  await p.eval('game.start({seed:27,foe:0,side:0});');
-  await is('off, the game stands upright', 'innerHeight===844 && !frames.length');
-  await p.eval(`document.querySelector('#p-wide').click()`);
-  await is('turned on in the menu, it offers to turn', `!document.querySelector('#p-turn').hidden`);
-  await p.eval(`document.querySelector('#p-turn button').click()`);
-  await is('and lies down', 'frames[0]?.ready===true && frames[0].innerWidth===844');
-  await is('at the same board', `frames[0].document.querySelector('#s-seed').value==='27'`);
-  await is('with the other switches as they were', `${I}.tries.add && !${I}.tries.cards`);
+  await p.send('Emulation.setDeviceMetricsOverride', {
+    width: 844,
+    height: 390,
+    deviceScaleFactor: 1 / 4,
+    mobile: true,
+  });
+  await is(
+    'with the phone on its side, it fills the screen',
+    `frames[0].innerWidth===844 && document.querySelector('iframe').style.transform==='none'`,
+  );
+  check(`${who} and the battle goes on`, await p.eval(`${I}.state==='play'`));
   check(`${who} no errors in the console`, !p.errors.length, p.errors);
   await p.close();
 }

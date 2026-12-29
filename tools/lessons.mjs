@@ -14,7 +14,7 @@ mkdirSync('.shots', { recursive: true });
 let bad = 0;
 
 async function level(n, fingers) {
-  const size = fingers ? { width: 390, height: 780 } : { width: 1440, height: 810 },
+  const size = fingers ? { width: 844, height: 390 } : { width: 1440, height: 810 },
     name = `${fingers ? 'f' : 'm'}${n + 1}`,
     p = await launch(size),
     E = (s) => p.eval(s),
@@ -73,6 +73,8 @@ async function level(n, fingers) {
     else await M('mouseReleased', b, 'left');
     await sleep(80);
   };
+  // As it is inside the frame that turns the game on a phone.
+  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `self.name='sideways'` });
   await p.goto(`http://localhost:${port}/`);
   if (!(await p.until('window.ready===true', 40000))) throw new Error('did not load');
   await E(`game.start({chapter:${n}});game.closeDialog()`);
@@ -89,9 +91,7 @@ async function level(n, fingers) {
     );
     if (!s) {
       if (!(await E('!!game.coach.steps'))) {
-        await E(
-          `game.controls.all();game.world.order(0,[...game.controls.sel],{kind:'attack',castle:true})`,
-        );
+        await E(`game.world.order(0,game.world.mine(0).map(s=>s.id),{kind:'attack',castle:true})`);
         await sleep(2500);
       }
       await sleep(150);
@@ -115,9 +115,8 @@ async function level(n, fingers) {
     }
     tried++;
     if (s.move === 'carry') await drag(s.from, s.p);
-    else if (s.move === 'box') await drag([s.p[0], s.p[1]], [s.p[2], s.p[3]]);
     else if (/look around/i.test(s.say)) {
-      if (fingers) await drag([200, 420], [60, 420]);
+      if (fingers) await drag([560, 200], [400, 200]);
       else {
         await p.send('Input.dispatchKeyEvent', {
           type: 'rawKeyDown',
@@ -133,21 +132,7 @@ async function level(n, fingers) {
           windowsVirtualKeyCode: 68,
         });
       }
-    } else if (/press F|F takes/i.test(s.say)) {
-      await p.send('Input.dispatchKeyEvent', {
-        type: 'rawKeyDown',
-        code: 'KeyF',
-        key: 'f',
-        windowsVirtualKeyCode: 70,
-      });
-      await p.send('Input.dispatchKeyEvent', {
-        type: 'keyUp',
-        code: 'KeyF',
-        key: 'f',
-        windowsVirtualKeyCode: 70,
-      });
     } else if (/Watch|Stay|Wait|walks out|Nearly|coming!|build up/.test(s.say)) await sleep(150);
-    else if (/All/.test(s.say)) await click(s.p);
     else {
       if (/village|hurt/i.test(s.say) && !/right-click|tap /i.test(s.say)) {
         await E(

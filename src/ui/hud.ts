@@ -64,7 +64,6 @@ export class Hud {
   /** The village whose menu is open. */
   town: Village | null;
   townKey?: string | null;
-  chips: Map<number, { b: HTMLButtonElement; bar: HTMLElement; i: HTMLElement }>;
   cards!: Card[];
   powers?: { P: Power; b: HTMLButtonElement }[];
   tipEl: HTMLElement;
@@ -73,11 +72,7 @@ export class Hud {
   over?: HTMLButtonElement | null;
   alertOff?: number;
   squads: SquadCards;
-  /** Why the clock isn't running as usual, as the sign says it. */
-  sign: string;
   hinted?: boolean;
-  /** When a big moment last stopped the clock. */
-  stopped: number;
   /** When each kind of news was last told. */
   told?: Record<string, number>;
 
@@ -91,11 +86,8 @@ export class Hud {
     this.pulses = [];
     this.slow = 0;
     this.town = null;
-    this.chips = new Map();
     this.tipEl = $('#tip');
     this.squads = new SquadCards(game);
-    this.sign = '';
-    this.stopped = 0;
     for (const el of document.querySelectorAll<HTMLElement>('[data-icon]'))
       el.insertAdjacentHTML('afterbegin', svg(el.dataset.icon as IconKey));
     const on = (q: string, fn: () => void) =>
@@ -108,25 +100,7 @@ export class Hud {
     on('#b-sound', () => game.mute());
     on('#b-help', () => this.help());
     on('#b-menu', () => game.menus.menu());
-    on('#b-all', () => game.controls.all());
-    on('#b-halt', () => game.controls.halt());
     on('#alert', () => this.visit());
-    // While a big moment has stopped the clock, whatever the player does next only starts it again. Not at once: they
-    // may have been in the middle of a tap.
-    const go = (e: Event) => {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      if (performance.now() - this.stopped > 350) game.carryOn();
-    };
-    $('#moment').addEventListener('click', go);
-    $('#moment').addEventListener('contextmenu', go);
-    addEventListener(
-      'keydown',
-      (e) => {
-        if (game.tempo.moment && game.playing && !e.repeat) go(e);
-      },
-      { capture: true },
-    );
     const move = (e: PointerEvent) => {
       const [x, z] = this.fromMap(e);
       game.cam.go({ x, z });
@@ -160,8 +134,6 @@ export class Hud {
     this.last = null;
     this.pulses = [];
     $('#alert').hidden = true;
-    this.chips.clear();
-    $('#squads').replaceChildren();
     document.body.dataset.side = side ? 'mice' : 'toys';
     const hand = $('#hand');
     hand.replaceChildren();
@@ -535,85 +507,18 @@ export class Hud {
     $('#candles b').style.width = `${S.candles}%`;
     put($('#candles i'), String(Math.floor(S.candles)));
     for (const { P, b } of this.powers!) b.classList.toggle('off', S.candles < P.cost);
-    this.strip();
     this.squads.draw();
     this.drawTown();
     void f;
   }
-  strip() {
-    // one chip for each squad
-    const { g } = this,
-      w = g.world,
-      box = $('#squads'),
-      seen = new Set();
-    for (const s of w.mine(g.you)) {
-      seen.add(s.id);
-      let c = this.chips.get(s.id);
-      if (!c) {
-        const b = document.createElement('button');
-        b.className = 'chip';
-        b.innerHTML = `${svg(s.type)}<span class="line"><b></b></span><i></i>`;
-        b.setAttribute('aria-label', s.u.name);
-        b.addEventListener('click', (e) => {
-          b.blur();
-          const C = g.controls,
-            had = C.sel.size === 1 && C.sel.has(s.id);
-          if (!e.shiftKey) C.sel.clear();
-          C.sel.add(s.id);
-          if (had) C.look();
-          g.orders.say('pick', s);
-        });
-        box.append(b);
-        c = { b, bar: b.querySelector('b')!, i: b.querySelector('i')! };
-        this.chips.set(s.id, c);
-      }
-      const left = s.type === 'hero' ? s.figs[0].hp / s.u.hp : s.figs.length / s.u.n;
-      c.bar.style.width = `${left * 100}%`;
-      put(c.i, s.rank ? '★'.repeat(s.rank) : '');
-      c.b.className = `chip ${g.controls.sel.has(s.id) ? 'on' : ''} ${s.mode === 'rout' ? 'rout' : s.mode === 'fight' || s.mode === 'shoot' ? 'fight' : s.mode === 'idle' && !s.mending ? 'idle' : ''}`;
-    }
-    for (const [id, c] of this.chips)
-      if (!seen.has(id)) {
-        c.b.remove();
-        this.chips.delete(id);
-      }
-  }
-
-  /** Says plainly that time runs slowly or not at all, and why. */
+  /** Says plainly that time runs slowly, and why. */
   calm(run: boolean) {
-    const { tempo, tries, paused, world } = this.g,
-      calm = run && !paused && !world.over ? tempo.calm : '',
-      m = tempo.moment,
-      sign = calm + tries.pace + (m?.text ?? '');
-    if (sign === this.sign) return;
-    this.sign = sign;
-    document.body.dataset.calm = calm;
-    $('#moment').hidden = calm !== 'moment';
-    if (!calm) return;
-    put(
-      $('#calm b'),
-      calm === 'moment' ? m!.text : calm === 'stop' ? 'Paused' : `Slowed to ${tries.pace}%`,
-    );
-    put(
-      $('#calm small'),
-      calm === 'moment'
-        ? matchMedia('(pointer: coarse)').matches
-          ? 'Paused. Tap to carry on'
-          : 'Paused. Click or press any key to carry on'
-        : calm === 'stop'
-          ? 'while you choose. An order starts the clock'
-          : 'until you let go',
-    );
-    if (m) {
-      this.stopped = performance.now();
-      this.last = [m.x, m.z];
-      this.pulses.push({ x: m.x, z: m.z, t: 0, kind: 'bad' });
-      this.g.stage.ping(m.x, m.z, 'attack');
-      this.g.audio.sound('clock');
-    } else if (calm === 'slow' && !this.hinted) {
-      this.hinted = true;
-      this.note('Take your time: both sides are slow while you hold a squad.');
-    }
+    const { tempo, paused, world } = this.g,
+      slow = run && !paused && !world.over && tempo.slow;
+    document.body.classList.toggle('slow', slow);
+    if (!slow || this.hinted) return;
+    this.hinted = true;
+    this.note('Take your time: both sides are slow while you hold a squad.');
   }
 
   // ---------- every frame ----------
@@ -673,22 +578,6 @@ export class Hud {
         c.stroke();
         this.icon(c, v.making ?? 'flag', p[0], p[1], 14, '#fff3dd');
       }
-    const b = g.controls.box;
-    if (b) {
-      c.strokeStyle = '#ffdf9a';
-      c.fillStyle = 'rgba(255,214,130,.13)';
-      c.lineWidth = 1.5;
-      c.setLineDash([7, 5]);
-      const r: [number, number, number, number] = [
-        Math.min(b[0], b[2]),
-        Math.min(b[1], b[3]),
-        Math.abs(b[2] - b[0]),
-        Math.abs(b[3] - b[1]),
-      ];
-      c.fillRect(...r);
-      c.strokeRect(...r);
-      c.setLineDash([]);
-    }
     if (this.town) {
       const v = this.town,
         p = g.cam.screen(v.x, 1.4, v.z, W, H),

@@ -9,12 +9,12 @@ It runs in the browser on a computer, a tablet or a phone. Nothing to install.
 ## How to play
 
 1. **Drag a squad where it should go**, like any piece on a board. Drop it on an enemy to attack, or on a village to take it.
-2. Or select (click, or drag a box) and **right-click**. The label at the pointer says what will happen, and who has the upper hand.
-3. **Hold the right button and drag** to draw the line they should stand in.
-4. **Press the loop above a card** and the castle keeps making that squad by itself, so your hands are free for the battle.
+2. Or click a squad, or its card at the bottom, and **right-click**. You lead one squad at a time. The label at the pointer says what will happen, and who has the upper hand.
+3. **While you hold a squad, time slows to a tenth**, for both sides. The lines on the snow show where every squad is going. Up to three squads fit on a tile.
+4. **Press the loop beside a card** and the castle keeps making that squad by itself, so your hands are free for the battle.
 5. **Space** stops the clock. You can still look around and give orders.
 
-The first three levels of the story teach the rest, one thing at a time, with a handwritten note and an arrow. `?` lists every key. On a touch screen: drag a squad, or tap it and tap the board; hold still and drag to select several; pinch and twist for the view.
+The first three levels of the story teach the rest, one thing at a time, with a handwritten note and an arrow. `?` lists every key. On a touch screen: drag a squad, or tap it or its card and then the board; keep a finger on the cards to leaf through them; pinch and twist for the view.
 
 ## What is in the box
 
@@ -30,7 +30,6 @@ The first three levels of the story teach the rest, one thing at a time, with a 
 - **Ground matters.** Hills add range and weight, forests hide you from shots and slow riders, ice is quick and bare, mountains are in the way.
 - **So does nerve.** A squad that is losing, or hit from behind, breaks and runs. It comes back. Near home the fallen are stood up again, so pull out early.
 - **Villages** can hold a bakery, a watchtower or a workshop.
-- **Candles** pay for magic: a sugar rush, a blizzard, a squad dropped from Santa's sleigh (the mice dig a tunnel), and Clara's slipper (the mice gnaw through the string of a bauble).
 - **A story** in seven levels after E. T. A. Hoffmann. Three teach, the fourth is a skill check with no help, and then the war starts.
 - **Three opponents**: Little Sister, Uncle Drosselmeyer and Grandmother, who has not lost since 1892.
 - **Every board has a number.** Send someone the link and they get the same one. There is a new one each day.

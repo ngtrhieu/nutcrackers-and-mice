@@ -660,67 +660,6 @@ body.paused #stopped {
   cursor: pointer;
   touch-action: none;
 }
-#squads {
-  display: flex;
-  flex-wrap: wrap-reverse;
-  gap: 5px;
-  margin-bottom: 4px;
-}
-.chip {
-  position: relative;
-  width: 35px;
-  height: 39px;
-  border-radius: 4px 4px 12px 12px;
-  background: var(--side);
-  color: var(--cream);
-  display: grid;
-  place-items: center;
-  align-content: start;
-  padding-top: 5px;
-  box-shadow:
-    inset 0 0 0 1.5px rgba(255, 243, 221, 0.75),
-    0 2px 6px rgba(20, 5, 5, 0.4);
-  transition: transform 0.12s;
-}
-.chip svg {
-  width: 18px;
-  height: 18px;
-}
-.chip .line {
-  width: 23px;
-  height: 4px;
-  margin-top: 3px;
-  background: rgba(0, 0, 0, 0.4);
-}
-.chip .line b {
-  background: #a9dc93;
-}
-.chip i {
-  position: absolute;
-  top: -9px;
-  font-size: 10px;
-  color: #ffd77a;
-}
-.chip:hover,
-.chip.on {
-  transform: translateY(-3px);
-}
-.chip.on {
-  box-shadow:
-    inset 0 0 0 2.5px #ffd77a,
-    0 4px 10px rgba(20, 5, 5, 0.5);
-}
-.chip.rout {
-  background: #8b7a70;
-  animation: hurt 0.3s infinite alternate;
-}
-.chip.fight .line {
-  box-shadow: 0 0 0 1.5px #ff9b57;
-}
-.chip.idle {
-  opacity: 0.82;
-}
-
 #hand {
   left: 50%;
   bottom: -8px;
@@ -973,10 +912,6 @@ body.paused #stopped {
     0 5px 14px rgba(20, 5, 5, 0.5);
   transform: translateY(-6px);
 }
-#fingers {
-  display: none;
-}
-
 /* the same hand that writes the notes in A Town by Christmas */
 #coach {
   --edge: #fffaf0;
@@ -1536,14 +1471,6 @@ body:not([data-table~='magic']) #spells {
   #map {
     width: 150px;
   }
-  .chip {
-    width: 29px;
-    height: 33px;
-  }
-  .chip svg {
-    width: 14px;
-    height: 14px;
-  }
   #score {
     grid-template-columns: 96px 58px 96px;
   }
@@ -1649,9 +1576,6 @@ body:not([data-table~='magic']) #spells {
   #map {
     width: 132px;
   }
-  #squads {
-    display: none;
-  }
   #note {
     bottom: 262px;
     font-size: 18px;
@@ -1700,108 +1624,8 @@ body:not([data-table~='magic']) #spells {
   .cols .touch {
     display: block;
   }
-  #fingers {
-    display: flex;
-    gap: 6px;
-    right: 14px;
-    bottom: 132px;
-  }
-  #fingers button {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    height: 40px;
-    padding: 0 13px;
-    border-radius: 7px;
-    background: var(--cream);
-    color: var(--ink);
-    font-weight: 700;
-    box-shadow: 0 3px 12px rgba(20, 5, 5, 0.35);
-  }
 }
-@media (pointer: coarse) and (max-width: 760px) {
-  #fingers {
-    right: 8px;
-    bottom: 222px;
-  }
-}
-/* ---------- the prototype (issue 19) ---------- */
-/* in a corner, so that it moves nothing on the title screen */
-#t-tries {
-  position: absolute;
-  right: max(16px, env(safe-area-inset-right));
-  bottom: 12px;
-  max-width: 44vw;
-  margin: 0;
-  font-size: 15px;
-  font-style: italic;
-  text-align: right;
-  color: #f3d9ae;
-  text-shadow: 0 1px 5px #1a0d0d;
-}
-#proto {
-  border-radius: 6px;
-  background: var(--paper);
-  padding: 9px 14px;
-}
-#proto summary {
-  cursor: pointer;
-}
-#proto summary small {
-  color: var(--soft);
-  margin-left: 6px;
-}
-#proto .switch {
-  grid-template-columns: 26px 1fr;
-  align-items: start;
-  padding: 8px 0 7px;
-  border-top: 1px solid #e6cfa5;
-  cursor: pointer;
-}
-#proto summary + div {
-  margin-top: 9px;
-}
-#proto input {
-  width: 19px;
-  height: 19px;
-  margin: 2px 0 0;
-  accent-color: var(--red);
-}
-#proto .switch b {
-  display: block;
-  line-height: 1.15;
-}
-#proto .switch small {
-  display: block;
-  font-size: 16px;
-  line-height: 1.2;
-  color: var(--soft);
-}
-.paces {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 0 10px 26px;
-  font-size: 16px;
-}
-.paces[hidden] {
-  display: none;
-}
-.paces button {
-  min-width: 52px;
-  padding: 7px 8px;
-  border-radius: 6px;
-  background: var(--cream);
-}
-.paces button:first-of-type {
-  margin-left: 4px;
-}
-.paces .on {
-  background: var(--red);
-  color: var(--cream);
-}
-
-/* the frame and the sign while time runs slowly, or not at all */
+/* the frame and the sign while time runs slowly */
 #calm {
   --tone: 132, 190, 255;
   inset: 0;
@@ -1814,17 +1638,13 @@ body:not([data-table~='magic']) #spells {
     opacity 0.2s,
     visibility 0.2s;
 }
-body:not([data-calm='']) #calm {
+body.slow #calm {
   opacity: 1;
   visibility: visible;
 }
-body:not([data-calm]) #calm,
 body.paused #calm {
   opacity: 0;
   visibility: hidden;
-}
-body:is([data-calm='stop'], [data-calm='moment']) #calm {
-  --tone: 255, 205, 110;
 }
 #calm b,
 #calm small {
@@ -1843,10 +1663,6 @@ body:is([data-calm='stop'], [data-calm='moment']) #calm {
   font: 700 25px/1 var(--black);
   box-shadow: 0 0 0 1.5px rgba(var(--tone), 0.8);
 }
-body:is([data-calm='stop'], [data-calm='moment']) #calm b {
-  background: rgba(87, 23, 20, 0.95);
-  color: #ffe3a8;
-}
 #calm small {
   top: 134px;
   padding: 1px 10px 2px;
@@ -1857,42 +1673,9 @@ body:is([data-calm='stop'], [data-calm='moment']) #calm b {
     0 1px 6px #1a0d0d,
     0 0 3px #1a0d0d;
 }
-body[data-calm='moment'] #calm {
-  z-index: 3;
-}
-body[data-calm='moment'] #calm b {
-  top: 24%;
-  height: auto;
-  padding: 12px 28px 14px;
-  border-radius: 10px;
-  font-size: clamp(27px, 3.4vw, 42px);
-  animation: moment 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
-}
-body[data-calm='moment'] #calm small {
-  top: calc(24% + clamp(27px, 3.4vw, 42px) + 38px);
-  padding: 3px 14px 4px;
-  border-radius: 12px;
-  background: rgba(26, 13, 13, 0.82);
-  font-size: 18px;
-}
-@keyframes moment {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) scale(0.8);
-  }
-}
-#moment {
-  position: fixed;
-  inset: 0;
-  z-index: 25;
-  cursor: pointer;
-}
 /* the news waits below the sign */
-body:is([data-calm='slow'], [data-calm='stop']) #alert {
+body.slow #alert {
   top: 160px;
-}
-body[data-calm='moment'] :is(#alert, #tip) {
-  visibility: hidden;
 }
 
 /* squad cards, and a flatter hand to make room for them */
@@ -1901,17 +1684,9 @@ body[data-calm='moment'] :is(#alert, #tip) {
   --right: 282px;
   left: var(--left);
   right: var(--right);
-  bottom: 10px;
-  display: none;
-  gap: 5px;
-  justify-content: center;
-  align-items: flex-end;
-}
-body:is([data-try~='cards'], [data-try~='add']) #roster {
-  display: flex;
 }
 /* the whole strip listens, so that a tap beside a card doesn't reach the board */
-body[data-try~='cards'] #roster {
+body #roster {
   --w: 88px;
   --h: 124px;
   bottom: 0;
@@ -2052,7 +1827,7 @@ body[data-try~='cards'] #roster {
   }
 }
 /* the free end of the strip. The strip itself hears the tap. */
-body[data-try~='cards'] #clear {
+body #clear {
   position: absolute;
   right: 4px;
   top: 6px;
@@ -2066,7 +1841,7 @@ body[data-try~='cards'] #clear {
   pointer-events: none;
 }
 /* the cards that train squads make way for the fan */
-body.fan[data-try~='cards'] :is(#hand, #note) {
+body.fan :is(#hand, #note) {
   visibility: hidden;
 }
 #clear {
@@ -2085,17 +1860,8 @@ body.fan[data-try~='cards'] :is(#hand, #note) {
     inset 0 0 0 1.5px var(--gold),
     0 3px 10px rgba(20, 5, 5, 0.5);
 }
-/* no spells: the button for holding takes their corner */
-body[data-try~='nospells'] :is(#spells, .charm) {
-  display: none;
-}
-body[data-try~='nospells'] #fingers {
-  bottom: 14px;
-}
-@media (orientation: portrait) {
-  body[data-try~='nospells'] #fingers {
-    bottom: 122px;
-  }
+#spells {
+  display: none; /* no spells for now */
 }
 /* the page around a game that lies on its side */
 #sideways {
@@ -2111,21 +1877,7 @@ body[data-try~='nospells'] #fingers {
   border: 0;
   transform-origin: 0 0;
 }
-/* one by one: nothing that takes them all */
-body[data-try~='add'] :is(#b-all, .every) {
-  display: none;
-}
-body:not([data-try~='cards']) #roster {
-  bottom: 178px;
-  pointer-events: none;
-}
-body:not([data-try~='cards']) #clear b::after {
-  content: ' chosen';
-}
-body[data-try~='cards'] {
-  & #squads {
-    display: none;
-  }
+body {
   & #note {
     bottom: 152px;
   }
@@ -2200,22 +1952,19 @@ body[data-try~='cards'] {
   }
 }
 @media (max-width: 1240px) {
-  body[data-try] #roster,
-  body[data-try~='cards'] #hand {
+  body #roster,
+  body #hand {
     left: 232px;
     right: 278px;
   }
 }
 @media (max-width: 1020px), (max-height: 620px) {
-  body[data-try] #roster,
-  body[data-try~='cards'] #hand {
+  body #roster,
+  body #hand {
     left: 176px;
     right: 228px;
   }
-  body:not([data-try~='cards']) #roster {
-    bottom: 118px;
-  }
-  body[data-try~='cards'] {
+  body {
     & #roster {
       --w: 72px;
       --h: 102px;
@@ -2276,27 +2025,23 @@ body[data-try~='cards'] {
     top: 116px;
     font-size: 14px;
   }
-  body:is([data-calm='slow'], [data-calm='stop']) #alert {
+  body.slow #alert {
     top: 138px;
   }
 }
 @media (min-width: 761px) and (max-width: 1020px), (min-width: 761px) and (max-height: 620px) {
-  /* right up to the button for holding */
-  body[data-try~='cards'][data-try~='nospells'] :is(#roster, #hand) {
-    right: 112px;
+  body :is(#roster, #hand) {
+    right: 14px;
   }
 }
 @media (max-width: 760px) {
-  body[data-try] #roster,
-  body[data-try~='cards'] #hand {
+  body #roster,
+  body #hand {
     left: 6px;
     right: 6px;
   }
-  body[data-try~='cards'] #note {
+  body #note {
     bottom: 262px;
-  }
-  body:not([data-try~='cards']) #roster {
-    bottom: 270px;
   }
   #calm b {
     top: 122px;
@@ -2304,20 +2049,12 @@ body[data-try~='cards'] {
   #calm small {
     top: 154px;
   }
-  body:is([data-calm='slow'], [data-calm='stop']) #alert {
+  body.slow #alert {
     top: 176px;
-  }
-  body[data-calm='moment'] #calm b {
-    width: 88vw;
-    white-space: normal;
-    text-align: center;
-  }
-  body[data-calm='moment'] #calm small {
-    top: calc(24% + 98px);
   }
 }
 @media (max-width: 480px) {
-  body[data-try~='cards'] {
+  body {
     & #hand {
       gap: 3px;
     }

@@ -42,22 +42,8 @@ export function* stock(gfx: Renderer) {
       chevron: 700,
       hex: 60,
       ring: 60,
-      front: 90,
-      flank: 50,
     },
-    see = [
-      'disc',
-      'halo',
-      'arrow',
-      'beam',
-      'edge',
-      'dash',
-      'chevron',
-      'hex',
-      'ring',
-      'front',
-      'flank',
-    ];
+    see = ['disc', 'halo', 'arrow', 'beam', 'edge', 'dash', 'chevron', 'hex', 'ring'];
   for (const [name, fn] of Object.entries(SCENERY)) {
     gfx.mesh(name, make(fn), { max: many[name] ?? 8, clear: see.includes(name) });
     yield name;

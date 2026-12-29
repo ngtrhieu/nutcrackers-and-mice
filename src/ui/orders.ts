@@ -4,7 +4,6 @@ import { UNITS, POWERS, named } from '../sim/units.ts';
 import type { Game } from '../app/game.ts';
 import type { BuildKey, Castle, Point, PowerKey, Squad, UnitKey, Village } from '../sim/types.ts';
 import type { Deed, Verb } from './coach.ts';
-import type { How } from './controls.ts';
 
 export class Orders {
   g: Game;
@@ -96,14 +95,13 @@ export class Orders {
     this.g.audio.sound('order');
     this.g.hud.note('New squads will gather there');
   }
-  say(what: Verb | 'pick' | 'halt', squad?: Squad) {
+  say(what: Verb | 'pick', squad?: Squad) {
     this.g.audio.sound(
       what === 'pick' ? 'pick' : what === 'attack' ? 'attack' : what === 'take' ? 'take' : 'order',
     );
     if (what === 'pick' && squad?.side === 1) this.g.audio.sound('squeak', 1, 0);
   }
-  did(what: Deed, o: How = {}) {
-    this.g.coach.did(o.width ? 'line' : what);
-    if (o.width) this.g.coach.did(what);
+  did(what: Deed) {
+    this.g.coach.did(what);
   }
 }

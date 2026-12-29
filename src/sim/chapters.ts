@@ -118,8 +118,8 @@ export const CHAPTERS: Chapter[] = [
     setup: {
       seed: 6,
       layout: 2,
-      income: [1.2, 0.7],
-      castleHp: [1, 0.35],
+      income: [1.2, 0.5],
+      castleHp: [1, 0.2],
       squads: [
         ['guard', 'guard', 'shot'],
         ['guard', 'guard', 'shot'],

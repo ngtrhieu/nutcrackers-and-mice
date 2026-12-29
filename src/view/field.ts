@@ -1,8 +1,8 @@
-// The marks on the snow that the prototype adds (issue 19): the hexes squads are sent to, the paths and where they end, the way each
-// squad faces, and a ring under the ones that are selected. Like the rest of the view, it never changes the battle.
+// The marks on the snow: the hexes squads are sent to, the paths and where they end
+// and a ring under
+// the squad that is selected. Like the rest of the view, it never changes the battle.
 import { forward } from '../sim/arrange.ts';
 import { FACES, turnTo } from '../sim/hexes.ts';
-import type { Switches } from '../app/prototype.ts';
 import type { Vec3 } from '../gfx/kit.ts';
 import type { Renderer } from '../gfx/renderer.ts';
 import { TW } from '../sim/board.ts';
@@ -10,28 +10,13 @@ import type { Point, Side, Squad } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import type { Plan } from '../ui/plan.ts';
 
-/** The six sides of a place, lit for a moment so that one can be chosen. */
-export interface Wheel {
-  x: number;
-  z: number;
-  r: number;
-  /** The side that is chosen now. */
-  face: number;
-  /** The side under the pointer. */
-  over: number | null;
-  /** When it goes out, on the clock of the view, and how long it is lit. */
-  until: number;
-  lit: number;
-}
 /** What it needs to know, each frame. */
 export interface Sight {
   gfx: Renderer;
   world: World;
   you: Side;
-  tries: Switches;
   select: Set<number>;
   plan: Plan | null;
-  wheel: Wheel | null;
   time: number;
   /** How far between the last step of the battle and the next, 0 to 1. */
   alpha: number;
@@ -45,10 +30,7 @@ interface Seen {
 const GOLD: Vec3 = [1, 0.72, 0.25],
   PALE: Vec3 = [1, 0.93, 0.75],
   RED: Vec3 = [1, 0.26, 0.16],
-  BLUE: Vec3 = [0.5, 0.78, 1],
   DARK: Vec3 = [0.05, 0.02, 0.06],
-  MICE: Vec3 = [0.62, 0.42, 1],
-  TOYS: Vec3 = [1, 0.36, 0.26],
   LIFT = 0.05,
   // The mesh has a side straight ahead; the tiles have one to the east.
   FLAT = [0, Math.SQRT1_2, 0, Math.SQRT1_2] as const,
@@ -96,7 +78,7 @@ export class Field {
   draw(s: Sight) {
     this.s = s;
     const dt = clamp(s.time - this.last, 0, 0.1),
-      { tries: T, world: w } = s,
+      { world: w } = s,
       mine = w.mine(s.you),
       chosen = mine.filter((q) => s.select.has(q.id));
     this.last = s.time;
@@ -105,11 +87,9 @@ export class Field {
     for (const id of this.seen.keys()) if (!w.byId.has(id)) this.seen.delete(id);
     for (const id of this.found.keys()) if (!w.byId.has(id)) this.found.delete(id);
 
-    if (T.paths) for (const q of mine) this.path(q, s.select.has(q.id));
-    if (T.facing) for (const q of w.squads) this.arc(q, s.select.has(q.id));
-    if (T.cards) for (const q of chosen) this.ring(q);
-    if (s.plan && (T.paths || T.hexes || T.facing)) this.plan(s.plan);
-    if (s.wheel) this.wheel(s.wheel);
+    for (const q of mine) this.path(q, s.select.has(q.id));
+    for (const q of chosen) this.ring(q);
+    if (s.plan) this.plan(s.plan);
   }
 
   // ---------- laying things on the snow ----------
@@ -236,25 +216,11 @@ export class Field {
   }
   ring(q: Squad) {
     const o = this.seen.get(q.id)!,
-      r = this.size(q) * (this.s.tries.facing ? 0.84 : 0.92),
+      r = this.size(q) * 0.92,
       a = 0.85 + 0.15 * Math.sin(this.s.time * 4);
     this.lay('ring', o.x, o.z, 0, r * 1.09, r, DARK, 0.5);
     this.lay('ring', o.x, o.z, 0, r, r, GOLD, a, 0.01, 0.3);
   }
-  arc(q: Squad, on: boolean) {
-    if (q.mode === 'rout') return;
-    const o = this.seen.get(q.id)!,
-      r = this.size(q);
-    if (!on) {
-      this.lay('front', o.x, o.z, o.dir, r, r, q.side ? MICE : TOYS, 0.42);
-      return;
-    }
-    this.lay('front', o.x, o.z, o.dir, r, r, PALE, 0.8, 0.01, 0.05);
-    this.lay('flank', o.x, o.z, o.dir + Math.PI / 2, r, r, BLUE, 0.6, 0, 0);
-    this.lay('flank', o.x, o.z, o.dir - Math.PI / 2, r, r, BLUE, 0.6, 0, 0);
-    this.lay('front', o.x, o.z, o.dir + Math.PI, r, r, RED, 0.7, 0, 0.1);
-  }
-
   // ---------- paths ----------
   path(q: Squad, on: boolean) {
     const w = this.s.world,
@@ -295,17 +261,15 @@ export class Field {
     this.found.set(q.id, { to, t: this.s.time, pts });
     return pts;
   }
-  /** The tile that a squad is sent to. Without the hexes, a small mark on the spot. */
+  /** The tile that a squad is sent to. */
   mark(x: number, z: number, col: Vec3, a: number) {
-    const t = this.s.tries.hexes && this.s.world.board.tileAt(x, z);
+    const t = this.s.world.board.tileAt(x, z);
     // Once is enough for squads that share it.
-    if (t) {
-      const key = `${t.id} ${col}`;
-      if (this.marked.has(key)) return;
-      this.marked.add(key);
-    }
-    if (!t) this.lay('hex', x, z, FACES[0], 0.38, 0.8, col, a);
-    else if (t.kind !== 'hill')
+    if (!t) return;
+    const key = `${t.id} ${col}`;
+    if (this.marked.has(key)) return;
+    this.marked.add(key);
+    if (t.kind !== 'hill')
       this.s.gfx.put('hex', t.x, LIFT, t.z, 0.97, ...FLAT, 0, 0, 0.35, 0, ...col, a);
     // A hill is level only along its sides.
     else
@@ -335,45 +299,6 @@ export class Field {
     if (p.target) this.lay('ring', p.target.x, p.target.z, 0, p.target.r, p.target.r, RED, beat);
     for (const q of p.places) {
       this.end(q.x, q.z, q.face, GOLD, beat);
-    }
-  }
-
-  // ---------- choosing a side ----------
-  wheel(o: Wheel) {
-    const left = o.until - this.s.time;
-    if (left <= 0) return;
-    const age = o.lit - left,
-      k = clamp(left * 3) * clamp(age * 8);
-    this.mark(o.x, o.z, PALE, k * 0.25);
-    for (const a of FACES) {
-      const on = o.over === null ? Math.abs(turnTo(a, o.face)) < 0.1 : a === o.over,
-        [fx, fz] = forward(a),
-        r = o.r * (1 + 0.05 * Math.sin(this.s.time * 7 - age));
-      // A dark edge first, so that it reads on snow as well as on ice.
-      this.lay(
-        'arrow',
-        o.x + fx * r,
-        o.z + fz * r,
-        a,
-        o.r * (on ? 0.92 : 0.78),
-        0.4,
-        DARK,
-        k * 0.75,
-        0.03,
-        0,
-      );
-      this.lay(
-        'arrow',
-        o.x + fx * r,
-        o.z + fz * r,
-        a,
-        o.r * (on ? 0.72 : 0.55),
-        0.4,
-        on ? GOLD : PALE,
-        k * (on ? 1 : 0.7),
-        0.06,
-        on ? 1.2 : 0.5,
-      );
     }
   }
 }

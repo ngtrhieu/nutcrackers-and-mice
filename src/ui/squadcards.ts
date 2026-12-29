@@ -1,4 +1,4 @@
-// Squad cards (option 4 of the prototype): a hand of cards along the bottom edge, one for each squad you own, half in sight.
+// Squad cards: a hand of cards along the bottom edge, one for each squad you own, half in sight.
 // Tap one to choose it, or keep the finger down: they come up in a fan, slide to the one you want, and let go. Slide out of
 // the hand and they go down again. A tap beside the cards lets go of everybody. With a mouse, pointing is enough to bring them up.
 import { svg, type IconKey } from './icons.ts';
@@ -55,7 +55,7 @@ export class SquadCards {
       this.letGo();
     });
     const on = (type: 'down' | 'move' | 'up' | 'cancel' | 'leave', f: (e: PointerEvent) => void) =>
-      this.box.addEventListener(`pointer${type}`, (e) => this.g.tries.cards && f(e));
+      this.box.addEventListener(`pointer${type}`, f);
     on('down', (e) => this.down(e));
     on('move', (e) => this.move(e));
     on('up', (e) => this.release(e));
@@ -204,11 +204,11 @@ export class SquadCards {
     this.last = { id: twice ? 0 : id, t: now };
     if (!s || !this.g.playing) return;
     C.home = null;
-    C.wheel = null;
     if (twice) {
-      C.sel.add(id);
+      C.choose(s);
       this.g.cam.go({ x: s.x, z: s.z });
-    } else C.toggle(s);
+    } else if (C.sel.has(id)) C.sel.clear();
+    else C.choose(s);
     orders.say('pick', s);
     this.draw();
   }
@@ -230,11 +230,9 @@ export class SquadCards {
   }
   /** Ten times a second, and at once when a card is tapped. */
   draw() {
-    const { controls, world: w, you, tries } = this.g,
+    const { controls, world: w, you } = this.g,
       sel = controls.sel;
-    this.clear.hidden = !sel.size || !(tries.add || tries.cards);
-    this.clear.querySelector('b')!.textContent = String(sel.size);
-    if (!tries.cards) return;
+    this.clear.hidden = !sel.size;
     let moved = false;
     const seen = new Set<number>();
     for (const s of w.mine(you)) {

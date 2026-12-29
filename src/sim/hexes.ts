@@ -1,5 +1,4 @@
-// The hexes of the board as places to stand: a few squads to a tile, each facing one of its six sides. Only used when a battle asks
-// for it (`hexes` and `facing` in world.ts).
+// The hexes of the board as places to stand: a few squads to a tile. Only used when a battle asks for it (`hexes` in world.ts).
 import { TW, type Board } from './board.ts';
 import { forward, rightOf } from './arrange.ts';
 import type { Piece, Place, Point, Spot } from './types.ts';
