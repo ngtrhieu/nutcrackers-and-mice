@@ -934,7 +934,7 @@ export class Controls {
     if (dx || dz) c.slide(dx * v, dz * v);
     const st = this.g.stage,
       T = this.g.hud;
-    st.hover = 0;
+    st.hover = this.g.hud.squads.focus;
     if (this.aiming) {
       this.foresee(null);
       const P = POWERS.find((p) => p.key === this.aiming)!,

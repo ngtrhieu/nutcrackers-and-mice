@@ -412,8 +412,8 @@ async function cards(fingers) {
     },
     tap = async (q) => {
       if (!fingers) return p.click(q);
-      await p.touch('touchStart', [q]);
-      await p.touch('touchEnd', []);
+      // Both at once: waiting for the page to answer can take longer than a tap may.
+      await Promise.all([p.touch('touchStart', [q]), p.touch('touchEnd', [])]);
       await sleep(60);
     },
     slide = async (a, b) => {
@@ -426,9 +426,30 @@ async function cards(fingers) {
       await p.touch('touchEnd', []);
       await sleep(60);
     },
-    card = (i) =>
+    // Where the card lies in the hand, near the bottom edge of the screen.
+    card = async (i) => {
+      await p.until(
+        `[...document.querySelectorAll('.squad')].every(c=>!c.getAnimations().length)`,
+        5000,
+      );
+      return E(
+        `(()=>{const r=document.querySelector('[data-squad="'+mine()[${i}].id+'"]').getBoundingClientRect();return [r.left+r.width/2,innerHeight-20]})()`,
+      );
+    },
+    // A finger stays on it until the cards are up; a mouse clicks.
+    choose = async (i) => {
+      const q = await card(i);
+      if (!fingers) return p.click(q);
+      await p.touch('touchStart', [q]);
+      await p.until('game.hud.squads.up', 3000);
+      await sleep(250);
+      await p.touch('touchEnd', []);
+      await sleep(60);
+    },
+    // In the hand, but beside the cards.
+    beside = () =>
       E(
-        `(()=>{const r=document.querySelector('[data-squad="'+mine()[${i}].id+'"]').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`,
+        `(()=>{const r=document.querySelector('#roster').getBoundingClientRect();return [r.left+12,innerHeight-20]})()`,
       ),
     sel = (...l) =>
       `[...game.controls.sel].sort().join()===[${l.map((i) => `mine()[${i}].id`)}].join()`,
@@ -436,8 +457,8 @@ async function cards(fingers) {
     apart = () => sleep(450);
   await E(`game.try('cards',true);game.try('add',true);`);
   await is('one for each squad', `document.querySelectorAll('.squad').length===mine().length`);
-  await tap(await card(0));
-  await is('a tap on a card selects that squad', sel(0));
+  await choose(0);
+  await is('choosing a card selects that squad', sel(0));
   check(
     `${who} no button for all of them`,
     !(await E(`document.querySelector('#b-all').checkVisibility()`)),
@@ -446,11 +467,11 @@ async function cards(fingers) {
   await is('and no key', sel(0));
   await is('and its card is lit', `document.querySelectorAll('.squad.on').length===1`);
   await apart();
-  await tap(await card(1));
+  await choose(1);
   await is('a second card adds', sel(0, 1));
   await apart();
-  await tap(await card(0));
-  await is('a tap on a lit card takes it away', sel(1));
+  await choose(0);
+  await is('choosing a lit card takes it away', sel(1));
   const x = await E('game.cam.want.x');
   await slide([600, 150], [480, 150]);
   await is('dragging the ground slides the view', `game.cam.want.x>${x}+1`);
@@ -467,37 +488,61 @@ async function cards(fingers) {
   await is('and lets go of them', 'game.controls.sel.size===0');
   await apart();
   await E(fresh);
-  await tap(await card(0));
+  await choose(0);
   await apart();
-  await tap(
-    await E(
-      `(()=>{const r=document.querySelector('#clear').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`,
-    ),
-  );
-  await is('the clear button lets go', 'game.controls.sel.size===0');
+  await tap(await beside());
+  await is('a tap in the hand lets go', 'game.controls.sel.size===0');
   check(`${who} without sending anybody`, !(await E('mine().some(s=>s.order)')));
+  if (fingers) {
+    await choose(0);
+    await tap(await card(1));
+    await is('a quick tap on a card lets go too', 'game.controls.sel.size===0');
+    const [a, b] = [await card(0), await card(1)];
+    await p.touch('touchStart', [a]);
+    await is('a finger down brings the cards up', 'game.hud.squads.focus===mine()[0].id');
+    await p.touch('touchMove', [b]);
+    await is('sliding magnifies the next one', 'game.hud.squads.focus===mine()[1].id');
+    await p.touch('touchMove', [[b[0], 120]]);
+    await is('sliding out puts them down', '!game.hud.squads.up && !game.hud.squads.focus');
+    await p.touch('touchEnd', []);
+    await sleep(100);
+    check(`${who} and chooses nobody`, (await E('game.controls.sel.size')) === 0);
+    await p.touch('touchStart', [a]);
+    await p.touch('touchMove', [[b[0], 120]]);
+    await p.touch('touchMove', [b]);
+    await is('back in, they come up again', 'game.hud.squads.focus===mine()[1].id');
+    await p.touch('touchEnd', []);
+    await is('letting go chooses that one', sel(1));
+    await is('and the cards go down', '!game.hud.squads.up');
+    await tap(await beside());
+  } else {
+    await p.hover(await card(1));
+    await is('pointing brings the cards up', 'game.hud.squads.focus===mine()[1].id');
+    await p.hover([700, 300]);
+    await is('and pointing away puts them down', '!game.hud.squads.up');
+  }
   await slide([600, 150], [420, 150]);
   await apart();
-  const q = await card(0);
-  await E(`void (game.cam.want.x = 8)`);
-  // Both taps at once: waiting for the page to answer the first can take longer than a double tap may.
-  await Promise.all(
-    [1, 2].flatMap((clickCount) =>
-      fingers
-        ? [p.touch('touchStart', [q]), p.touch('touchEnd', [])]
-        : ['mousePressed', 'mouseReleased'].map((type) =>
-            p.send('Input.dispatchMouseEvent', {
-              type,
-              x: q[0],
-              y: q[1],
-              button: 'left',
-              clickCount,
-            }),
-          ),
-    ),
-  );
-  await is('a double tap on a card goes there', `Math.abs(game.cam.want.x-mine()[0].x)<1.5`);
-  await is('and selects it', sel(0));
+  if (!fingers) {
+    const q = await card(0);
+    await E(`void (game.cam.want.x = 8)`);
+    // Both clicks at once: waiting for the page to answer the first can take longer than a double click may.
+    await Promise.all(
+      [1, 2].flatMap((clickCount) =>
+        ['mousePressed', 'mouseReleased'].map((type) =>
+          p.send('Input.dispatchMouseEvent', {
+            type,
+            x: q[0],
+            y: q[1],
+            button: 'left',
+            clickCount,
+          }),
+        ),
+      ),
+    );
+    await is('a double click on a card goes there', `Math.abs(game.cam.want.x-mine()[0].x)<1.5`);
+    await is('and selects it', sel(0));
+  }
   await E(`game.controls.sel.clear();game.cam.go({x:-10,z:4,yaw:0,dist:26},true)`);
   await sleep(500);
   // Slow only while a squad is held.
