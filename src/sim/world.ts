@@ -80,7 +80,7 @@ export class World {
   villages: Village[];
   sides: SideState[];
   cells: Fig[][];
-  /** The prototype (issue 19). Whose squads stand on hexes, one to a hex. Nobody's, unless the page asks for it. */
+  /** The prototype (issue 19). Whose squads stand on hexes, a few to a hex. Nobody's, unless the page asks for it. */
   hexes: boolean[];
   /** And whether squads that stand face one of six sides, and turn to it at their own speed. */
   facing: boolean;
@@ -355,7 +355,10 @@ export class World {
           return o?.kind === 'go' ? { ...s, x: o.x, z: o.z, figs: s.figs } : s;
         })
       : list;
-    for (const p of this.places(side, from, cmd.x, cmd.z, cmd)) {
+    const places = this.hexes[side]
+      ? this.seat(side, from, cmd.x, cmd.z, cmd)
+      : this.places(side, from, cmd.x, cmd.z, cmd);
+    for (const p of places) {
       const o: Order = {
         kind: 'go',
         x: p.x,
@@ -378,24 +381,48 @@ export class World {
     o: { face?: number | null; width?: number } = {},
   ): Place[] {
     if (this.hexes[side])
-      return muster(this.board, this.claimed(side, new Set(team.map((s) => s.id))), team, x, z, o);
+      return muster(this.board, this.claimed(side, team), team, x, z, o).filter((p) =>
+        team.some((q) => q.id === p.id),
+      );
     const l = arrange(this.board, team, x, z, o);
     return this.facing ? l.map((p) => ({ ...p, face: sideOf(p.face) })) : l;
   }
-  /** The hexes this side's other squads stand on, or are on their way to. */
-  claimed(side: Side, except: Set<number>) {
-    const out = new Set<number>();
+  /** This side's other squads, by the hex they stand on or are on their way to, and where they are to stand in it. */
+  claimed(side: Side, except: Piece[]) {
+    const out = new Map<number, Piece[]>();
     for (const s of this.squads) {
-      if (s.side !== side || s.mode === 'rout' || except.has(s.id)) continue;
+      if (s.side !== side || s.mode === 'rout' || except.some((q) => q.id === s.id)) continue;
       const o = s.next.at(-1) ?? s.order;
-      if (!o) out.add(hexAt(this.board, ...s.post));
-      else if (o.kind === 'go') out.add(hexAt(this.board, o.x, o.z));
+      if (o?.kind === 'attack') continue;
+      const [x, z] = o ? [o.x, o.z] : s.post,
+        key = hexAt(this.board, x, z);
+      out.set(key, [...(out.get(key) ?? []), { ...s, x, z, figs: s.figs }]);
     }
     return out;
   }
-  /** To the middle of the nearest free hex, and wait there. */
+  /** A place on the hexes for each of these. Whoever is there already makes room. */
+  seat(side: Side, team: Piece[], x: number, z: number, o: { face?: number | null } = {}) {
+    const all = muster(this.board, this.claimed(side, team), team, x, z, o),
+      came = all.filter((p) => team.some((q) => q.id === p.id));
+    for (const p of all) if (!came.includes(p)) this.shift(this.byId.get(p.id)!, p);
+    return came;
+  }
+  /** A step aside within a hex, still facing the same way. */
+  shift(s: Squad, p: Place) {
+    const o = s.next.at(-1) ?? s.order;
+    if (o?.kind === 'go') {
+      Object.assign(o, { x: p.x, z: p.z, cols: p.cols });
+      if (o === s.order) {
+        s.cols = p.cols;
+        if (s.path) s.path = this.board.path(s.x, s.z, p.x, p.z) ?? [];
+      }
+    } else if (s.mode === 'idle' && Math.hypot(p.x - s.x, p.z - s.z) > 0.12)
+      this.begin(s, { kind: 'go', x: p.x, z: p.z, face: s.dir, cols: p.cols, set: s.kept });
+    else s.post = [p.x, p.z];
+  }
+  /** To a place in the nearest hex with room, and wait there. */
   stand(s: Squad) {
-    const [p] = muster(this.board, this.claimed(s.side, new Set([s.id])), [s], s.x, s.z);
+    const [p] = this.seat(s.side, [s], s.x, s.z);
     if (!p) return;
     s.post = [p.x, p.z];
     s.path = Math.hypot(p.x - s.x, p.z - s.z) > 0.12 ? this.board.path(s.x, s.z, p.x, p.z) : null;

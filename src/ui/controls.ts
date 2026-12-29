@@ -252,7 +252,7 @@ export class Controls {
       }
       return;
     }
-    if (e.button === 0 && !this.inWay(hit) && this.pickSide(spot)) {
+    if (e.button === 0 && !this.inWay(hit, spot) && this.pickSide(spot)) {
       this.press = null;
       return;
     }
@@ -664,9 +664,16 @@ export class Controls {
       lit: LIT,
     };
   }
-  /** One of your squads is under the pointer. Not the ones that were just sent: they can still stand on a lit side. */
-  inWay(hit: Hit | null) {
-    const s = hit?.squad;
+  /** One of your squads is under the pointer. Not the ones that were just sent: they can still stand on a lit side. Nor
+   * one that shares their hex, if the pointer is out at the sides. */
+  inWay(hit: Hit | null, spot: Point | null) {
+    const s = hit?.squad,
+      o = this.g.stage.wheel;
+    if (this.tries.hexes && s && o && spot && this.sideAt(spot) !== null) {
+      const { board } = this.w,
+        far = Math.hypot(spot[0] - o.x, spot[1] - o.z) > o.r * 0.75;
+      if (far && board.tileAt(...s.post) === board.tileAt(o.x, o.z)) return false;
+    }
     return !!s && s.side === this.you && !this.wheel?.ids.includes(s.id);
   }
   /** The side of the lit destination that this point is on, if any. */
@@ -971,7 +978,7 @@ export class Controls {
     const hit = this.under(...m),
       spot = c.ground(...m, innerWidth, innerHeight, () => 0);
     if (hit?.squad) st.hover = hit.squad.id;
-    const side = this.inWay(hit) ? null : this.sideAt(spot);
+    const side = this.inWay(hit, spot) ? null : this.sideAt(spot);
     if (st.wheel) st.wheel.over = side;
     if (side !== null) {
       this.el.style.cursor = 'pointer';

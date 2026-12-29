@@ -2,6 +2,7 @@
 import { boardNumber, fromLink, newBoard, toLink } from '../app/share.ts';
 import { writeSave } from '../app/save.ts';
 import { PACES, SWITCHES, writeSwitches } from '../app/prototype.ts';
+import { upright } from '../app/sideways.ts';
 import { CHAPTERS, advice } from '../sim/chapters.ts';
 import { LEVELS } from '../sim/commander.ts';
 import { $, $$ } from './page.ts';
@@ -163,11 +164,17 @@ export class Menus {
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     }
+    $('#p-turn').hidden = !(this.g.tries.wide && upright());
     const n = this.tried();
     $('#proto summary small').textContent = n ? `${n} of ${SWITCHES.length} on` : 'all off';
     const t = $('#t-tries');
     t.hidden = !n;
     t.textContent = `Prototype: ${n} ${n === 1 ? 'option' : 'options'} on. Change them in the menu during a battle.`;
+  }
+  /** A game that has begun can't be moved into the frame, so open the page again, at the same board. */
+  lieDown() {
+    const l = this.g.last;
+    location.href = location.pathname + (l && l.chapter === undefined ? toLink(l) : '');
   }
   switches() {
     for (const { key, name, text } of SWITCHES) {
@@ -180,6 +187,16 @@ export class Menus {
         this.drawSwitches();
       });
       $('#proto div').append(l);
+      if (key === 'wide') {
+        const row = document.createElement('div'),
+          b = document.createElement('button');
+        row.className = 'paces';
+        row.id = 'p-turn';
+        b.textContent = 'Turn it now. This battle starts again';
+        b.addEventListener('click', () => this.lieDown());
+        row.append(b);
+        $('#proto div').append(row);
+      }
       if (key !== 'slow') continue;
       const row = document.createElement('div');
       row.className = 'paces';

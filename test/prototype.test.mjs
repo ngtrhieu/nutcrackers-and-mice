@@ -6,7 +6,7 @@ import { Tempo } from '../src/app/tempo.ts';
 import { fromLink, toLink } from '../src/app/share.ts';
 import { advance, quickBattle } from '../src/sim/battle.ts';
 import { Board, TW } from '../src/sim/board.ts';
-import { FACES, hexAt, hexes, sideOf, turnTo } from '../src/sim/hexes.ts';
+import { FACES, ROOM, hexAt, hexes, sideOf, turnTo } from '../src/sim/hexes.ts';
 import { DT, World } from '../src/sim/world.ts';
 
 const near = (a, b, by = 0.01) => Math.abs(turnTo(a, b)) < by;
@@ -88,45 +88,109 @@ test('every tile is one hex to stand on, except a mountain', () => {
     }
   }
 });
-test('one squad to a hex: a second order to it takes the nearest one that is free', () => {
+/** Which hex a squad stands on or is on its way to. */
+const hexOf = (w, s) =>
+  s.order ? hexAt(w.board, s.order.x, s.order.z) : hexAt(w.board, ...s.post);
+const most = (l) => Math.max(0, ...l.map((k) => l.filter((q) => q === k).length));
+test('three squads share a hex and make room for each other, and the fourth goes next to it', () => {
   const w = open(),
-    a = w.spawn(0, 'guard', -8, 0, 0),
-    b = w.spawn(0, 'guard', -8, 3, 0);
-  w.order(0, [a.id], { kind: 'go', x: 0.2, z: 0.1 });
-  const shown = w.places(0, [b], 0.2, 0.1)[0];
-  w.order(0, [b.id], { kind: 'go', x: 0.2, z: 0.1 });
-  assert.equal(hexAt(w.board, a.order.x, a.order.z), hexAt(w.board, 0, 0));
-  assert.notEqual(hexAt(w.board, b.order.x, b.order.z), hexAt(w.board, 0, 0));
-  assert.ok(Math.hypot(b.order.x, b.order.z) < TW * 1.01);
-  assert.deepEqual([shown.x, shown.z], [b.order.x, b.order.z], 'what is shown is what is done');
-  run(w, 20, () => !a.order && !b.order);
-  assert.equal(hexAt(w.board, a.x, a.z), hexAt(w.board, 0, 0));
-  // Standing there counts too, and so does being told to hold.
-  w.order(0, [b.id], { kind: 'halt', hold: true });
-  const c = w.spawn(0, 'shot', 6, 0, 0);
-  w.order(0, [c.id], { kind: 'go', x: 0, z: 0 });
-  const all = [a, b, c].map((s) =>
-    s.order ? hexAt(w.board, s.order.x, s.order.z) : hexAt(w.board, ...s.post),
+    team = ['guard', 'guard', 'shot', 'guard'].map((t, i) => w.spawn(0, t, -8, i * 2 - 3, 0)),
+    here = hexAt(w.board, 0, 0);
+  for (const s of team) {
+    const shown = w.places(0, [s], 0.2, 0.1);
+    assert.equal(shown.length, 1);
+    w.order(0, [s.id], { kind: 'go', x: 0.2, z: 0.1 });
+    assert.deepEqual(
+      [shown[0].x, shown[0].z],
+      [s.order.x, s.order.z],
+      'what is shown is what is done',
+    );
+    run(w, 20, () => team.every((q) => !q.order));
+    run(w, 1);
+  }
+  const [a, b, c, d] = team;
+  assert.deepEqual(
+    team.map((s) => hexAt(w.board, s.x, s.z) === here),
+    [true, true, true, false],
   );
-  assert.equal(new Set(all).size, 3);
+  assert.ok(Math.hypot(d.x, d.z) < TW * 1.05);
+  for (const [p, q] of [
+    [a, b],
+    [a, c],
+    [b, c],
+  ])
+    assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 1.5, 'nobody stands on somebody else');
+  assert.ok(c.x < Math.min(a.x, b.x) - 1, 'the one who shoots is behind');
+  // Being told to stop counts too.
+  const e = w.spawn(0, 'shot', 0.5, 0.5, 0);
+  w.order(0, [e.id], { kind: 'halt', hold: true });
+  assert.notEqual(hexOf(w, e), here);
+  // And whoever leaves makes room.
+  w.order(0, [a.id], { kind: 'go', x: 9, z: 0 });
+  w.order(0, [e.id], { kind: 'go', x: 0, z: 0 });
+  assert.equal(hexOf(w, e), here);
 });
-test('a group: fighters in front, shooters behind, riders on the wings, each on a hex of its own', () => {
+test('making room does not turn a squad that was told where to face', () => {
+  const w = open(),
+    a = w.spawn(0, 'guard', -3, 0, 0),
+    b = w.spawn(0, 'guard', -8, 0, 0);
+  w.order(0, [a.id], { kind: 'go', x: 0, z: 0, face: FACES[3] });
+  run(w, 10);
+  const was = [a.x, a.z];
+  w.order(0, [b.id], { kind: 'go', x: 0, z: 0 });
+  run(w, 10);
+  assert.ok(Math.hypot(a.x - was[0], a.z - was[1]) > 0.5);
+  assert.ok(near(a.dir, FACES[3]));
+  assert.ok(a.kept);
+});
+test('a village or a castle has room for three around it, on every board', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const w = new World({ seed, layout: 0, squads: [[], []], income: [0, 0] });
+    w.hexes[0] = true;
+    for (const t of w.board.tiles.filter((t) => t.kind === 'village' || t.kind === 'castle')) {
+      const team = [0, 1, 2].map((i) => w.spawn(0, 'guard', w.castles[0].x + 2 + i, 0, 0)),
+        places = w.places(0, team, t.x, t.z);
+      assert.equal(places.length, 3);
+      for (const p of places) {
+        assert.equal(hexAt(w.board, p.x, p.z), t.id);
+        assert.ok(w.board.open(p.x, p.z));
+        for (const q of places)
+          assert.ok(
+            p === q || Math.hypot(p.x - q.x, p.z - q.z) > 1.2,
+            `${t.kind} on board ${seed}`,
+          );
+      }
+      w.squads = [];
+      w.byId.clear();
+    }
+  }
+});
+test('a group fills as few hexes as it can: fighters in front, shooters behind, riders on the wings', () => {
   const w = open(),
     team = ['shot', 'rider', 'guard', 'guard', 'rider', 'pike', 'shot'].map((t, i) =>
       w.spawn(0, t, -9 + (i % 3), i - 3, 0),
     );
-  for (const face of FACES) {
-    const places = w.places(0, team, 0, 0, { face }),
-      f = [Math.sin(face), Math.cos(face)],
-      of = (t) => places.filter((p) => w.byId.get(p.id).type === t),
-      ahead = (p) => p.x * f[0] + p.z * f[1],
-      across = (p) => Math.abs(p.x * f[1] - p.z * f[0]);
-    assert.equal(new Set(places.map((p) => hexAt(w.board, p.x, p.z))).size, team.length);
-    const fighters = [...of('guard'), ...of('pike')];
-    assert.ok(Math.max(...of('shot').map(ahead)) < Math.min(...fighters.map(ahead)));
-    assert.ok(Math.min(...of('rider').map(across)) > Math.max(...fighters.map(across)));
-    assert.ok(places.every((p) => p.face === face));
-  }
+  for (const face of FACES)
+    for (let n = 1; n <= team.length; n++) {
+      const places = w.places(0, team.slice(0, n), 0, 0, { face }),
+        f = [Math.sin(face), Math.cos(face)],
+        ahead = (p) => p.x * f[0] + p.z * f[1],
+        across = (p) => Math.abs(p.x * f[1] - p.z * f[0]),
+        keys = places.map((p) => hexAt(w.board, p.x, p.z));
+      assert.equal(places.length, n);
+      assert.equal(new Set(keys).size, Math.ceil(n / ROOM));
+      assert.ok(most(keys) <= ROOM);
+      assert.ok(places.every((p) => p.face === face));
+      const type = (p) => w.byId.get(p.id).type;
+      places.forEach((p, i) =>
+        places.forEach((q, k) => {
+          if (keys[i] === keys[k] && type(p) === 'shot' && type(q) !== 'shot')
+            assert.ok(ahead(p) < ahead(q) - 1);
+        }),
+      );
+      if (n === 7)
+        assert.ok(places.filter((p) => type(p) === 'rider').every((p) => across(p) > TW / 2));
+    }
 });
 test('nobody stands on a hex unless asked to: the other side is as it was', () => {
   const orders = (on) => {
@@ -185,7 +249,7 @@ test('a squad that fights somebody in front does not turn to a second enemy behi
   assert.equal(s.foe, front);
   assert.ok(near(s.dir, dir, Math.PI / 3)); // it may follow the one in front, but the other is half a turn away
 });
-test('hexes and facing: nobody leaves the board, no two squads share a hex, no number goes bad', () => {
+test('hexes and facing: nobody leaves the board, no hex gets too many, no number goes bad', () => {
   for (const seed of [4, 27]) {
     const battle = quickBattle({ seed, foe: 2, side: 0 }),
       { world: w } = battle;
@@ -204,7 +268,7 @@ test('hexes and facing: nobody leaves the board, no two squads share a hex, no n
         const ends = m
           .filter((s) => s.mode !== 'rout' && s.order?.kind === 'go')
           .map((s) => hexAt(w.board, s.order.x, s.order.z));
-        assert.equal(new Set(ends).size, ends.length, `seed ${seed} at ${w.time}`);
+        assert.ok(most(ends) <= ROOM, `seed ${seed} at ${w.time}`);
       }
       advance(battle);
       w.events.length = 0;

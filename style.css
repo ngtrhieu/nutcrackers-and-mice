@@ -1784,6 +1784,9 @@ body:not([data-table~='magic']) #spells {
   padding: 0 0 10px 26px;
   font-size: 16px;
 }
+.paces[hidden] {
+  display: none;
+}
 .paces button {
   min-width: 52px;
   padding: 7px 8px;

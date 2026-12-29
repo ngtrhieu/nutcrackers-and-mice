@@ -689,6 +689,18 @@ async function sideways() {
   await is('switched off, it stands up again', 'frames[0].innerWidth===390');
   await p.eval(`${I}.try('wide',true)`);
   await is('and on, it lies down', 'frames[0].innerWidth===844');
+  // The way a player finds it: in the menu, on a page whose link had other switches.
+  await p.eval('localStorage.clear()');
+  await p.goto(`http://localhost:${port}/?board=27&foe=0&side=0&try=add`);
+  if (!(await p.until('window.ready===true', 40000))) throw new Error('did not load');
+  await p.eval('game.start({seed:27,foe:0,side:0});');
+  await is('off, the game stands upright', 'innerHeight===844 && !frames.length');
+  await p.eval(`document.querySelector('#p-wide').click()`);
+  await is('turned on in the menu, it offers to turn', `!document.querySelector('#p-turn').hidden`);
+  await p.eval(`document.querySelector('#p-turn button').click()`);
+  await is('and lies down', 'frames[0]?.ready===true && frames[0].innerWidth===844');
+  await is('at the same board', `frames[0].document.querySelector('#s-seed').value==='27'`);
+  await is('with the other switches as they were', `${I}.tries.add && !${I}.tries.cards`);
   check(`${who} no errors in the console`, !p.errors.length, p.errors);
   await p.close();
 }

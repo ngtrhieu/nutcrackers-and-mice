@@ -14,7 +14,7 @@ export interface Switches {
   add: boolean;
   /** Every squad shows where it is going. */
   paths: boolean;
-  /** Squads are sent to hexes, one to a tile. */
+  /** Squads are sent to hexes, up to three to a tile. */
   hexes: boolean;
   /** Squads face one of six sides. */
   facing: boolean;
@@ -62,7 +62,7 @@ export const SWITCHES: { key: Switch; name: string; text: string }[] = [
   {
     key: 'hexes',
     name: 'Orders go to hexes',
-    text: 'One squad to a tile. A group spreads out over the tiles around it.',
+    text: 'Up to three squads to a tile. The rest go to the tiles around it.',
   },
   {
     key: 'facing',
@@ -77,7 +77,7 @@ export const SWITCHES: { key: Switch; name: string; text: string }[] = [
   {
     key: 'wide',
     name: 'Always sideways',
-    text: 'On a phone held upright, the game lies on its side. Turned on here, it starts when the page is opened again.',
+    text: 'On a phone held upright, the game lies on its side.',
   },
 ];
 const KEY = 'nutcrackers.prototype';
@@ -118,6 +118,13 @@ export function fromTry(search: string): Switches | null {
     if (PACES.includes(Number(n))) T.pace = Number(n);
   }
   return T;
+}
+/** The player has changed a switch, so what the link asked for no longer counts when the page is opened again. */
+export function forgetTry() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('try')) return;
+  q.delete('try');
+  history.replaceState(null, '', location.pathname + (String(q) && `?${q}`));
 }
 export function readSwitches(): Switches {
   let T = allOff();

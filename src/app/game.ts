@@ -12,6 +12,7 @@ import { $ } from '../ui/page.ts';
 import { Stage } from '../view/stage.ts';
 import { Loop } from './loop.ts';
 import {
+  forgetTry,
   fromTry,
   readSwitches,
   turn,
@@ -114,6 +115,7 @@ export class Game {
   // ---------- the prototype ----------
   try(key: Switch, on: boolean) {
     this.tries = turn(this.tries, key, on);
+    forgetTry();
     this.tried();
   }
   /** The switches have changed, or a battle has begun with them. */
@@ -132,7 +134,7 @@ export class Game {
     w.spells = !T.nospells;
     if (T.nospells) this.controls.aim(null);
     w.hexes[this.you] = T.hexes;
-    // Whoever has nothing to do steps onto a hex of their own.
+    // Whoever has nothing to do steps onto a hex.
     if (T.hexes && !was)
       for (const s of w.mine(this.you)) if (!s.order && s.mode === 'idle') w.stand(s);
     if (!T.facing) for (const s of w.squads) s.kept = false;

@@ -38,8 +38,8 @@ Ten ways to play that are being tried out ([issue 19](https://github.com/ngtrhie
 - `src/app/prototype.ts` has the list, reads the link and keeps the switches in the browser under `nutcrackers.prototype`, apart from the save.
 - With `add`, squads are chosen one by one: the All button, its keys and the double click for all of a kind are off.
 - Slowing and stopping (`src/app/tempo.ts`) only decide how much time passes between two steps. They never reach the rules.
-- Three switches do reach them, `hexes`, `facing` and `nospells`. `World` has a flag for each, and by default they change nothing; the hexes are the tiles of the board, one squad to each, in `src/sim/hexes.ts`.
-- `wide` puts the game in a frame that lies on its side when a phone is held upright (`src/app/sideways.ts`). `window.game` is then in the frame.
+- Three switches do reach them, `hexes`, `facing` and `nospells`. `World` has a flag for each, and by default they change nothing; the hexes are the tiles of the board, up to three squads of a side to each (`ROOM`), in `src/sim/hexes.ts`.
+- `wide` puts the game in a frame that lies on its side when a phone is held upright (`src/app/sideways.ts`). `window.game` is then in the frame. A battle can't be moved into the frame, so turning it on in the menu offers to open the page again. Once a switch is changed in the menu, `?try=` is taken out of the address: what the player chose wins.
 - The cards are a hand along the bottom edge. Its whole strip listens, so that no touch in it reaches the board.
 - The cards are in `src/ui/squadcards.ts`, what is drawn on the snow in `src/view/field.ts`, and the preview while aiming in `src/ui/plan.ts`.
 

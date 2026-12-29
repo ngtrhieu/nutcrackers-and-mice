@@ -77,12 +77,15 @@ export class Field {
   seen: Map<number, Seen>;
   /** Paths that the battle doesn't have to hand, because the squad is busy on the way. */
   found: Map<number, { to: string; t: number; pts: Point[] }>;
+  /** The tiles marked in this picture. */
+  marked: Set<string>;
   last: number;
   s!: Sight;
 
   constructor() {
     this.seen = new Map();
     this.found = new Map();
+    this.marked = new Set();
     this.last = 0;
   }
   open() {
@@ -97,6 +100,7 @@ export class Field {
       mine = w.mine(s.you),
       chosen = mine.filter((q) => s.select.has(q.id));
     this.last = s.time;
+    this.marked.clear();
     for (const q of w.squads) this.see(q, dt);
     for (const id of this.seen.keys()) if (!w.byId.has(id)) this.seen.delete(id);
     for (const id of this.found.keys()) if (!w.byId.has(id)) this.found.delete(id);
@@ -294,6 +298,12 @@ export class Field {
   /** The tile that a squad is sent to. Without the hexes, a small mark on the spot. */
   mark(x: number, z: number, col: Vec3, a: number) {
     const t = this.s.tries.hexes && this.s.world.board.tileAt(x, z);
+    // Once is enough for squads that share it.
+    if (t) {
+      const key = `${t.id} ${col}`;
+      if (this.marked.has(key)) return;
+      this.marked.add(key);
+    }
     if (!t) this.lay('hex', x, z, FACES[0], 0.38, 0.8, col, a);
     else if (t.kind !== 'hill')
       this.s.gfx.put('hex', t.x, LIFT, t.z, 0.97, ...FLAT, 0, 0, 0.35, 0, ...col, a);
