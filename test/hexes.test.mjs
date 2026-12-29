@@ -145,7 +145,6 @@ test('hexes: nobody leaves the board, no hex gets too many, no number goes bad',
     const battle = quickBattle({ seed, foe: 2, side: 0 }),
       { world: w } = battle;
     w.hexes[0] = true;
-    w.repeat(0, 'guard', true);
     w.repeat(0, 'shot', true);
     for (let i = 0; i < 20 * 120 && !w.over; i++) {
       if (i % 200 === 0) {

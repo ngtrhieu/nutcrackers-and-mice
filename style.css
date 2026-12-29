@@ -1113,7 +1113,7 @@ body.paused #stopped {
 /* not on the table yet */
 body:not([data-table~='map']) #map,
 body:not([data-table~='sugar']) #purse,
-body:not([data-table~='cards']) #hand,
+body:not([data-table~='cards']) :is(#hand, #sites),
 body:not([data-table~='second']) .slot + .slot,
 body:not([data-table~='loop']) .loop,
 body:not([data-table~='castles']) :is(.castle, #clock),
@@ -1889,6 +1889,69 @@ body.fan :is(#hand, #note) {
 }
 #spells {
   display: none; /* no spells for now */
+}
+/* what each place is making, above it on the board */
+#sites {
+  left: 0;
+  top: 0;
+}
+.site {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px 4px;
+  border-radius: 7px;
+  background: var(--deep);
+  color: #f3d9ae;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(20, 5, 5, 0.4);
+}
+.site[hidden] {
+  display: none;
+}
+/* a finger needs more room than the eye */
+.site::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+.site.on {
+  background: var(--cream);
+  color: var(--ink);
+  box-shadow: 0 0 0 2.5px var(--gold);
+}
+.site span:not(.line) {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+.site svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+.site i {
+  font-style: normal;
+}
+.site em {
+  display: grid;
+  color: var(--gold);
+}
+.site.on em {
+  color: #a8730f;
+}
+.site .line {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 3px;
+  height: 3px;
 }
 /* the page around a game that lies on its side */
 #sideways {

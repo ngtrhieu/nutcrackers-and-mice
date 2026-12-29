@@ -119,6 +119,7 @@ export class World {
       max: RULES.castleHp * castleHp[side],
       cd: 0,
       queue: [],
+      loop: null,
       rally: null,
       hurt: -99,
     }));
@@ -136,6 +137,7 @@ export class World {
       left: 0,
       cd: 0,
       queue: [],
+      loop: null,
       rally: null,
       crowd: [0, 0],
     }));
@@ -151,7 +153,6 @@ export class World {
       taken: 0,
       held: 0,
       spent: 0,
-      repeat: [],
     }));
     owned.forEach((list, side) =>
       list.forEach((i) => {
@@ -423,6 +424,7 @@ export class World {
       s.cols = o.cols ?? s.cols;
     }
   }
+  /** Every site has a queue of its own. Without one, the shortest queue takes it. */
   train(side: Side, type: UnitKey, site: Site | null = null) {
     const S = this.sides[side],
       u = UNITS[side][type],
@@ -430,7 +432,7 @@ export class World {
     if (why) return why;
     const sites = this.sites(side),
       at =
-        site && sites.includes(site) && site.queue.length < RULES.queue
+        site && sites.includes(site)
           ? site
           : sites.reduce((a, b) => (b.queue.length < a.queue.length ? b : a));
     if (at.queue.length >= RULES.queue) return 'The queue is full';
@@ -455,24 +457,18 @@ export class World {
     if (S.sugar < u.cost) return 'Not enough sugar';
     return null;
   }
-  repeat(side: Side, type: UnitKey, on: boolean) {
-    // a standing order: whenever a workshop has nothing to do, make another of these
-    const S = this.sides[side],
-      l = S.repeat.filter((t) => t !== type);
-    if (on && !UNITS[side][type].one && (!S.allow || S.allow.includes(type))) l.push(type);
-    S.repeat = l;
-    return l.includes(type);
+  /** A standing order: whenever this site has nothing to do, it makes another of these. One kind to a site. */
+  repeat(side: Side, type: UnitKey, on: boolean, site: Site = this.castles[side]) {
+    const { allow } = this.sides[side];
+    if (!this.sites(side).includes(site)) return false;
+    if (!on) {
+      if (site.loop === type) site.loop = null;
+    } else if (!UNITS[side][type].one && (!allow || allow.includes(type))) site.loop = type;
+    return site.loop === type;
   }
   restock(side: Side) {
-    // they take turns, and wait for the sugar, so a dear one is never passed over for ever
-    const S = this.sides[side];
     for (const site of this.sites(side))
-      for (let k = S.repeat.length; k > 0 && !site.queue.length; k--) {
-        const type = S.repeat[0],
-          why = this.train(side, type, site);
-        if (why === 'Not enough sugar') return;
-        S.repeat.push(S.repeat.shift()!);
-      }
+      if (site.loop && !site.queue.length) this.train(side, site.loop, site);
   }
   cancel(side: Side, site: Site, i: number) {
     const q = site.queue[i];
@@ -602,6 +598,7 @@ export class World {
       if (v.making) {
         v.left -= DT;
         if (v.left <= 0) {
+          if (v.build === 'workshop') this.shut(v);
           v.build = v.making;
           v.making = null;
           this.emit('built', { side: v.owner, x: v.x, z: v.z, what: v.build, id: v.id });
@@ -644,11 +641,16 @@ export class World {
       }
     }
   }
-  empty(v: Village) {
+  /** No more training here. What was paid for comes back. */
+  shut(v: Village) {
     for (const q of v.queue) this.sides[v.owner].sugar += UNITS[v.owner][q.type].cost;
+    v.queue = [];
+    v.loop = null;
+  }
+  empty(v: Village) {
+    this.shut(v);
     v.owner = -1;
     v.build = v.making = null;
-    v.queue = [];
     v.rally = null;
   }
   script() {

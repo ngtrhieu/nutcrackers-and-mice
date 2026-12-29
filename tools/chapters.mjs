@@ -26,8 +26,7 @@ export class Person {
     } else if (this.repeat) {
       if (!this.set) {
         this.set = true;
-        for (const t of ['guard', 'shot'])
-          if (!w.sides[0].allow || w.sides[0].allow.includes(t)) w.repeat(side, t, true);
+        w.repeat(side, 'guard', true); // a loop makes one kind
         return;
       }
     } else if (this.turn++ % 2) {

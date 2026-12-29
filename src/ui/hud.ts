@@ -2,6 +2,7 @@
 import { UNITS, ORDER, POWERS, BUILDS, RULES, SIDES, BONUS, named } from '../sim/units.ts';
 import { HALF_W, HALF_H, R as TILE } from '../sim/board.ts';
 import { ICON, svg, type IconKey } from './icons.ts';
+import { Sites } from './sites.ts';
 import { SquadCards } from './squadcards.ts';
 import type { Game } from '../app/game.ts';
 import type {
@@ -72,6 +73,7 @@ export class Hud {
   over?: HTMLButtonElement | null;
   alertOff?: number;
   squads: SquadCards;
+  sites: Sites;
   hinted?: boolean;
   /** When each kind of news was last told. */
   told?: Record<string, number>;
@@ -88,6 +90,7 @@ export class Hud {
     this.town = null;
     this.tipEl = $('#tip');
     this.squads = new SquadCards(game);
+    this.sites = new Sites(game);
     for (const el of document.querySelectorAll<HTMLElement>('[data-icon]'))
       el.insertAdjacentHTML('afterbegin', svg(el.dataset.icon as IconKey));
     const on = (q: string, fn: () => void) =>
@@ -181,7 +184,7 @@ export class Hud {
         this.explain(
           loop,
           () =>
-            `<h4>${g.world.sides[side].repeat.includes(type) ? 'Stop making these' : 'Keep making these'}</h4><p>The castle trains ${u.plural} by itself whenever there is sugar. Choose more than one kind and they take turns.</p><p class="small">Shift + ${KEYS[ORDER.indexOf(type)]}</p>`,
+            `<h4>${this.site().loop === type ? 'Stop making these' : 'Keep making these'}</h4><p>${this.site().castle ? 'The castle' : 'This village'} trains ${u.plural} by itself whenever there is sugar. One kind at a time.</p><p class="small">Shift + ${KEYS[ORDER.indexOf(type)]}</p>`,
         );
         slot.append(loop);
       }
@@ -220,7 +223,12 @@ export class Hud {
     put($('#them'), SIDES[1 - side].castle);
     this.drawBoard();
     this.squads.open();
+    this.sites.open();
     this.refresh();
+  }
+  /** Where the cards train squads. */
+  site() {
+    return this.sites.now();
   }
   offers(type: UnitKey) {
     const i = this.cards.findIndex((c) => c.type === type);
@@ -482,10 +490,11 @@ export class Hud {
               : `${Math.round(clamp(k, 0, 1) * 100)}%`,
       );
     }
-    const sites = w.sites(g.you);
+    this.sites.draw();
+    const site = this.site();
     for (const c of this.cards) {
       const why = w.cannot(g.you, c.type);
-      const again = S.repeat.includes(c.type);
+      const again = site.loop === c.type;
       c.loop?.classList.toggle('on', again);
       c.loop?.setAttribute('aria-pressed', String(again));
       c.b.classList.toggle('again', again);
@@ -493,13 +502,11 @@ export class Hud {
       c.b.classList.toggle('locked', !!why && why !== 'Not enough sugar');
       let n = 0,
         best = 0;
-      for (const s of sites)
-        s.queue.forEach((q, i) => {
-          if (q.type === c.type) {
-            n++;
-            if (!i) best = Math.max(best, 1 - q.left / q.time);
-          }
-        });
+      site.queue.forEach((q, i) => {
+        if (q.type !== c.type) return;
+        n++;
+        if (!i) best = 1 - q.left / q.time;
+      });
       put(c.count, n ? String(n) : '');
       c.line.parentElement!.classList.toggle('on', n > 0);
       c.line.style.width = `${best * 100}%`;
@@ -545,6 +552,7 @@ export class Hud {
     const { g } = this,
       w = g.world;
     if (g.stage.dealing) return;
+    this.sites.place();
     const list = w.squads
       .map((s): [Squad, ScreenPoint | null] => {
         const y = w.board.height(s.x, s.z),

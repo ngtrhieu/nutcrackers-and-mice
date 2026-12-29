@@ -165,9 +165,9 @@ export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
       },
       {
         reveal: ['loop'],
-        say: 'Press the loop, and your castle keeps making them by itself.',
+        say: 'Press the loop, and your castle keeps making them. One kind at a time.',
         at: () => el('.loop', 0.3),
-        done: () => S.repeat.length > 0,
+        done: () => !!w.castles[0].loop,
       },
       {
         reveal: ['second'],
@@ -214,15 +214,11 @@ export const LESSONS: Record<LessonKey, (g: Game) => Step[]> = {
         say: () =>
           raid().length
             ? 'They are coming! Fight beside your castle. It shoots too.'
-            : w.sides[0].repeat.length
+            : home.loop
               ? `Now build up to 5 squads. You have ${w.mine(0).length}.`
               : 'Set a loop going. You want 5 squads.',
         at: () =>
-          raid().length
-            ? thing(raid()[0])
-            : w.sides[0].repeat.length
-              ? thing(home, 1.6)
-              : el('.loop', 0.3),
+          raid().length ? thing(raid()[0]) : home.loop ? thing(home, 1.6) : el('.loop', 0.3),
         done: () => w.mine(0).length >= 5 && !raid().length && !w.waves.length,
       },
       {

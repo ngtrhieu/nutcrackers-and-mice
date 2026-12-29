@@ -96,7 +96,9 @@ export class Loop {
     else if (g.state === 'play' && !w.over && !g.stage.dealing) g.cam.speed = 9;
     g.stage.ring = g.controls.home
       ? { x: g.controls.home.x, z: g.controls.home.z, r: 2.4, col: TINT[g.you] }
-      : null;
+      : g.state === 'play' && !g.hud.site().castle
+        ? { x: g.hud.site().x, z: g.hud.site().z, r: 1.9, col: TINT[g.you] }
+        : null;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) g.stage.shake = 0;
     g.stage.update(dt, rate);
     const view = g.cam.update(dt, innerWidth / innerHeight, g.stage.shake, (x, z) =>

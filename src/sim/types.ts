@@ -199,6 +199,8 @@ export interface Castle extends Spot {
   max: number;
   cd: number;
   queue: Job[];
+  /** What it goes on making by itself: one kind, or nothing. */
+  loop: UnitKey | null;
   rally: Point | null;
   hurt: number;
 }
@@ -215,6 +217,7 @@ export interface Village extends Spot {
   left: number;
   cd: number;
   queue: Job[];
+  loop: UnitKey | null;
   rally: Point | null;
   crowd: number[];
 }
@@ -261,7 +264,6 @@ export interface SideState {
   taken: number;
   held: number;
   spent: number;
-  repeat: UnitKey[];
 }
 
 // ---------- how a battle is set up, and how it ends ----------

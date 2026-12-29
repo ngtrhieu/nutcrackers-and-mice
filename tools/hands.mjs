@@ -249,20 +249,61 @@ async function mouse() {
     `(()=>{const r=document.querySelector('.loop').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`,
   );
   await p.click(loop);
-  check(
-    'the loop keeps the castle making them',
-    (await E('W().sides[0].repeat.join()')) === 'guard',
-  );
+  check('the loop keeps the castle making them', (await E('W().castles[0].loop')) === 'guard');
   await p.hover([720, 300]);
   await sleep(200);
   writeFileSync('.shots/h-loop.jpg', await p.shot('jpeg', 88));
   await p.press('KeyZ', 'Z', 8);
-  check('shift Z stops it', (await E('W().sides[0].repeat.length')) === 0);
+  check('shift Z stops it', (await E('W().castles[0].loop')) === null);
   await E('W().castles[0].queue.length=0');
   const c = await E('at(W().castles[0].x,W().castles[0].z,.8)');
   await p.click(c);
   await p.click(await E('at(-8,5)'), 'right');
   check('castle, then right click, sets the gathering place', !!(await E('W().castles[0].rally')));
+  // A second place to train squads, with a queue and a loop of its own.
+  await E(
+    `Object.assign(W().villages[0],{owner:0,by:0,hold:1,build:'workshop'});W().sides[0].sugar=900;game.hud.refresh()`,
+  );
+  await E('game.cam.go({x:W().villages[0].x,z:W().villages[0].z})');
+  await sleep(1200);
+  const middle = (q) =>
+    E(
+      `(()=>{const r=document.querySelector('${q}').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`,
+    );
+  check(
+    'each place has its queue above it',
+    await E(
+      `(()=>{const b=[...document.querySelectorAll('.site')].map((e)=>e.getBoundingClientRect()),v=W().villages[0],q=at(v.x,v.z,1);return b.length===2&&Math.abs(b[1].left+b[1].width/2-q[0])<40&&b[1].bottom<q[1]})()`,
+    ),
+  );
+  await p.click(await middle('.site:nth-child(2)'));
+  await p.press('KeyX', 'x');
+  check(
+    'and the cards train there',
+    await E(`W().villages[0].queue.length===1 && !W().castles[0].queue.length`),
+  );
+  await p.click(await middle('.slot:nth-child(2) .loop'));
+  await p.press('Digit1', '1');
+  await p.click(await middle('.slot:nth-child(1) .loop'));
+  check(
+    '1 goes back to the castle, and each has its own loop',
+    await E(`W().villages[0].loop==='pike' && W().castles[0].loop==='guard'`),
+  );
+  await p.hover([720, 300]);
+  await E('game.hud.refresh()');
+  await sleep(150);
+  writeFileSync('.shots/h-sites.jpg', await p.shot('jpeg', 88));
+  await p.click(await middle('.slot:nth-child(3) .loop'));
+  check('another kind takes the place of the first', await E(`W().castles[0].loop==='shot'`));
+  await E(
+    `W().castles[0].loop=null;W().castles[0].queue=[];W().empty(W().villages[0]);game.hud.refresh()`,
+  );
+  check(
+    'when the workshop is lost, its queue goes, and an idle castle shows none',
+    await E(
+      `document.querySelectorAll('.site:not([hidden])').length===0 && !!game.hud.site().castle`,
+    ),
+  );
   const z = await E('game.cam.want.dist');
   await p.send('Input.dispatchMouseEvent', {
     type: 'mouseWheel',

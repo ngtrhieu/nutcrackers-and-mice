@@ -275,7 +275,7 @@ export const BUILDS: Record<BuildKey, Building> = {
     name: ['Workshop', 'Nest'],
     cost: 180,
     time: 14,
-    text: 'Trains squads here too, close to the fight.',
+    text: 'Trains squads here too, with a queue and a loop of its own.',
   },
 };
 export const RULES = {

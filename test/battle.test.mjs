@@ -138,25 +138,56 @@ test('nobody leaves the board, and no number goes bad', () => {
     }
   }
 });
-test('a standing order keeps the castle busy, in turn, and never beyond the sugar', () => {
+test('a standing order keeps the castle busy with one kind, and never beyond the sugar', () => {
   const w = new World({ seed: 5, sugar: [600, 0], income: [2, 0] });
   assert.ok(w.repeat(0, 'guard', true));
-  assert.ok(w.repeat(0, 'shot', true));
   assert.ok(!w.repeat(0, 'hero', true), 'there is only one of him');
+  assert.equal(w.castles[0].loop, 'guard');
+  assert.ok(w.repeat(0, 'shot', true));
+  assert.equal(w.castles[0].loop, 'shot', 'the new kind takes the place of the old one');
+  const n = (t) => w.mine(0).filter((s) => s.type === t).length,
+    guards = n('guard');
   while (w.time < 70) {
     w.step();
     w.events.length = 0;
     assert.ok(w.sides[0].sugar >= 0);
     assert.ok(w.castles[0].queue.length <= 1);
   }
-  const n = (t) => w.mine(0).filter((s) => s.type === t).length;
-  assert.ok(n('guard') > 2 && n('shot') > 0, `${n('guard')} and ${n('shot')}`);
-  w.repeat(0, 'guard', false);
-  w.repeat(0, 'shot', false);
+  assert.ok(n('shot') > 2 && n('guard') <= guards, `${n('shot')} and ${n('guard')}`);
+  assert.ok(!w.repeat(0, 'shot', false));
   until(w, () => !w.castles[0].queue.length, 200);
   const had = w.sides[0].trained;
   for (let i = 0; i < 400; i++) w.step();
   assert.equal(w.sides[0].trained, had);
+});
+test('a workshop has a queue and a loop of its own, and they work at the same time', () => {
+  const w = new World({ seed: 5, sugar: [3000, 0], squads: [[], []] }),
+    [c] = w.castles,
+    v = w.villages[0];
+  assert.ok(!w.repeat(0, 'pike', true, v), 'not without a workshop');
+  Object.assign(v, { owner: 0, by: 0, hold: 1, build: 'workshop' });
+  for (let i = 0; i < RULES.queue; i++) assert.equal(w.train(0, 'guard', c), null);
+  assert.match(w.train(0, 'guard', c), /full/, 'and it does not spill into the other');
+  assert.equal(v.queue.length, 0);
+  assert.equal(w.train(0, 'pike', v), null);
+  while (w.sides[0].trained < 2) w.step();
+  assert.ok(w.time < UNITS[0].guard.time * 1.5, 'side by side, not one after the other');
+  c.queue.length = 0;
+  w.repeat(0, 'guard', true, c);
+  w.repeat(0, 'pike', true, v);
+  w.step();
+  assert.deepEqual(
+    [c, v].map((s) => s.queue.map((q) => q.type).join()),
+    ['guard', 'pike'],
+  );
+  // Turned into something else, it stops, and the sugar for what it hadn't finished comes back.
+  v.left = 0;
+  v.making = 'tower';
+  const had = w.sides[0].sugar;
+  w.towns();
+  assert.ok(w.sides[0].sugar >= had + UNITS[0].pike.cost);
+  assert.equal(v.queue.length, 0);
+  assert.equal(v.loop, null);
 });
 test('squads with nothing to do help a friend, unless told to hold', () => {
   const run = (hold) => {

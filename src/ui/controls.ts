@@ -296,7 +296,7 @@ export class Controls {
         return;
       }
       if (this.touch && P.hit?.village?.owner === this.you && this.g.has('shops')) {
-        this.g.hud.openTown(P.hit.village);
+        if (!this.g.hud.sites.choose(P.hit.village)) this.g.hud.openTown(P.hit.village);
         return;
       }
       const off = !P.hit && !this.w.board.tileAt(...spot);
@@ -347,12 +347,14 @@ export class Controls {
       return;
     }
     if (hit?.village) {
-      this.g.hud.openTown(hit.village);
+      // The first tap on a workshop is to train there, the next one to change it.
+      if (!this.g.hud.sites.choose(hit.village)) this.g.hud.openTown(hit.village);
       return;
     }
     if (hit?.castle?.side === this.you && this.g.has('cards')) {
       this.sel.clear();
       this.home = hit.castle;
+      this.g.hud.sites.choose(hit.castle);
       this.g.hud.note(`${this.touch ? 'Tap' : 'Right-click'} where new squads should gather`);
       return;
     }
@@ -549,6 +551,8 @@ export class Controls {
       this.keys.add(k);
       return;
     }
+    const place = /^Digit([1-9])$/.exec(k);
+    if (place) return this.g.hud.sites.pick(Number(place[1]) - 1);
     const train = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN'].indexOf(k),
       power = ['KeyR', 'KeyT', 'KeyG', 'KeyY'].indexOf(k);
     if (train >= 0)

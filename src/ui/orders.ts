@@ -1,6 +1,6 @@
 // What the player asks for, by card or by key, on its way to the battle, and what is said and heard in answer.
 // The battle decides whether it can be done.
-import { UNITS, POWERS, named } from '../sim/units.ts';
+import { UNITS, POWERS, BUILDS, named } from '../sim/units.ts';
 import type { Game } from '../app/game.ts';
 import type { BuildKey, Castle, Point, PowerKey, Squad, UnitKey, Village } from '../sim/types.ts';
 import type { Deed, Verb } from './coach.ts';
@@ -14,11 +14,15 @@ export class Orders {
   train(type: UnitKey) {
     if (!this.g.playing) return;
     if (!this.g.hud.offers(type)) return;
-    const why = this.g.world.train(this.g.you, type);
+    const why = this.g.world.train(this.g.you, type, this.g.hud.site());
     if (why) {
       this.g.hud.note(why);
       this.g.audio.sound('no');
     } else {
+      const { sites } = this.g.hud,
+        site = sites.now();
+      if (!sites.seen(site))
+        this.g.hud.note(`${UNITS[this.g.you][type].name} at the ${sites.name(site)}`);
       this.g.audio.sound('card');
       this.did('train');
     }
@@ -31,30 +35,25 @@ export class Orders {
       UNITS[this.g.you][type].one
     )
       return;
-    const on = this.g.world.repeat(
-      this.g.you,
-      type,
-      !this.g.world.sides[this.g.you].repeat.includes(type),
-    );
+    const site = this.g.hud.site(),
+      on = this.g.world.repeat(this.g.you, type, site.loop !== type, site),
+      who = site.castle ? 'The castle' : `This ${named(BUILDS.workshop.name, this.g.you)}`;
     this.g.audio.sound(on ? 'ready' : 'card');
     this.g.hud.note(
       on
-        ? `The castle will keep making ${UNITS[this.g.you][type].plural}`
+        ? `${who} will keep making ${UNITS[this.g.you][type].plural}`
         : `No more ${UNITS[this.g.you][type].plural} unless you ask`,
     );
     this.g.hud.refresh();
     if (on) this.did('repeat');
   }
   untrain(type: UnitKey) {
-    for (const site of this.g.world.sites(this.g.you)) {
-      const i = site.queue.findLastIndex((q) => q.type === type);
-      if (i >= 0) {
-        this.g.world.cancel(this.g.you, site, i);
-        this.g.audio.sound('card');
-        this.g.hud.note('Put back in the box. Sugar returned.');
-        return;
-      }
-    }
+    const site = this.g.hud.site(),
+      i = site.queue.findLastIndex((q) => q.type === type);
+    if (i < 0) return;
+    this.g.world.cancel(this.g.you, site, i);
+    this.g.audio.sound('card');
+    this.g.hud.note('Put back in the box. Sugar returned.');
   }
   build(v: Village, what: BuildKey) {
     const why = this.g.world.build(this.g.you, v.id, what);
