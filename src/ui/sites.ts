@@ -5,7 +5,10 @@ import { BUILDS, UNITS, named } from '../sim/units.ts';
 import { svg } from './icons.ts';
 import { $ } from './page.ts';
 import type { Game } from '../app/game.ts';
-import type { Site, UnitKey } from '../sim/types.ts';
+import type { Site } from '../sim/types.ts';
+
+/** How much room a queue takes below the bar along the top. */
+const TALL = 36;
 
 export class Sites {
   g: Game;
@@ -57,7 +60,7 @@ export class Sites {
   }
   draw() {
     const bar = $('#tools');
-    this.top = bar.offsetTop + bar.offsetHeight + 36;
+    this.top = bar.offsetTop + bar.offsetHeight + TALL;
     const l = this.list(),
       now = this.now(),
       many = l.length > 1;
@@ -71,25 +74,23 @@ export class Sites {
     }
     l.forEach((s, i) => {
       const q = s.queue[0],
-        line = this.box.children[i].querySelector<HTMLElement>('.line b')!;
-      line.style.width = `${q ? (1 - q.left / q.time) * 100 : 0}%`;
+        el = this.box.children[i] as HTMLElement;
+      el.style.setProperty('--k', String(q ? 1 - q.left / q.time : 0));
     });
   }
-  /** What one place is making, in order. Several of a kind in a row are one picture and a number. */
+  /** What one place is making: only how far it is and whether it goes on. The toys themselves wait on the snow (stage.ts). */
   sign(s: Site, on: boolean, many: boolean) {
     const b = document.createElement('button'),
-      runs: { type: UnitKey; n: number }[] = [];
-    for (const { type } of s.queue) {
-      const last = runs.at(-1);
-      if (last?.type === type) last.n++;
-      else runs.push({ type, n: 1 });
-    }
-    const says = runs.map((r) => `${r.n} ${UNITS[this.g.you][r.type].plural}`).join(', ');
-    b.className = `site${on ? ' on' : ''}`;
+      job = s.queue[0]?.type,
+      front = job ?? s.loop;
+    b.className = `site${on ? ' on' : ''}${job ? '' : ' idle'}`;
     // A castle on its own with nothing to do has nothing to say.
-    b.hidden = !many && !runs.length && !s.loop;
-    b.setAttribute('aria-label', `${this.name(s)}: ${says || 'idle'}`);
-    b.innerHTML = `${runs.map((r) => `<span>${svg(r.type)}${r.n > 1 ? `<i>${r.n}</i>` : ''}</span>`).join('') || (s.loop ? svg(s.loop) : svg(s.castle ? 'tower' : 'workshop'))}${s.loop ? `<em>${svg('loop')}</em>` : ''}<span class="line"><b></b></span>`;
+    b.hidden = !many && !front;
+    b.setAttribute(
+      'aria-label',
+      `${this.name(s)}: ${s.queue.map((q) => UNITS[this.g.you][q.type].name).join(', ') || 'idle'}`,
+    );
+    b.innerHTML = `${front ? '' : svg(s.castle ? 'tower' : 'workshop')}${job ? '<span class="line"><b></b></span>' : ''}${s.loop ? `<em>${svg('loop')}</em>` : ''}`;
     b.addEventListener('click', () => {
       b.blur();
       if (!this.choose(s) && !s.castle) this.g.hud.openTown(s);
@@ -99,7 +100,7 @@ export class Sites {
   /** Is this place in view, and not behind the bar? */
   seen(s: Site) {
     const p = this.at(s, 0.6);
-    return !!p && p[0] > 0 && p[0] < innerWidth && p[1] > this.top - 36 && p[1] < innerHeight;
+    return !!p && p[0] > 0 && p[0] < innerWidth && p[1] > this.top - TALL && p[1] < innerHeight;
   }
   at(s: Site, up: number) {
     const y = this.g.world.board.height(s.x, s.z) + up;
@@ -109,7 +110,7 @@ export class Sites {
   place() {
     this.list().forEach((s, i) => {
       const el = this.box.children[i] as HTMLElement | undefined,
-        p = this.at(s, s.castle ? 3.6 : 2.3);
+        p = this.at(s, s.castle ? 3.5 : 2.2);
       if (!el) return;
       el.style.visibility = p && this.seen(s) ? '' : 'hidden';
       // Near the top edge it stays below the bar, where it can be read and tapped.

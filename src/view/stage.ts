@@ -783,6 +783,7 @@ export class Stage {
         );
       });
     }
+    if (!this.quiet && !over) this.waiting();
     for (const c of this.fallen) {
       const lie = Math.abs(Math.sin(c.a)),
         sink = clamp(1.6 - c.life) * 0.35,
@@ -810,6 +811,48 @@ export class Stage {
     }
   }
 
+  /** One toy for each squad in a queue, on little stands in front of its place. The first grows as it gets done. */
+  waiting() {
+    const { world: w, gfx: G, you } = this,
+      q = about(0, 1, 0, 0.35);
+    for (const site of w.sites(you))
+      site.queue.forEach((job, i) => {
+        const key = job.type + you,
+          k = i ? 0 : 1 - job.left / job.time,
+          // beside the castle, as the map lies over what is in front of it when a battle begins
+          x = site.castle ? site.x + 2.75 : site.x - 1.15 + i * 1.02,
+          z = site.castle ? site.z + 1.7 - i * 1.02 : site.z + 1.75,
+          y = w.board.height(x, z);
+        G.stand(
+          'disc',
+          x,
+          y + 0.04,
+          z,
+          0,
+          i ? 0.42 : 0.55,
+          0.2,
+          i ? [0.2, 0.06, 0.05] : GOLD,
+          i ? 0.8 : 0.9,
+        );
+        G.put(
+          key,
+          x,
+          y + 0.05,
+          z,
+          (i ? 1.15 : 1.15 + k * 0.75) * (job.type === 'rider' || job.type === 'gun' ? 0.7 : 1),
+          q[0],
+          q[1],
+          q[2],
+          q[3],
+          MOTION[key].carry ?? 0,
+          0,
+          i ? 0 : 0.15 + 0.15 * Math.sin(this.time * 4),
+          0,
+          ...TINT[you],
+          1,
+        );
+      });
+  }
   scenery() {
     const w = this.world,
       G = this.gfx,

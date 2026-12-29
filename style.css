@@ -1896,21 +1896,14 @@ body.fan :is(#hand, #note) {
   top: 0;
 }
 .site {
+  --k: 0;
   position: absolute;
   left: 0;
   top: 0;
   display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 8px 4px;
-  border-radius: 7px;
-  background: var(--deep);
   color: #f3d9ae;
   font-weight: 700;
-  font-size: 14px;
   white-space: nowrap;
-  box-shadow: 0 2px 8px rgba(20, 5, 5, 0.4);
 }
 .site[hidden] {
   display: none;
@@ -1919,39 +1912,42 @@ body.fan :is(#hand, #note) {
 .site::after {
   content: '';
   position: absolute;
-  inset: -8px;
+  inset: -6px;
+}
+.site svg {
+  display: block;
+}
+.site {
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 12px;
+  background: var(--deep);
+  box-shadow: 0 2px 8px rgba(20, 5, 5, 0.4);
 }
 .site.on {
   background: var(--cream);
   color: var(--ink);
   box-shadow: 0 0 0 2.5px var(--gold);
 }
-.site span:not(.line) {
-  display: flex;
-  align-items: center;
-  gap: 1px;
+.site .line {
+  width: 46px;
+  height: 7px;
+  background: rgba(130, 90, 80, 0.45);
+}
+.site .line b {
+  width: calc(var(--k) * 100%);
 }
 .site svg {
-  flex: none;
-  width: 17px;
-  height: 17px;
-}
-.site i {
-  font-style: normal;
+  width: 15px;
+  height: 15px;
 }
 .site em {
-  display: grid;
   color: var(--gold);
 }
 .site.on em {
   color: #a8730f;
-}
-.site .line {
-  position: absolute;
-  left: 4px;
-  right: 4px;
-  bottom: 3px;
-  height: 3px;
 }
 /* the page around a game that lies on its side */
 #sideways {
