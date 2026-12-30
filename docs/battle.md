@@ -195,7 +195,7 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 | Hits | 1 hex | 7: the one aimed at, and half as hard the 6 around it |
 | Damage to a compact squad | 3% | 3% in the middle, 1.5% around it |
 
-- So a cannon does less than half of what shooters do to a lone squad, but it can hit seven, and it shakes them all.
+- So a cannon does at best half of what shooters do to a lone squad, but it can hit seven squads at once, and it shakes them all.
 - Dodging comes from moving, and nobody has to do it by hand. At long range a rider covers more than a hex while the volley is in the air, infantry less than one. Riders that turn around in their cycle dodge without being told.
 - The hexes where a cannonball will land glow while it is in the air, for about 3 seconds at long range.
 - Shooters step back by themselves when enemies come close and there is room.
