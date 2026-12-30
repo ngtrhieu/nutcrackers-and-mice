@@ -60,8 +60,9 @@ test('two hexes stay empty between the home rows and the edges', () => {
   for (const side of [0, 1]) {
     const home = [...GROUND.keys()].filter((c) => isHome(c, side));
     assert.equal(home.length, 39 * 8);
+    assert.ok(home.filter((c) => GROUND[c] === 'cliff').length < 10);
+    for (const p of lineUp(side)) assert.equal(GROUND[p.cell], 'snow');
     for (const c of home) {
-      assert.equal(GROUND[c], 'snow');
       for (const near of within(c, 1, side)) assert.ok(!isEdge(near));
     }
   }

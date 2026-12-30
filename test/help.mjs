@@ -1,8 +1,11 @@
 // What the tests of the rules share: a small battle, and running it for a while.
 import { World } from '../src/sim/world.ts';
-import { cellOf, COLS, ROWS } from '../src/sim/map.ts';
+import { cellOf, COLS, GROUND, ROWS } from '../src/sim/map.ts';
 
-/** A hex, counted from the middle of the map. Columns 13 to 18 are open snow from end to end, right of the cliffs. */
+// The rules are tried on open snow, so that the map can be drawn anew without moving every squad in the tests. A test that needs
+// cliffs or woods puts them there itself.
+GROUND.fill('snow');
+/** A hex, counted from the middle of the map. */
 export const at = (row, col) => cellOf((ROWS - 1) / 2 + row, (COLS - 1) / 2 + col);
 export const world = (...pieces) =>
   new World({ pieces: pieces.map(([side, type, cell, more]) => ({ side, type, cell, ...more })) });

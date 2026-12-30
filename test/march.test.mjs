@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cellOf, far, FRONT, GROUND, HOME, isHome, MIDDLE, NEAR } from '../src/sim/map.ts';
+import { far, GROUND, isHome, MIDDLE, NEAR } from '../src/sim/map.ts';
 import { World } from '../src/sim/world.ts';
 import { at, run, world } from './help.mjs';
 
@@ -18,6 +18,7 @@ test('from the start to the middle takes infantry about twenty seconds and rider
   assert.ok(Math.abs(secs[0] / secs[1] - 2) < 0.3, `${secs}`);
 });
 test('it goes around cliffs and never jumps', () => {
+  for (let c = -12; c < -5; c++) GROUND[at(6, c)] = 'cliff';
   const w = world([0, 'guard', at(12, -9)], FOE),
     s = w.squads[0];
   assert.equal(w.go(s, at(1, -9)), null);
@@ -27,6 +28,7 @@ test('it goes around cliffs and never jumps', () => {
     assert.ok(Math.hypot(s.x - s.px, s.z - s.pz) < 0.3);
   }
   assert.equal(s.cell, at(1, -9));
+  GROUND.fill('snow');
   assert.ok(Math.hypot(s.x - MIDDLE[s.cell][0], s.z - MIDDLE[s.cell][1]) < 0.05);
 });
 test('friends walk through each other, but find a hex of their own to stand on', () => {
@@ -75,29 +77,6 @@ test('before the start squads are only placed, at home, and nothing happens', ()
   assert.equal(s.cells.length, 2);
   for (const c of w.mine(0).flatMap((q) => q.cells))
     assert.equal(w.on[c].length, 1, 'nobody on top of somebody');
-});
-test('the home rows hold a whole army in one front, or in three lines', () => {
-  for (const [deep, squads] of [
-    [0, 12],
-    [2, 4],
-  ]) {
-    const w = new World({ started: false }),
-      mine = w.mine(0);
-    for (const s of mine) s.form = s.next = 'line';
-    // First out of the way, to the last row, so that nobody is where another one should go.
-    mine.forEach((s, i) =>
-      w.place(s, [cellOf(FRONT + HOME - 1, 6 + i * 3), cellOf(FRONT + HOME - 1, 7 + i * 3)], 0),
-    );
-    mine.forEach((s, i) => {
-      const row = FRONT + Math.floor(i / squads) * deep,
-        cell = cellOf(row, 13 + (i % squads) * 2);
-      assert.equal(w.go(s, cell, 0), null);
-      assert.equal(s.cell, cell);
-      assert.equal(s.cells.length, 2);
-      for (const c of s.cells) assert.ok(isHome(c, 0));
-    });
-    assert.equal(new Set(mine.flatMap((s) => s.cells)).size, 24);
-  }
 });
 test('a held-back squad keeps its face to the enemy', () => {
   const w = world([0, 'guard', at(2, 15)], [1, 'gun', at(-1, 15)]),

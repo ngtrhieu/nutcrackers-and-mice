@@ -2,7 +2,7 @@
 // A battle is the world and whoever the machine plays in it. Everything that runs one goes through `advance`, and it
 // needs no screen: the game, a test or a server gets the same battle from the same start and the same orders.
 import { Machine } from './machine.ts';
-import { COLS, FRONT, HOME, WIDE, across, cellOf, rng } from './map.ts';
+import { COLS, FRONT, GROUND, HOME, WIDE, across, cellOf, rng } from './map.ts';
 import { World, lineUp } from './world.ts';
 import type { Side } from './types.ts';
 
@@ -26,7 +26,7 @@ export function demoBattle(seed: number): Battle {
           FRONT + Math.floor(rand() * HOME),
           (COLS - WIDE) / 2 + Math.floor(rand() * WIDE),
         );
-      while (taken.has(p.cell));
+      while (taken.has(p.cell) || GROUND[p.cell] === 'cliff');
       taken.add(p.cell);
       return p;
     }),
