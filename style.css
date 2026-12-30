@@ -1686,26 +1686,53 @@ body #roster {
   transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.1);
   touch-action: none;
 }
+/* the portrait, under the same flag as the squad carries on the board */
+.squad {
+  --band: min(38px, var(--seen, var(--w)));
+}
+.squad canvas {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 100%;
+  height: calc(100% - 6px);
+  object-fit: cover;
+}
 .squad .kind {
   position: absolute;
-  inset: 0;
-  background: var(--side);
+  left: 0;
+  top: 0;
+  width: var(--band);
+  height: 82px;
   color: #fff3dd;
-  box-shadow: inset 0 0 0 1.5px rgba(255, 243, 221, 0.45);
+  filter: drop-shadow(0 1px 3px rgba(20, 5, 5, 0.6));
+}
+.squad .kind::before,
+.squad .kind::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #fff3dd;
+  clip-path: polygon(0 0, 100% 0, 100% 84%, 50% 100%, 0 84%);
+}
+.squad .kind::after {
+  inset: 0 2px 3px;
+  background: var(--side);
 }
 .squad .kind svg {
-  --size: min(34px, calc(var(--seen, var(--w)) - 6px));
+  --size: min(30px, calc(var(--band) - 6px));
   position: absolute;
-  left: calc((var(--seen, var(--w)) - var(--size)) / 2);
+  z-index: 1;
+  left: calc((var(--band) - var(--size)) / 2);
   top: 12px;
   width: var(--size);
-  height: 34px;
+  height: 30px;
 }
 .squad i {
   position: absolute;
   left: 0;
-  top: 49px;
-  width: var(--seen, var(--w));
+  top: 44px;
+  width: var(--band);
   text-align: center;
   color: #fff3dd;
   font: 700 19px/22px var(--text);
@@ -1767,7 +1794,7 @@ body #roster {
   background: #c23a1c;
   color: #fff3dd;
 }
-.squad.rout .kind {
+.squad.rout :is(.kind, canvas) {
   filter: grayscale(1);
 }
 .squad.rout {
@@ -1791,17 +1818,6 @@ body #clear {
   flex-direction: column;
   gap: 0;
   pointer-events: none;
-}
-/* raised, there is room for a bigger picture */
-body.fan .squad .kind svg {
-  --size: min(44px, calc(var(--seen, var(--w)) - 6px));
-  top: 15px;
-  height: 44px;
-}
-body.fan .squad i {
-  top: 64px;
-  font-size: 23px;
-  line-height: 26px;
 }
 /* the cards that train squads make way for the fan */
 body.fan :is(#hand, #note) {
@@ -2241,10 +2257,16 @@ body {
     & #note {
       bottom: 112px;
     }
+    & .squad {
+      --band: min(32px, var(--seen, var(--w)));
+    }
+    & .squad .kind {
+      height: 68px;
+    }
     & .squad .kind svg {
-      --size: min(28px, calc(var(--seen, var(--w)) - 4px));
-      top: 8px;
-      height: 28px;
+      --size: min(26px, calc(var(--band) - 5px));
+      top: 9px;
+      height: 26px;
     }
     & .squad i {
       top: 37px;
