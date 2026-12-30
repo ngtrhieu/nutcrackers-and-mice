@@ -135,11 +135,13 @@ fff....^........fff.........^^...hhh..........^^.
 
 ### Control
 
-- Real time. Time slows to a tenth while a squad or its card is held, shown by the effect at the edges of the picture and not by a sign.
+- Real time. Time slows to a tenth while a squad or its card is held, and while the view is zoomed out for an overview, shown by the effect at the edges of the picture and not by a sign.
 - One squad at a time. No groups, no "all", no order to hold.
 - Every squad has a flag that can be tapped, and a card in the fan along the bottom, with its portrait and its icon.
 - Orders go to hexes. Every squad's path is drawn.
-- The camera zooms and pans as it does now. It doesn't rotate.
+- The camera zooms and pans. The player can't rotate it.
+- Close up it looks from where the half past four is on a clock, low, like in a film. Zooming out, it slowly goes back to six and higher up, but never looks straight down. At most about two thirds of the board can be seen.
+- Zoomed out it is an overview: no lines between the hexes on flat snow, no grain, simpler figures, round shadows. It has to be cheap to draw, and the change hard to notice.
 - Always sideways on a phone. Every screen fits, or scrolls. No phone keyboard.
 - Nothing on the screen says who is winning, and there is no help screen for now. The game itself comes first.
 - A finger hides much of the screen, so nothing that matters is shown only under it, and nothing has to be read during a hold.

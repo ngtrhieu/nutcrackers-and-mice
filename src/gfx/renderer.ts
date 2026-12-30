@@ -37,12 +37,13 @@ void main(){
 
 const SOLID_FS = `${HEAD}${COMMON}
 in vec3 vP, vN, vC; flat in float vM; in float vA; flat in vec4 vI, vT; out vec4 o;
-uniform sampler2DShadow uShadow; uniform sampler2D uHeight, uGlow, uPaper, uTrail; uniform mat4 uSunVP; uniform float uSoft, uPortrait;
+uniform sampler2DShadow uShadow; uniform sampler2D uHeight, uGlow, uPaper, uTrail; uniform mat4 uSunVP; uniform sampler2D uBlobs; uniform float uSoft, uPortrait, uFine, uWide; // uFine: 1 near enough to see the grain of the snow, 0 too far away. uWide: 1 when all of the board is looked at
 float shade(vec3 p, vec3 n){
   vec4 s=uSunVP*vec4(p+n*.035,1.); vec3 c=s.xyz*.5+.5; if (any(greaterThan(abs(s.xy),vec2(.99)))) return 1.;
   float a=hash(gl_FragCoord.xy)*6.283, sum=0.; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a));
-  for (int i=0;i<8;i++){ float t=float(i)*2.4, r=sqrt((float(i)+.5)/8.)*uSoft; sum+=texture(uShadow, vec3(c.xy+R*vec2(cos(t),sin(t))*r, c.z-.0009)); }
-  return sum/8.;
+  int taps=uFine>0.?8:4;
+  for (int i=0;i<taps;i++){ float t=float(i)*2.4, r=sqrt((float(i)+.5)/float(taps))*uSoft; sum+=texture(uShadow, vec3(c.xy+R*vec2(cos(t),sin(t))*r, c.z-.0009)); }
+  return sum/float(taps);
 }
 float occlusion(vec3 p, vec3 n){
   float occ=0.; vec2 uv=p.xz/FIELD+.5;
@@ -63,12 +64,12 @@ void main(){
   if (snowy) {
     alb=m==7?vC:vec3(.93,.95,.985); wrap=.3;
     if (m==7) {
-      vec2 e=vec2(.10,0.); float n0=fbm(vP.xz*1.4); vec3 bump=vec3(n0-fbm((vP.xz+e.xy)*1.4),0.,n0-fbm((vP.xz+e.yx)*1.4))*2.2;
+      vec2 e=vec2(.10,0.); vec3 bump=vec3(0.); if (uFine>0.) { float n0=fbm(vP.xz*1.4); bump=vec3(n0-fbm((vP.xz+e.xy)*1.4),0.,n0-fbm((vP.xz+e.yx)*1.4))*2.2*uFine; }
       vec4 tr=texture(uTrail,uv); vec2 px=1.4/vec2(textureSize(uTrail,0)); float tx=texture(uTrail,uv+vec2(px.x,0.)).r-texture(uTrail,uv-vec2(px.x,0.)).r, tz=texture(uTrail,uv+vec2(0.,px.y)).r-texture(uTrail,uv-vec2(0.,px.y)).r;
       bump+=vec3(tx,0.,tz)*1.5; N=normalize(N+bump);
       alb*=.95+.08*noise(vP.xz*9.); alb=mix(alb,vec3(.60,.68,.84),tr.r*.42); alb=mix(alb,vec3(.30,.20,.16),clamp(tr.g*.85*(.6+.7*noise(vP.xz*7.)),0.,.8));
-      float w=fwidth(vA), seam=smoothstep(.97-w*1.5,1.-w*.4,vA); alb=mix(alb,vec3(.40,.48,.66),seam*.42); }     // the line between two hexes
-    vec2 g=floor(vP.xz*34.+vP.y*11.); float tw=hash(g); if (tw>.985) emit+=(uSunCol*.5+.12)*pow(max(0.,sin(tw*900.+dot(V,vec3(31.,17.,23.))*6.)),24.)*1.1;
+      float w=fwidth(vA), seam=smoothstep(.97-w*1.5,1.-w*.4,vA); alb=mix(alb,vec3(.40,.48,.66),seam*.42*(1.-uWide*(1.-.7*smoothstep(.02,.2,vP.y)))); }     // the line between two hexes
+    vec2 g=floor(vP.xz*34.+vP.y*11.); float tw=uFine>0.?hash(g):0.; if (tw>.985) emit+=(uSunCol*.5+.12)*pow(max(0.,sin(tw*900.+dot(V,vec3(31.,17.,23.))*6.)),24.)*1.1*uFine;
   }
   if (m==5) { vec2 q=vP.xz; float cr=smoothstep(.05,.0,abs(noise(q*1.9)-.5))*.4+smoothstep(.02,.0,abs(noise(q.yx*4.+3.)-.5))*.25; vec4 tr=texture(uTrail,uv); alb=mix(alb,vec3(.93,.97,1.),clamp(cr+tr.r*.35,0.,1.)); refl=.30; spec=.9; shine=90.; float snow=smoothstep(.80,.99,vA+(noise(q*3.)-.5)*.3); alb=mix(alb,vec3(.93,.95,.985),snow); refl*=1.-snow; }
   if (m==6) { refl=.42; spec=.9; shine=46.; if (vC.r>10.) alb=vT.rgb; }
@@ -79,8 +80,8 @@ void main(){
   if (m==3) { float tw=vA<=0.?1.:.45+.55*smoothstep(-.3,.6,sin(uTime*2.1+vA*37.7)); emit+=vC*(.25+2.6*uNight)*tw*clamp(vI.z,0.,1.); alb=vC; spec=.6; refl=.12; }
   if (m==8) { emit+=vC*3.2; alb=vec3(0.); }
 
-  float nl=dot(N,uSun), d=max(0.,(nl+wrap)/(1.+wrap)), sh=d>0.?shade(vP,N):0.; vec2 far=abs(vP.xz)/FIELD*2.; float inside=(1.-smoothstep(.93,1.,max(far.x,far.y)))*(1.-uPortrait);
-  float ao=mix(1.,occlusion(vP,N),inside); vec3 sun=uSunCol*d*sh; if (snowy) sun+=uSunCol*vec3(.1,.16,.3)*(1.-sh*d)*.28;
+  float nl=dot(N,uSun), d=max(0.,(nl+wrap)/(1.+wrap)), blob=uWide>0.&&(m==7||m==5)?texture(uBlobs,uv).r*uWide:0., sh=d>0.?(uWide<1.?mix(shade(vP,N),1.,uWide):1.)*(1.-blob):0.; vec2 far=abs(vP.xz)/FIELD*2.; float inside=(1.-smoothstep(.93,1.,max(far.x,far.y)))*(1.-uPortrait);
+  float ao=(uWide<1.?mix(1.,occlusion(vP,N),inside*(1.-uWide)):1.)*(1.-blob*.45); vec3 sun=uSunCol*d*sh; if (snowy) sun+=uSunCol*vec3(.1,.16,.3)*(1.-sh*d)*.28;
   vec3 amb=mix(uAmbG,uAmbS,N.y*.5+.5)*ao; vec2 e=vec2(.008,0.); const vec3 L3=vec3(.4,.4,.2);
   vec3 glow=texture(uGlow,uv).rgb; glow/=1.+dot(glow,L3)*.55;
   vec2 grad=vec2(dot(texture(uGlow,uv+e.xy).rgb-texture(uGlow,uv-e.xy).rgb,L3),dot(texture(uGlow,uv+e.yx).rgb-texture(uGlow,uv-e.yx).rgb,L3));
@@ -159,6 +160,7 @@ export const mat = {
     return [1 / w, 0, 0, 0, 0, 1 / h, 0, 0, 0, 0, -2 / (f - n), 0, 0, 0, -(f + n) / (f - n), 1];
   },
 };
+const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const norm = (v: Vec3): Vec3 => {
   const l = Math.hypot(...v);
   return v.map((x) => x / l) as Vec3;
@@ -169,6 +171,8 @@ const crs = (a: Vec3, b: Vec3): Vec3 => [
   a[0] * b[1] - a[1] * b[0],
 ];
 
+/** How much the camera sees from top to bottom, in degrees. */
+export const FOV = 30;
 export type Lens = ReturnType<typeof lens>;
 export function lens({
   x,
@@ -178,7 +182,7 @@ export function lens({
   pitch,
   dist,
   aspect,
-  fov = 30,
+  fov = FOV,
 }: {
   x: number;
   y?: number;
@@ -272,7 +276,6 @@ interface Buffers {
 interface Mesh {
   name: string;
   vao: WebGLVertexArrayObject;
-  buf: WebGLBuffer;
   ibuf: WebGLBuffer;
   count: number;
   data: Float32Array;
@@ -283,7 +286,17 @@ interface Mesh {
   p1: Vec3;
   p2: Vec3;
   late: boolean;
+  /** One thing that is as big as the board: always in sight. */
+  whole: boolean;
+  /** How far it reaches to the sides and up. */
+  wide: number;
+  tall: number;
+  /** The same with fewer corners. `far` has the copies that are far away, `plain` draws the near ones for the shadows. */
+  far?: Mesh;
+  plain?: { vao: WebGLVertexArrayObject; count: number };
 }
+/** How many pixels something as long as 1 has to be on the screen to be drawn with all its corners. */
+const CLOSE = 48;
 /** Points, lamps or prints: eight numbers each. */
 export interface Cloud {
   vao: WebGLVertexArrayObject;
@@ -339,10 +352,20 @@ export class Renderer {
   points: Cloud;
   lamps: Cloud;
   prints: Cloud;
+  /** Round shadows, for when the whole board is looked at. */
+  discs: Cloud;
+  blobs: Target;
+  /** Which way a shadow falls, and how far for something as tall as 1. */
+  fall: Vec3;
+  /** How much of the detail has gone because the whole board is looked at, 0 to 1. */
+  wide: number;
   meshes: Map<string, Mesh>;
   paper: WebGLTexture;
   sizes: Map<string, Buffers>;
   dofOn: boolean;
+  eye: Lens | null;
+  /** What is further from the eye than this is drawn with fewer corners. */
+  reach: number;
   downVP: Float32Array;
   now!: Program;
 
@@ -381,10 +404,16 @@ export class Renderer {
     this.points = this.dynamic(9000);
     this.lamps = this.dynamic(500);
     this.prints = this.dynamic(3000);
+    this.discs = this.dynamic(2500);
+    this.blobs = this.target(1152, 864, { plain: true });
+    this.wide = 0;
+    this.fall = [0.8, 0, -0.5];
     this.meshes = new Map();
     this.paper = gl.createTexture();
     this.sizes = new Map();
     this.dofOn = true;
+    this.eye = null;
+    this.reach = Infinity;
     this.downVP = mat.mul(
       mat.ortho(FIELD[0] / 2, -FIELD[1] / 2, 0, 40),
       mat.view([1, 0, 0], [0, 0, -1], [0, -1, 0], [0, 25, 0]),
@@ -554,59 +583,92 @@ export class Renderer {
       p1 = [0, 0, 0],
       p2 = [0, 0, 0],
       late = false,
-    }: Partial<Pick<Mesh, 'max' | 'clear' | 'shadow' | 'p1' | 'p2' | 'late'>> = {},
-  ) {
+      whole = false,
+      far,
+    }: Partial<Pick<Mesh, 'max' | 'clear' | 'shadow' | 'p1' | 'p2' | 'late' | 'whole'>> & {
+      /** The same thing with fewer corners. */
+      far?: Float32Array<ArrayBuffer>;
+    } = {},
+  ): Mesh {
     const gl = this.gl,
-      vao = gl.createVertexArray(),
-      buf = gl.createBuffer(),
-      ibuf = gl.createBuffer();
-    gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    [
-      [0, 3, 0],
-      [1, 3, 12],
-      [2, 3, 24],
-      [3, 3, 36],
-    ].forEach(([i, n, o]) => {
-      gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, n, gl.FLOAT, false, STRIDE * 4, o);
-    });
+      ibuf = gl.createBuffer(),
+      fill = (corners: Float32Array<ArrayBuffer>) => {
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW);
+        return buf;
+      },
+      join = (buf: WebGLBuffer) => {
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        for (let i = 0; i < 4; i++) {
+          gl.enableVertexAttribArray(i);
+          gl.vertexAttribPointer(i, 3, gl.FLOAT, false, STRIDE * 4, i * 12);
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, ibuf);
+        for (let i = 0; i < 4; i++) {
+          gl.enableVertexAttribArray(4 + i);
+          gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, FLOATS * 4, i * 16);
+          gl.vertexAttribDivisor(4 + i, 1);
+        }
+        gl.bindVertexArray(null);
+        return vao;
+      };
     gl.bindBuffer(gl.ARRAY_BUFFER, ibuf);
     gl.bufferData(gl.ARRAY_BUFFER, max * FLOATS * 4, gl.DYNAMIC_DRAW);
-    for (let i = 0; i < 4; i++) {
-      gl.enableVertexAttribArray(4 + i);
-      gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, FLOATS * 4, i * 16);
-      gl.vertexAttribDivisor(4 + i, 1);
-    }
-    gl.bindVertexArray(null);
-    const old = this.meshes.get(name);
-    if (old) {
-      gl.deleteBuffer(old.buf);
-      gl.deleteBuffer(old.ibuf);
-      gl.deleteVertexArray(old.vao);
+    const buf = fill(data),
+      vao = join(buf),
+      o = { max, clear, shadow, p1, p2, late, whole };
+    let side = 0,
+      tall = 0;
+    for (let i = 0; i < data.length; i += STRIDE) {
+      side = Math.max(side, Math.hypot(data[i], data[i + 2]));
+      tall = Math.max(tall, data[i + 1]);
     }
     const m: Mesh = {
       name,
+      wide: side,
+      tall,
       vao,
-      buf,
       ibuf,
       count: data.length / STRIDE,
       data: new Float32Array(max * FLOATS),
       n: 0,
-      max,
-      clear,
-      shadow,
-      p1,
-      p2,
-      late,
+      ...o,
     };
+    if (far) {
+      m.far = this.mesh(`${name} far`, far, o);
+      m.plain = { vao: join(fill(far)), count: m.far.count };
+    }
     this.meshes.set(name, m);
     return m;
   }
+  /** What the camera sees from now on. `put` leaves out what is out of sight, and draws what is far away with fewer corners. */
+  aim(cam: Lens | null, wide = 0) {
+    this.eye = cam;
+    this.wide = wide;
+    this.reach = cam ? this.canvas.height / (2 * cam.tan[1] * CLOSE) : Infinity;
+  }
+  /** How far it is from the eye, or null if neither it nor its shadow is in the picture. */
+  deep(x: number, y: number, z: number) {
+    const c = this.eye;
+    if (!c) return 0;
+    const dx = x - c.pos[0],
+      dy = y - c.pos[1],
+      dz = z - c.pos[2],
+      on = (v: Vec3) => dx * v[0] + dy * v[1] + dz * v[2],
+      d = on(c.F),
+      room = 4.5;
+    return d > -room &&
+      Math.abs(on(c.R)) < Math.max(0, d) * c.tan[0] + room &&
+      Math.abs(on(c.U)) < Math.max(0, d) * c.tan[1] + room
+      ? d
+      : null;
+  }
   reset() {
     for (const m of this.meshes.values()) m.n = 0;
-    this.points.n = this.lamps.n = 0;
+    this.points.n = this.lamps.n = this.discs.n = 0;
   }
   // q is a quaternion
   put(
@@ -628,8 +690,26 @@ export class Renderer {
     bl = 1,
     t = 1,
   ) {
-    const m = this.meshes.get(name);
-    if (!m || m.n >= m.max) return;
+    let m = this.meshes.get(name);
+    if (!m) return;
+    const deep = m.whole ? (this.eye?.dist ?? 0) : this.deep(x, y, z);
+    if (deep === null) return;
+    if (this.wide && m.shadow && !m.clear && !m.whole) {
+      const long = Math.min(m.tall, 1.2) * s * 0.4;
+      this.add(
+        this.discs,
+        x + this.fall[0] * long,
+        0,
+        z + this.fall[2] * long,
+        (m.wide * 2.2 + m.tall * 0.5) * s,
+        0.85,
+        0,
+        0,
+        0.3,
+      );
+    }
+    if (m.far && deep > this.reach) m = m.far;
+    if (m.n >= m.max) return;
     const d = m.data,
       o = m.n++ * FLOATS;
     d[o] = x;
@@ -747,13 +827,14 @@ export class Renderer {
     gl.bindVertexArray(this.empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  sheets(which: (m: Mesh) => boolean) {
+  sheets(which: (m: Mesh) => boolean, plain: (m: Mesh) => boolean = () => false) {
     const gl = this.gl;
     for (const m of this.meshes.values()) {
       if (!m.n || !which(m)) continue;
       this.set({ uP1: m.p1, uP2: m.p2 });
-      gl.bindVertexArray(m.vao);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.n);
+      const { vao, count } = (plain(m) && m.plain) || m;
+      gl.bindVertexArray(vao);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, count, m.n);
     }
   }
 
@@ -832,28 +913,52 @@ export class Renderer {
       uNight: L.night,
       uPortrait: portrait,
     };
+    if (!portrait) this.fall = [-sun[0] / sun[1], 0, -sun[2] / sun[1]];
     this.stamp(scene.snowfall ?? 0);
 
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
     gl.disable(gl.CULL_FACE);
-    const casts = (m: Mesh) => !m.clear && m.shadow;
-    this.begin(this.shadow.fb, SZ, SZ);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.POLYGON_OFFSET_FILL);
-    gl.polygonOffset(1.5, 3);
-    this.use(this.depth, { uVP: sunVP, uTime: scene.time });
-    this.sheets(casts);
-    gl.disable(gl.POLYGON_OFFSET_FILL);
-    if (!portrait) {
+    const casts = (m: Mesh) => !m.clear && m.shadow,
+      wide = portrait ? 0 : this.wide;
+    // Looking at the whole board, everything has a round shadow instead of its own. That saves drawing it all twice more.
+    if (wide < 1) {
+      this.begin(this.shadow.fb, SZ, SZ);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      gl.polygonOffset(1.5, 3);
+      this.use(this.depth, { uVP: sunVP, uTime: scene.time });
+      // The ground has to be the same as in the picture, or it would lie in its own shadow.
+      this.sheets(casts, (m) => !m.whole && cam.dist > 14);
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+    }
+    if (wide > 0) {
+      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.MAX);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      this.begin(this.blobs.fb, this.blobs.w, this.blobs.h);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      this.upload(this.discs);
+      this.use(this.print, { uVP: this.downVP, uScale: this.blobs.w / FIELD[0] });
+      gl.bindVertexArray(this.discs.vao);
+      gl.drawArrays(gl.POINTS, 0, this.discs.n);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.disable(gl.BLEND);
+      gl.enable(gl.DEPTH_TEST);
+    }
+    if (wide < 1 && !portrait) {
       this.begin(this.height.fb, this.height.w, this.height.h);
       gl.clearColor(-2, 0, 0, 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       this.use(this.depth, { uVP: this.downVP, uTime: scene.time });
-      this.sheets(casts);
+      this.sheets(casts, () => true);
       this.bind(0, this.height.tex);
       gl.generateMipmap(gl.TEXTURE_2D);
+    }
+    if (!portrait) {
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
@@ -887,6 +992,7 @@ export class Renderer {
     this.bind(3, this.light.tex);
     this.bind(4, this.trail.tex);
     this.bind(5, this.paper);
+    this.bind(6, this.blobs.tex);
     this.use(this.solid, {
       ...base,
       uVP: cam.vp,
@@ -896,6 +1002,9 @@ export class Renderer {
       uGlow: 3,
       uTrail: 4,
       uPaper: 5,
+      uBlobs: 6,
+      uWide: wide,
+      uFine: portrait ? 1 : clamp((h / (2 * cam.tan[1] * cam.dist) - 36) / 20),
       uSoft: Math.max(1.2 / SZ, 0.055 / reach / 2),
     });
     this.sheets((m) => !m.clear);
@@ -928,7 +1037,7 @@ export class Renderer {
       gl.NEAREST,
     );
 
-    const dof = this.dofOn && !portrait && scene.lensing! > 0.01;
+    const dof = this.dofOn && !portrait && scene.lensing! > 0.06;
     if (dof) {
       this.begin(S.blur.fb, S.blur.w, S.blur.h);
       this.bind(0, S.a.tex);

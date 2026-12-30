@@ -30,7 +30,7 @@ The game has no libraries, and no image or sound files. Don't add any unless the
 ## How the rules are split
 
 - `map.ts`: the size of the map, the zones the armies start in, the terrain (drawn as letters at the top), directions, height and finding a way.
-- If the size of the map changes, also look at the posts in `machine.ts` (rows from the middle, columns from the left), `FIELD` in `src/gfx/renderer.ts` (it has to cover the map and the candles), `FURTHEST` in `src/ui/camera.ts`, and the places in `tools/hands.mjs`. The tests of the rules flatten the ground first (`test/help.mjs`).
+- If the size of the map changes, also look at the posts in `machine.ts` (rows from the middle, columns from the left), `FIELD` in `src/gfx/renderer.ts` (it has to cover the map and the candles), and the places in `tools/hands.mjs`. The tests of the rules flatten the ground first (`test/help.mjs`).
 - `units.ts`: every number of every kind of squad, and the army. `forms.ts`: the three formations. `morale.ts`: what frightens and what steadies.
 - `world.ts`: the state, what a player can ask for (`plan`, `go`, `attack`, `change`) and one step of the battle. `march.ts`, `fight.ts` and `volley.ts` do the parts of a step.
 - `machine.ts`: the enemy. It is simple on purpose, and gives the same orders a player can.
@@ -38,10 +38,12 @@ The game has no libraries, and no image or sound files. Don't add any unless the
 ## How the player leads the squads
 
 - **One squad at a time.** Nothing selects several: no box, no groups, no key or button for all. No order to hold ground either.
-- **Time runs at a tenth of the speed while a squad or its card is held** (`src/app/tempo.ts`). That only decides how much time passes between two steps. It never reaches the rules. No sign says so: the edges of the picture darken a little and waver like hot air (`trance` in `src/app/loop.ts`, drawn by the last shader in `src/gfx/renderer.ts`). The middle isn't bent, so that everything stays where it is touched.
+- **Time runs at a tenth of the speed while a squad or its card is held, and in the overview** (`src/app/tempo.ts`). That only decides how much time passes between two steps. It never reaches the rules. No sign says so: the edges of the picture darken a little and waver like hot air (`trance` in `src/app/loop.ts`, drawn by the last shader in `src/gfx/renderer.ts`). The middle isn't bent, so that everything stays where it is touched.
 - **A finger on the screen hides much of it.** A held finger, and the hand behind it, cover what is under and below them, and nobody reads while aiming. So whatever a hold has to tell goes above the finger or around the edges, as light, colour or movement. No signs, no sentences, and nothing that matters only under the finger. That is why the flag of a dragged squad flies above it. Look at a new hold or drag on a real phone, not only in a screenshot, which has no hand in it.
 - **A picture may be late.** On a slow phone one frame brings many moves of a finger, or a quick drag ends before its first move is heard of. `src/ui/controls.ts` reads them all (`getCoalescedEvents`). Don't count on a move for every few pixels.
-- **The view slides and zooms. It never turns.** The mice's player simply sits on the other side of the table.
+- **The view slides and zooms. The player never turns it.** It turns by itself with the distance (`turn` and `pitch` in `src/ui/camera.ts`): near, it is low and stands where the half past four is on a clock; furthest away it is high and at six. At most two thirds of the width of the board can be seen. The mice's player sits on the other side of the table.
+- **Zoomed out it is an overview** (`overview` in the camera, 0 to 1). The grain of the snow, the lines between the hexes and the real shadows fade, and round shadows take their place, so that nothing has to be drawn again for the shadows. Whatever changes with the distance has to fade: nobody should see it happen. Time runs slowly there too (`high`).
+- **What is far away is drawn with fewer corners, what is out of sight isn't drawn.** `put` in the renderer sees to both. The simpler shape of a figure is made by the same code as the full one, with `coarse` set in the `Builder` (`src/gfx/kit.ts`), which leaves out small things. A new shape gets one with `far` in `src/gfx/library.ts`. Look at it: something made of many small pieces, like a striped cane, would be gone.
 - **The enemy is hidden until the start** (`seen` in `src/view/stage.ts`). Whatever draws or names squads has to ask it first.
 - **The picture gets coarser when a screen can't keep up**, most likely when zoomed out. Only `size` in `src/app/loop.ts` changes the canvas, right before a frame is drawn: a new size wipes it, and after drawing that would show as a black flash.
 - **Always sideways on a phone.** `src/app/sideways.ts` puts the game in a frame that lies on its side when the phone is held upright. `window.game` is then in the frame. A browser check that wants the game itself on a touch screen sets `self.name='sideways'` before the page loads.
@@ -62,7 +64,7 @@ You need Node 22.18 or newer. Run `npm install` once; only `test` and `duel` wor
 
 | Command | What it checks | When |
 | --- | --- | --- |
-| `npm test` | The map, marching, fighting, shooting, morale, whole battles, a newcomer's battle, saves and old links. A few seconds. | Always |
+| `npm test` | The map, marching, fighting, shooting, morale, whole battles, a newcomer's battle, saves and old links, the camera. A few seconds. | Always |
 | `npm run smoke` | The game opens in a real browser, and a battle runs from placing the squads to its end, with no errors in the console and no black frame when the picture is made coarser. Under a minute. | Always |
 | `npm run share` | An old link and an old save still work. Under a minute. | Always |
 | `npm run typecheck` | Wrong names, mismatched arguments and forgotten empty cases, in all of `src`. A few seconds. | Always |

@@ -37,7 +37,9 @@ export function ground(b: Builder) {
     const col = TONE[GROUND[c]],
       // Only slopes need many small pieces.
       N = [0, 1, 2, 3, 4, 5].some((k) => height(mx + corner(k, R)[0], mz + corner(k, R)[1]) > 0.004)
-        ? 4
+        ? b.coarse
+          ? 2
+          : 4
         : 1;
     for (let k = 0; k < 6; k++) {
       const p = corner(k, R),
@@ -80,7 +82,7 @@ export function ground(b: Builder) {
 export function conifer(b: Builder, r: Rand, h: number, { lights = false } = {}) {
   const tiers = h > 1.5 ? 5 : 4,
     w = h * 0.32,
-    seg = 12,
+    seg = b.coarse ? 8 : 12,
     spin = r() * TAU,
     green = mix(mix('#1f5a43', '#3f7d4d', r() * 0.7), '#2b6a6b', r() * 0.4);
   b.cyl(0, -0.05, 0, h * 0.05, h * 0.04, h * 0.28 + 0.05, 6, WOOD, B);
@@ -103,7 +105,7 @@ export function conifer(b: Builder, r: Rand, h: number, { lights = false } = {})
         nc,
         [(na[0] + nc[0]) / 2, 0.8, (na[2] + nc[2]) / 2],
       ]);
-      b.tri(pa, pc, [0, y0 + h * 0.03, 0], mix(green, '#0c2a24', 0.6), B);
+      if (!b.coarse) b.tri(pa, pc, [0, y0 + h * 0.03, 0], mix(green, '#0c2a24', 0.6), B);
       const s = 0.4,
         lie = (p: Vec3, j: number): Vec3 => {
           const g = 0.8 - (j % 2) * 0.13;
@@ -164,12 +166,13 @@ export function crag(b: Builder, r: Rand) {
           return [x + Math.cos(a) * k, y * h * (0.93 + r() * 0.14) - 0.03, z + Math.sin(a) * k];
         }),
       );
-    for (let k = 0; k < rings.length - 1; k++)
+    const up = b.coarse ? 2 : 1;
+    for (let k = 0; k < rings.length - 1; k += up)
       for (let i = 0; i < seg; i++) {
         const j = (i + 1) % seg,
           col = mix('#6d6a7a', '#8d8894', r());
-        b.tri(p[k][i], p[k][j], p[k + 1][j], col, MAT.rock);
-        b.tri(p[k][i], p[k + 1][j], p[k + 1][i], col, MAT.rock);
+        b.tri(p[k][i], p[k][j], p[k + up][j], col, MAT.rock);
+        b.tri(p[k][i], p[k + up][j], p[k + up][i], col, MAT.rock);
       }
   }
 }

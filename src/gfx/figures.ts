@@ -230,14 +230,18 @@ export const FIGURES: Record<string, (b: Builder) => void> = {
       });
       const x = -0.165,
         z = 0.045;
-      for (let i = 0; i < 13; i++)
-        b.cyl(x, 0.06 + i * 0.07, z, 0.019, 0.019, 0.07, 7, i % 2 ? '#e2332a' : W, B);
+      // From far away the stripes are longer, as the small ones can't be told apart.
+      const n = b.coarse ? 5 : 13,
+        long = 0.91 / n,
+        bend = b.coarse ? 2 : 6;
+      for (let i = 0; i < n; i++)
+        b.cyl(x, 0.06 + i * long, z, 0.019, 0.019, long, 7, i % 2 ? '#e2332a' : W, B);
       let p: Vec3 = [x, 0.97, z];
-      for (let i = 1; i <= 6; i++) {
-        const a = (i / 6) * Math.PI * 1.05,
-          n: Vec3 = [x, 0.97 + Math.sin(a) * 0.075, z + 0.07 - Math.cos(a) * 0.07];
-        b.bar(p, n, 0.036, i % 2 ? '#e2332a' : W, B);
-        p = n;
+      for (let i = 1; i <= bend; i++) {
+        const a = (i / bend) * Math.PI * 1.05,
+          q: Vec3 = [x, 0.97 + Math.sin(a) * 0.075, z + 0.07 - Math.cos(a) * 0.07];
+        b.bar(p, q, 0.036, i % 2 ? '#e2332a' : W, B);
+        p = q;
       }
     });
   },

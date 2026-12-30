@@ -190,8 +190,8 @@ export class Controls {
     if (this.pinch && this.touches.size === 2) {
       const now = this.between(),
         k = this.scale();
-      c.zoom(this.pinch.d / now.d);
-      c.slide(-(now.m[0] - this.pinch.m[0]) * k, -(now.m[1] - this.pinch.m[1]) * k * 1.2);
+      c.zoom(this.pinch.d / now.d, this.spot(this.pinch.m));
+      c.slide(-(now.m[0] - this.pinch.m[0]) * k, -(now.m[1] - this.pinch.m[1]) * k * c.steep);
       this.pinch = now;
       return;
     }
@@ -208,7 +208,7 @@ export class Controls {
     P.last = at;
     if (P.kind === 'pan') {
       const k = this.scale();
-      c.slide(-dx * k, -dy * k * 1.25);
+      c.slide(-dx * k, -dy * k * c.steep);
       c.now.x = c.want.x;
       c.now.z = c.want.z;
     } else if (P.kind === 'piece') {

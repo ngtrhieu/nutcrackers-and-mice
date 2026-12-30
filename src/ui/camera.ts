@@ -1,14 +1,19 @@
-// The camera on its invisible stalk. Far away it looks down on a board; come close and it stoops to the figures' height.
-import { lens, rayOf, project, type Lens } from '../gfx/renderer.ts';
+// The camera on its invisible stalk. Far away it looks down on the board from the player's own side. Come close, and it stoops to
+// the figures' height and swings round to the right, to where the four and the five are on a clock.
+import { FOV, lens, rayOf, project, type Lens } from '../gfx/renderer.ts';
 import type { Point } from '../sim/types.ts';
 import { HALF_W, HALF_H, smooth } from '../sim/map.ts';
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)),
   lerp = (a: number, b: number, t: number) => a + (b - a) * t,
   NEAREST = 6,
-  FURTHEST = 95;
+  /** How much of the width of the board can be seen at most. */
+  WIDEST = 2 / 3,
+  /** How far it swings round when it is near: an eighth of a turn. */
+  SWING = Math.PI / 4;
 /** Where something is on the screen, and how far away it is. */
 export type ScreenPoint = [x: number, y: number, depth: number];
-type View = { x: number; z: number; yaw: number; tilt: number; dist: number };
+/** `yaw` is whose side of the table it is on. The swing comes on top of it. */
+export type View = { x: number; z: number; yaw: number; tilt: number; dist: number };
 type Ground = (x: number, z: number) => number;
 
 export class Camera {
@@ -20,6 +25,8 @@ export class Camera {
   lean: number;
   speed: number;
   y?: number;
+  /** Zoomed out for an overview. */
+  high: boolean;
   lens!: Lens;
 
   constructor() {
@@ -29,38 +36,79 @@ export class Camera {
     this.jolt = 0;
     this.lean = 0;
     this.speed = 9;
+    this.high = false;
+  }
+  /** As far away as it goes. */
+  get furthest() {
+    const tan = Math.tan((FOV * Math.PI) / 360);
+    return clamp((WIDEST * HALF_W) / (tan * Math.max(1, this.aspect)), 40, 90);
+  }
+  /** 1 when so much of the board is in sight that nobody looks at the figures any more. In between, their detail fades. */
+  get overview() {
+    return smooth(0.6, 0.8, this.now.dist / this.furthest);
+  }
+  /** Where the player usually looks from. */
+  get usual() {
+    return this.furthest * 0.57;
   }
   pitch(c: View) {
-    return clamp(lerp(0.4, 1.04, smooth(5, 32, c.dist)) + c.tilt, 0.16, 1.45);
+    return clamp(lerp(0.4, 1.2, smooth(5, this.furthest, c.dist)) + c.tilt, 0.16, 1.45);
+  }
+  /** Which way it looks. */
+  turn(c: View) {
+    return c.yaw + SWING * (1 - smooth(14, this.furthest, c.dist));
+  }
+  /** How much further the snow goes up the screen than across it, for a finger that moves as far. */
+  get steep() {
+    return 1 / Math.max(0.5, Math.sin(this.pitch(this.now)));
+  }
+  sight(c: View, y = 0.3) {
+    const narrow = this.aspect < 1 ? lerp(1.35, 1, this.aspect) : 1;
+    return lens({
+      x: c.x,
+      y,
+      z: c.z,
+      yaw: this.turn(c),
+      pitch: this.pitch(c),
+      dist: c.dist * narrow * (1 - this.lean),
+      aspect: this.aspect,
+    });
   }
   go(o: Partial<View>, snap = false) {
     Object.assign(this.want, o);
-    if (snap) Object.assign(this.now, this.want);
     this.limit();
+    if (snap) Object.assign(this.now, this.want);
   }
   limit() {
     const w = this.want;
-    w.dist = clamp(w.dist, NEAREST, FURTHEST);
+    w.dist = clamp(w.dist, NEAREST, this.furthest);
     w.x = clamp(w.x, -HALF_W, HALF_W);
     w.z = clamp(w.z, -HALF_H, HALF_H + 4);
     w.tilt = clamp(w.tilt, -0.5, 0.45);
   }
   slide(dx: number, dz: number) {
     const w = this.want,
-      c = Math.cos(w.yaw),
-      s = Math.sin(w.yaw);
+      yaw = this.turn(this.now),
+      c = Math.cos(yaw),
+      s = Math.sin(yaw);
     w.x += dx * c + dz * s;
     w.z += dz * c - dx * s;
     this.limit();
   } // right and towards you, as seen
+  /** Closer or further. The snow at `at` stays where it is on the screen, though the view swings round. */
   zoom(k: number, at?: Point | null) {
     const w = this.want,
-      before = w.dist;
-    w.dist = clamp(w.dist * k, NEAREST, FURTHEST);
-    if (at) {
-      const f = 1 - w.dist / before;
-      w.x += (at[0] - w.x) * f;
-      w.z += (at[1] - w.z) * f;
+      y = this.y ?? 0.3,
+      spot = at && project(this.sight(w, y), at[0], y, at[1]);
+    w.dist = clamp(w.dist * k, NEAREST, this.furthest);
+    if (at && spot) {
+      const c = this.sight(w, y),
+        d = rayOf(c, spot[0], spot[1]),
+        t = (y - c.pos[1]) / d[1];
+      if (d[1] < -0.05) {
+        w.x += at[0] - c.pos[0] - d[0] * t;
+        w.z += at[1] - c.pos[2] - d[2] * t;
+      }
     }
     this.limit();
   }
@@ -70,20 +118,18 @@ export class Camera {
       n = this.now,
       w = this.want;
     for (const i of ['x', 'z', 'yaw', 'tilt', 'dist'] as const) n[i] += (w[i] - n[i]) * k;
+    // It takes a little more to begin than to end, so that it doesn't flicker in between.
+    this.high = n.dist / this.furthest > (this.high ? 0.78 : 0.85);
     const y = 0.3 + (height ? height(n.x, n.z) : 0) * smooth(16, 5, n.dist),
       t = performance.now() / 1000,
       j = shake * 0.012 * n.dist;
     this.y = this.y === undefined ? y : this.y + (y - this.y) * k;
-    const narrow = aspect < 1 ? lerp(1.35, 1, aspect) : 1;
-    this.lens = lens({
+    const seen = {
+      ...n,
       x: n.x + Math.sin(t * 61) * j,
-      y: this.y + Math.sin(t * 73) * j,
       z: n.z + Math.cos(t * 67) * j,
-      yaw: n.yaw,
-      pitch: this.pitch(n),
-      dist: n.dist * narrow * (1 - this.lean),
-      aspect,
-    });
+    };
+    this.lens = this.sight(seen, this.y + Math.sin(t * 73) * j);
     return this.lens;
   }
   ground(px: number, py: number, w: number, h: number, height: Ground): Point | null {

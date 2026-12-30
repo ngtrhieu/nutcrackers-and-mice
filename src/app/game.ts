@@ -86,6 +86,9 @@ export class Game {
   holding() {
     return this.controls.press?.kind === 'piece' || this.hud.squads.held;
   }
+  surveying() {
+    return this.cam.high;
+  }
   // ---------- which screen ----------
   show(state: State) {
     this.state = state;
@@ -153,13 +156,14 @@ export class Game {
     this.cam.go(this.lines());
     this.audio.play('march', true);
   }
-  /** Before the start all rows the player can use, then the player's army and some of the snow in front of it. */
+  /** Before the start all rows the player can use, then the player's army, clear of the cards. */
   lines() {
     const back = this.you ? -1 : 1,
       mine = this.world.mine(this.you).filter((s) => s.mode !== 'rout');
-    if (!this.world.started || !mine.length) return { x: 0, z: (HALF_H - 9.5) * back, dist: 33 };
+    if (!this.world.started || !mine.length)
+      return { x: 0, z: (HALF_H - 13.3) * back, dist: this.cam.usual };
     const mean = (k: 'x' | 'z') => mine.reduce((sum, s) => sum + s[k], 0) / mine.length;
-    return { x: mean('x'), z: mean('z') - 2.4 * back, dist: 33 };
+    return { x: mean('x'), z: mean('z') + 1 * back, dist: this.cam.usual };
   }
   /** The squads are where the player wants them. */
   begin() {

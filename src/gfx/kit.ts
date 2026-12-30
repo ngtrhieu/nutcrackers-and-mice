@@ -76,8 +76,11 @@ export class Builder {
   m: Matrix;
   stack: Matrix[];
   part: number;
+  /** For the same thing seen from far away: whatever is smaller than this is left out, and round things get fewer sides. */
+  coarse: number;
 
-  constructor() {
+  constructor(coarse = 0) {
+    this.coarse = coarse;
     this.d = [];
     this.m = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
     this.stack = [];
@@ -126,7 +129,21 @@ export class Builder {
     ]);
   }
 
+  /** Too small to be seen from as far away as this is made for. */
+  tiny(size: number) {
+    const m = this.m;
+    return (
+      size * Math.max(...[0, 3, 6].map((i) => Math.hypot(m[i], m[i + 1], m[i + 2]))) < this.coarse
+    );
+  }
+  sides(seg: number, least: number) {
+    return this.coarse ? Math.max(least, Math.round(seg * 0.5)) : seg;
+  }
+
   tri(a: Vec3, b: Vec3, c: Vec3, col: Colour, mat = 0, aux: Aux = 0, ns: Vec3[] | null = null) {
+    // Where a round thing comes to a point, half of its triangles have two corners in one place.
+    const same = (p: Vec3, q: Vec3) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-7;
+    if (mat !== MAT.cap && (same(a, b) || same(b, c) || same(a, c))) return this;
     const P = [a, b, c].map((v) => this.p(v));
     const flat = ns ? null : unit(cross(sub(P[1], P[0]), sub(P[2], P[0])));
     const [r, g, bl] = rgb(col);
@@ -190,6 +207,7 @@ export class Builder {
     aux: Aux = 0,
     ry = 0,
   ) {
+    if (this.tiny(Math.max(w, h, d))) return this;
     return this.at(
       x,
       y,
@@ -209,6 +227,7 @@ export class Builder {
   }
   // A square bar between two points.
   bar(a: Vec3, b: Vec3, t: number, col: Colour, mat = 0, aux: Aux = 0) {
+    if (this.tiny(Math.hypot(...sub(b, a)))) return this;
     const f = unit(sub(b, a)),
       up: Vec3 = Math.abs(f[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0];
     const r = unit(cross(f, up)),
@@ -241,6 +260,14 @@ export class Builder {
     aux: Aux = 0,
     { smooth = true, stripes = null, from = 0, to = TAU }: LatheOptions = {},
   ) {
+    const high = profile.map((p) => p[1]);
+    if (
+      this.tiny(
+        Math.max(2 * Math.max(...profile.map((p) => p[0])), Math.max(...high) - Math.min(...high)),
+      )
+    )
+      return this;
+    if (!stripes) seg = this.sides(seg, 5);
     for (let k = 0; k < profile.length - 1; k++) {
       const [r0, y0] = profile[k],
         [r1, y1] = profile[k + 1];
@@ -300,6 +327,8 @@ export class Builder {
     seg = 10,
     squash = 1,
   ) {
+    if (this.tiny(2 * r * Math.max(1, squash))) return this;
+    seg = this.sides(seg, 5);
     const rows = Math.max(3, seg >> 1),
       v = (i: number, j: number): Vec3 => {
         const a = (i / seg) * TAU,
@@ -322,6 +351,7 @@ export class Builder {
   }
   gem(x: number, y: number, z: number, r: number, col: Colour, mat = 0, aux: Aux = 0) {
     // the cheapest thing that still reads as a bulb
+    if (this.tiny(2 * r)) return this;
     const e: Vec3[] = [
       [r, 0, 0],
       [0, 0, r],
@@ -337,6 +367,7 @@ export class Builder {
     );
   }
   star(x: number, y: number, z: number, r: number, col: Colour, mat = 0, aux: Aux = 0, ry = 0) {
+    if (this.tiny(2 * r)) return this;
     return this.at(
       x,
       y,

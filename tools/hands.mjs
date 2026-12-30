@@ -229,7 +229,20 @@ async function battle(touch) {
       ]);
     await T('touchEnd', []);
     await is('two fingers zoom', 'game.cam.want.dist < 24');
-    check(`${who} and turn nothing`, (await E('game.cam.want.yaw')) === 0);
+    await T('touchStart', [[cx - 150, cy]]);
+    await T('touchStart', [
+      [cx - 150, cy],
+      [cx + 150, cy],
+    ]);
+    for (let k = 1; k <= 6; k++)
+      await T('touchMove', [
+        [cx - 150 + k * 23, cy],
+        [cx + 150 - k * 23, cy],
+      ]);
+    await T('touchEnd', []);
+    await is('and out again, up to an end', 'game.cam.want.dist === game.cam.furthest');
+    await is('from where the view is straight', 'Math.abs(game.cam.turn(game.cam.now)) < .02');
+    await is('and time runs slowly', 'game.tempo.slow && game.tempo.factor === .1');
   } else {
     await p.send('Input.dispatchMouseEvent', {
       type: 'mouseWheel',

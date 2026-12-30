@@ -18,7 +18,8 @@ export class Hearing {
     const c = this.g.cam.now,
       d = Math.hypot(x - c.x, z - c.z),
       near = clamp(1.25 - d / (8 + c.dist * 0.9), 0, 1) * clamp(1.25 - c.dist / 75, 0.35, 1) * k,
-      r = (x - c.x) * Math.cos(c.yaw) - (z - c.z) * Math.sin(c.yaw);
+      yaw = this.g.cam.turn(c),
+      r = (x - c.x) * Math.cos(yaw) - (z - c.z) * Math.sin(yaw);
     this.g.audio.sound(
       name,
       this.g.state === 'title' ? near * 0.25 : near,

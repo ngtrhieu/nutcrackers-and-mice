@@ -13,6 +13,8 @@ export class Loop {
   /** How sharp the picture is. It drops when the screen can't keep up. */
   scale: number;
   slowness: number;
+  /** How far away the camera was when the picture last got coarser. */
+  heavy: number;
   /** How far the dark at the edges has closed in, 0 to 1. It says that time runs slowly. */
   trance: number;
   since?: number;
@@ -22,6 +24,7 @@ export class Loop {
     this.acc = 0;
     this.scale = 1;
     this.slowness = 16;
+    this.heavy = 1;
     this.trance = 0;
   }
   run() {
@@ -96,18 +99,21 @@ export class Loop {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches,
       slow = run && g.state === 'play' && w.started && !w.over && g.tempo.slow;
     if (still) g.stage.shake = 0;
-    this.trance += ((slow ? 1 : 0) - this.trance) * (1 - Math.exp(-dt * 9));
+    // An overview is for looking at the edges too, so they darken less.
+    this.trance += ((slow ? (g.holding() ? 1 : 0.5) : 0) - this.trance) * (1 - Math.exp(-dt * 9));
     if (this.trance < 0.004) this.trance = 0;
-    g.cam.lean = still ? 0 : this.trance * 0.05; // short, or the hexes would slide away under the finger
+    g.cam.lean = still ? 0 : this.trance * 0.05 * (1 - g.cam.overview); // short, or the hexes would slide away under the finger
     g.stage.update(dt, rate);
     const view = g.cam.update(dt, innerWidth / innerHeight, g.stage.shake, height),
-      scene = g.stage.fill(alpha),
-      near = clamp((26 - g.cam.now.dist) / 20, 0, 1);
+      near = clamp((26 - g.cam.now.dist) / 20, 0, 1),
+      sharp = clamp((36 - g.cam.now.dist) / 8, 0, 1); // from far away everything is sharp, and that is cheaper
     this.size();
+    g.gfx.aim(view, g.state === 'title' ? 0 : g.cam.overview);
+    const scene = g.stage.fill(alpha);
     g.gfx.draw(
       {
         ...scene,
-        lensing: g.state === 'title' ? 0.8 : 0.22 + near * 0.45,
+        lensing: g.state === 'title' ? 0.8 : 0.22 * sharp + near * 0.45,
         trance: this.trance,
         glint: still ? 0 : 1,
       },
@@ -117,11 +123,23 @@ export class Loop {
     this.slowness += (real * 1000 - this.slowness) * 0.03;
     this.since = (this.since ?? 0) + dt;
     if (this.since > 3 && !document.hidden) {
+      const dist = g.cam.now.dist;
       if (this.slowness > 27 && this.scale > 0.5) {
         this.scale = Math.max(0.5, this.scale * 0.84);
         this.since = 0;
+        this.heavy = dist;
+      } else if (
+        this.slowness < 20 &&
+        (this.scale < 1 || !g.gfx.dofOn) &&
+        Math.abs(Math.log(dist / this.heavy)) > 0.35
+      ) {
+        // It was too much from another distance. From here there may be room for a sharper picture again.
+        if (g.gfx.dofOn) this.scale = Math.min(1, this.scale / 0.84);
+        g.gfx.dofOn = true;
+        this.since = 1.5;
       } else if (this.scale <= 0.6 && this.slowness > 30 && g.gfx.dofOn) {
         g.gfx.dofOn = false;
+        this.heavy = dist;
         this.since = 0;
       }
     }
