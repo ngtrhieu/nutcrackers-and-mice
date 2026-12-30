@@ -27,6 +27,8 @@ export interface Unit {
   health: number;
   /** Damage a second in a close fight. */
   strike: number;
+  /** Seconds from one of its blows to the next. A blow is worth all of them: `strike` counts for one second. */
+  every: number;
   /** Hexes a second. */
   speed: number;
   /** The most morale it can have. */
@@ -114,6 +116,8 @@ export interface Squad extends Spot {
 
   /** It goes back a step or two and keeps its face to the enemy. */
   backs: boolean;
+  /** When it can strike again. */
+  strikes: number;
   /** How many hexes it has run. */
   run: number;
   /** How strong its charge was, 0 to 1, and when it hit. */
@@ -170,6 +174,7 @@ interface EventMap {
   volley: At & { id: number; type: UnitKey; volley: Volley };
   land: At & { type: UnitKey };
   hurt: At & { id: number; shot: boolean };
+  strike: At & { id: number };
   impact: At & { id: number; strength: number; braced: boolean };
   leave: At & { id: number };
   break: At & { id: number; type: UnitKey; lost: boolean };

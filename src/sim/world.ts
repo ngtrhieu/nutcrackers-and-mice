@@ -146,6 +146,7 @@ export class World {
       forming: 0,
       next: form,
       backs: false,
+      strikes: 0,
       run: 0,
       charge: 0,
       chargeAt: -99,

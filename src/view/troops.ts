@@ -3,7 +3,7 @@
 import { arriving, pace as speed, swing, turning } from '../sim/march.ts';
 import { MIDDLE, W, angleOf, forward, rightOf, turnTo } from '../sim/map.ts';
 import type { Cell, Form, Point, Squad } from '../sim/types.ts';
-import type { World } from '../sim/world.ts';
+import { DT, type World } from '../sim/world.ts';
 
 /** One figure. */
 export interface Fig {
@@ -52,9 +52,7 @@ const X = Math.random,
   lerp = (a: number, b: number, t: number) => a + (b - a) * t,
   clamp = (v: number) => Math.min(1, Math.max(0, v)),
   /** Seconds to fall in with the others on the march. */
-  FALLS_IN = 1.5,
-  /** Seconds between two blows of a figure. */
-  BEAT = 1.1;
+  FALLS_IN = 1.5;
 
 /** Files across, and the room for each figure, in a compact squad and in a line. */
 const RANKS: Record<string, { cols: number; gap: number; wide: number; far: number }> = {
@@ -187,7 +185,11 @@ export class Troops {
       // Round a corner the shape turns as a whole: the outer ones hurry, the inner ones wait. It turns no faster than that, or the
       // inner ones would have to go backwards.
       const by = turnTo(t.dir, s.face) * (carried ? 1 : 1 - Math.exp(-go * 9)),
-        most = s.into === null || s.mode === 'rout' ? Infinity : ((s.u.speed * W) / t.wide) * go;
+        most =
+          s.into === null || s.mode === 'rout'
+            ? Infinity
+            : (Math.max(s.u.speed * W * 0.3, Math.hypot(s.x - s.px, s.z - s.pz) / DT) / t.wide) *
+              go;
       t.dir += Math.max(-most, Math.min(most, by));
       while (t.figs.length > n) {
         // Whoever falls stood near the enemy.
@@ -298,12 +300,17 @@ export class Troops {
           // Straight back they go without turning round, if it is only a step or two.
           turn = turnTo(f.dir, !end && Math.abs(turnTo(own, to)) > 2.4 ? own : to);
         f.dir += turn * (carried ? 1 : 1 - Math.exp(-go * 10));
-        if (go && foe && s.mode === 'fight') {
-          const near = i < RANKS[s.type].cols * 2 || s.form === 'scattered';
-          if (near && w.time - f.act > BEAT * (0.75 + f.seed * 0.5) && X() < go * 4) f.act = w.time;
-        }
       });
     }
+  }
+  /** The front ranks of this squad strike, not quite at once. */
+  strike(id: number, now: number) {
+    const t = this.by.get(id);
+    if (!t) return;
+    const near = t.s.form === 'scattered' ? Infinity : RANKS[t.s.type].cols * 2;
+    t.figs.forEach((f, i) => {
+      if (i < near) f.act = now + f.seed * 0.45;
+    });
   }
   /** Everybody of this squad shoots, not quite at once. */
   shoot(id: number, now: number) {

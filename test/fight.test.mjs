@@ -58,26 +58,76 @@ test('compact takes less in a close fight than scattered, and strikes back harde
   assert.ok(compact[0] < scattered[0]);
   assert.ok(compact[1] > scattered[1]);
 });
-test('leaving a fight costs a blow and takes a while; riders get off lightly', () => {
+/** The blows of one squad in this time: when they landed, and what each of them cost the other one. */
+const blows = (w, s, on, secs) => {
+  const out = [];
+  for (let i = 0; i < secs * 20; i++) {
+    const before = on.health;
+    w.events.length = 0;
+    w.step();
+    if (w.events.some((e) => e.k === 'strike' && e.id === s.id))
+      out.push({ t: w.time, cost: before - on.health });
+  }
+  return out;
+};
+test('a squad strikes, waits, and strikes again', () => {
+  const w = world([0, 'guard', HERE], [1, 'guard', AHEAD, { dir: 0 }]),
+    [s, q] = w.squads,
+    all = blows(w, s, q, 10);
+  assert.ok(all.length >= 6 && all.length <= 7, `${all.length} blows`);
+  for (let i = 1; i < all.length; i++)
+    assert.ok(Math.abs(all[i].t - all[i - 1].t - s.u.every) < 0.06);
+  assert.ok(all.every((b) => b.cost > 0));
+  // Going away and coming back doesn't make it any faster.
+  const next = s.strikes;
+  w.go(s, at(4, 15));
+  assert.equal(s.strikes, next);
+});
+test('whoever is left goes on striking as before, until the other one is out of reach', () => {
   const out = (type) => {
     const w = world([0, type, HERE], [1, 'guard', AHEAD, { dir: 0 }]),
-      s = w.squads[0];
+      [s, q] = w.squads;
     s.cycle = false;
-    run(w, 3);
-    const before = s.health;
+    const before = blows(w, q, s, 3).at(-1).t;
     assert.equal(w.go(s, at(4, 15)), null);
-    w.step();
-    const blow = before - s.health;
-    run(w, 1);
+    const health = s.health,
+      all = blows(w, q, s, 1);
     const still = s.cell === HERE && s.into === null;
-    run(w, 14);
+    all.push(...blows(w, q, s, 14));
     assert.ok(far(s.cell, HERE) >= 3, `${type} got away`);
-    return { blow, still };
+    assert.ok(all.length, `${type} was struck on its way out`);
+    // It never missed a beat, and stopped when nobody was there any more.
+    [before, ...all.map((b) => b.t)].reduce((a, b) => {
+      assert.ok(Math.abs(b - a - q.u.every) < 0.06, `${type}: ${b - a}`);
+      return b;
+    });
+    assert.ok(all.at(-1).t < 9);
+    return { n: all.length, cost: health - s.health, still };
   };
   const foot = out('guard'),
     horse = out('rider');
-  assert.ok(foot.blow > horse.blow * 2);
+  assert.ok(foot.n > horse.n, `${foot.n} and ${horse.n}`);
   assert.ok(foot.still && !horse.still);
+});
+test('told to strike at another one next to it, a squad turns there, and the first one goes on', () => {
+  // The second one stands at its side, where it can't strike.
+  const w = world(
+      [0, 'guard', HERE, { dir: 3 }],
+      [1, 'guard', AHEAD, { dir: 0 }],
+      [1, 'pike', NEAR[HERE][1], { dir: 4 }],
+    ),
+    [s, a, b] = w.squads;
+  w.attack(s, a.id);
+  run(w, 3);
+  assert.equal(s.foe, a.id);
+  assert.equal(lost(b), 0);
+  assert.equal(w.attack(s, b.id), null);
+  assert.equal(s.leaving, 0, 'it doesn’t have to get away for that');
+  const beat = blows(w, a, s, 8);
+  assert.equal(s.foe, b.id);
+  assert.ok(lost(b) > 0);
+  assert.equal(s.cell, HERE);
+  assert.ok(beat.length >= 4);
 });
 test('who is surrounded can’t leave, and a cannon never can', () => {
   const w = world(

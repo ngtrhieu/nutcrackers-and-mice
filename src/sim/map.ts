@@ -196,10 +196,10 @@ export function height(x: number, z: number) {
 }
 
 // ---------- the way ----------
-const best = new Float32Array(COUNT),
-  back = new Int32Array(COUNT);
+const best = new Float64Array(COUNT);
 /** The cheapest way from a hex to one that will do, without the hex it starts in. Null if there is none.
- * `cost` is what it takes to enter a hex; Infinity if it can't be entered. `extra` is added at the end of the way. */
+ * `cost` is what it takes to enter a hex; Infinity if it can't be entered. `extra` is added at the end of the way. Of all the ways
+ * that cost the same, and between hexes there are many, it is the one nearest to a straight line. */
 export function way(
   from: Cell,
   cost: (c: Cell) => number,
@@ -209,7 +209,6 @@ export function way(
 ): Cell[] | null {
   best.fill(Infinity);
   best[from] = 0;
-  back[from] = -1;
   // Few hexes, so a plain list of what to look at next is quick enough.
   const todo: Cell[] = [from],
     done = new Uint8Array(COUNT);
@@ -234,13 +233,27 @@ export function way(
       const v = best[c] + cost(n);
       if (v < best[n] - 1e-6) {
         best[n] = v;
-        back[n] = c;
         todo.push(n);
       }
     }
   }
   if (end < 0) return null;
   const out: Cell[] = [];
-  for (let c = end; c !== from; c = back[c]) out.push(c);
+  const [ax, az] = MIDDLE[from],
+    [bx, bz] = MIDDLE[end],
+    long = Math.hypot(bx - ax, bz - az) || 1,
+    aside = (c: Cell) =>
+      Math.abs((MIDDLE[c][0] - ax) * (bz - az) - (MIDDLE[c][1] - az) * (bx - ax)) / long;
+  for (let c = end; c !== from;) {
+    out.push(c);
+    const before = best[c] - cost(c);
+    let next = -1;
+    for (let i = 0; i < 6; i++) {
+      const n = NEAR[c][side ? (8 - i) % 6 : i];
+      if (n < 0 || !done[n] || Math.abs(best[n] - before) > 1e-5) continue;
+      if (next < 0 || aside(n) < aside(next) - 1e-6) next = n;
+    }
+    c = next;
+  }
   return out.reverse();
 }

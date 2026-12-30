@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { far, GROUND, isHome, MIDDLE, NEAR, toward, turnTo, W } from '../src/sim/map.ts';
-import { arriving } from '../src/sim/march.ts';
+import { arriving, reach } from '../src/sim/march.ts';
 import { World } from '../src/sim/world.ts';
 import { at, run, world } from './help.mjs';
 
@@ -160,4 +160,44 @@ test('a place that is taken on the way there is given up at once, not on arrival
     return !s.order;
   });
   assert.equal(s.cell, to);
+});
+test('whoever attacks takes the shortest way, and the straightest of those, riders too', () => {
+  for (const type of ['rider', 'guard'])
+    for (const [row, col] of [
+      [-8, 0],
+      [-6, 5],
+      [-7, -6],
+      [2, 9],
+      [8, 3],
+    ])
+      for (const dir of [0, 2, 3]) {
+        const w = world([0, type, at(0, 0), { dir: 3 }], [1, 'gun', at(row, col), { dir }]),
+          [s, t] = w.squads,
+          p = reach(w, s, t),
+          [ax, az] = MIDDLE[s.cell],
+          [bx, bz] = MIDDLE[t.cell],
+          long = Math.hypot(bx - ax, bz - az);
+        assert.equal(p.length, far(s.cell, t.cell) - 1);
+        for (const c of p) {
+          const [x, z] = MIDDLE[c],
+            aside = Math.abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / long;
+          assert.ok(aside < W * 0.75, `${type} to ${row} ${col}: ${aside} beside the line`);
+        }
+      }
+});
+test('the way of one army is the mirror of the other’s', () => {
+  const flip = (c) => {
+    const [x, z] = MIDDLE[c];
+    return MIDDLE.findIndex(([a, b]) => Math.hypot(a - x, b + z) < 0.01);
+  };
+  for (const [row, col] of [
+    [-8, 0],
+    [-6, 5],
+    [-7, -6],
+    [-9, 3],
+  ]) {
+    const a = world([0, 'rider', at(0, 0)], [1, 'gun', at(row, col)]),
+      b = world([1, 'rider', at(0, 0)], [0, 'gun', flip(at(row, col))]);
+    assert.deepEqual(reach(a, ...a.squads).map(flip), reach(b, ...b.squads));
+  }
 });

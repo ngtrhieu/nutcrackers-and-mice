@@ -358,7 +358,8 @@ export class Stage {
             ? { speed: 0.8, size: 0.05 }
             : { col: [3, 2.1, 0.8], glow: 1, a: 0, size: 0.045, life: 0.3, speed: 1.8, g: -2 },
         );
-    } else if (e.k === 'volley') this.shoot(e.id, e.type, e.side, e.volley);
+    } else if (e.k === 'strike') this.troops.strike(e.id, this.world.time);
+    else if (e.k === 'volley') this.shoot(e.id, e.type, e.side, e.volley);
     else if (e.k === 'land') {
       if (e.type === 'gun') {
         this.spray(e.x, y + 0.1, e.z, 34, { speed: 3, up: 3.2, size: 0.1, life: 1.1 });

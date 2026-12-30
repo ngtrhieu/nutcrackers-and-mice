@@ -51,14 +51,17 @@ export const route = (w: World, s: Squad, cell: Cell) =>
 /** To where this squad can fight or shoot that one. Empty if it is there already, null if there is no way. */
 export function reach(w: World, s: Squad, t: Squad): Cell[] | null {
   const gun = s.u.shoots,
-    here = s.into ?? s.cell;
+    here = s.into ?? s.cell,
+    // Of two places that are as near, the one more straight ahead.
+    ahead = (c: Cell) =>
+      0.01 * Math.hypot(MIDDLE[c][0] - MIDDLE[here][0], MIDDLE[c][1] - MIDDLE[here][1]);
   if (gun) {
     const d = (c: Cell) => Math.min(...t.cells.map((e) => far(c, e)));
     return way(
       here,
       toll(w, s, t.id),
       (c) => d(c) <= gun.range && d(c) >= gun.least && (c === here || w.room(c, s)),
-      undefined,
+      ahead,
       s.side,
     );
   }
@@ -71,12 +74,7 @@ export function reach(w: World, s: Squad, t: Squad): Cell[] | null {
         t.mode === 'rout' && t.into !== null ? n === t.into : t.cells.includes(n),
       ) &&
       (c === here || w.room(c, s)),
-    // Riders go some way round to get at the side of somebody.
-    (c) => {
-      if (s.type !== 'rider' || t.form === 'scattered') return 0;
-      const off = Math.abs(turnTo(angleOf(t.dir), toward(t.cell, c)));
-      return off < 1.1 ? 2.5 : 0;
-    },
+    ahead,
     s.side,
   );
 }
@@ -204,7 +202,11 @@ function decide(w: World, s: Squad) {
   if (s.slipped.size && now > s.leaving)
     for (const id of s.slipped) {
       const q = w.byId.get(id);
-      if (!q || w.apart(s, q) > 1) s.slipped.delete(id);
+      // Out of reach it is over. It doesn't stop for a blow that came before that.
+      if (!q || w.apart(s, q) > 1) {
+        s.slipped.delete(id);
+        s.by.delete(id);
+      }
     }
   if (o?.kind === 'go') {
     if (s.cell === o.cell && !s.path.length) {
@@ -371,7 +373,10 @@ function aim(w: World, s: Squad): Facing {
     return s.into === null ? s.dir : facing(toward(s.cell, s.path[0] ?? s.into));
   if (w.time < s.leaving) return s.path.length ? lean(s, toward(s.cell, s.path[0])) : s.want;
   if (s.into === null) {
-    // In a fight it can't turn. Struck only from the side or from behind, it can.
+    // Told to strike at somebody next to it, it turns there, whoever else is fighting it.
+    const t = s.order?.kind === 'attack' && !s.u.shoots ? w.byId.get(s.order.target) : null;
+    if (t && t.mode !== 'rout' && joined(s, t)) return meet(s, t);
+    // In a fight it can't turn otherwise. Struck only from the side or from behind, it can.
     if (s.foe) return s.want;
     // Shooters who were told whom to shoot at look there, whoever stands next to them.
     const told = s.u.shoots && s.order?.kind === 'attack',
@@ -463,7 +468,7 @@ export function settle(w: World, s: Squad) {
       ? 'leave'
       : s.forming
         ? 'form'
-        : s.foe || struck(w, s).length
+        : s.foe || (s.into === null && struck(w, s).length)
           ? 'fight'
           : s.into !== null || s.path.length
             ? 'march'

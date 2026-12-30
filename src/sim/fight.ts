@@ -3,7 +3,7 @@ import { FORM, angle } from './forms.ts';
 import { GROUND, NEAR } from './map.ts';
 import { EFFECT, FIT, affect } from './morale.ts';
 import { BONUS } from './units.ts';
-import { DT, type World } from './world.ts';
+import type { World } from './world.ts';
 import type { Angle, Squad } from './types.ts';
 
 const HARDER: Record<Angle, number> = { front: 1, any: 1, flank: 1.3, rear: 1.6 };
@@ -15,7 +15,7 @@ const FADES = 8;
 /** Do these two stand next to each other? */
 export const joined = (a: Squad, b: Squad) =>
   a.cells.some((c) => NEAR[c].some((n) => n >= 0 && b.cells.includes(n)));
-/** The enemies that are striking this squad right now. */
+/** The enemies that are fighting this squad right now, also between two of their blows. */
 export const struck = (w: World, s: Squad) => {
   const out: Squad[] = [];
   for (const [id, t] of s.by) {
@@ -36,7 +36,7 @@ function force(w: World, s: Squad) {
 }
 /** From where `s` stands to `t`. The worst of all the hexes where they touch. */
 function from(s: Squad, t: Squad): Angle {
-  if (t.mode === 'rout' || t.leaving) return 'rear';
+  if (t.mode === 'rout') return 'rear';
   let out: Angle = t.form === 'scattered' ? 'any' : 'rear';
   if (out === 'any') return out;
   for (const c of t.cells)
@@ -49,6 +49,8 @@ function from(s: Squad, t: Squad): Angle {
 }
 const armour = (t: Squad) => (t.mode === 'rout' ? 1 : FORM[t.form].hurt);
 
+/** Every squad fights for itself: it strikes, waits, and strikes again, at whoever is in reach in front of it. What the other one is
+ * doing, whether it fights back, turns, leaves or runs, makes no difference to that. Only how it stands does, when the blow lands. */
 export function fights(w: World, s: Squad) {
   if (s.leaving && w.time >= s.leaving) s.leaving = 0;
   // Whoever hunts somebody who runs strikes on the way, as soon as it has caught up.
@@ -56,7 +58,7 @@ export function fights(w: World, s: Squad) {
   if (prey?.mode === 'rout' && !s.u.shoots && !s.leaving && !s.forming && !struck(w, s).length)
     if (w.apart(s, prey) <= 1) {
       s.foe = 0;
-      blow(w, s, prey, 1);
+      strike(w, s, [prey], 1);
       return;
     }
   if (s.mode === 'rout' || s.into !== null || s.leaving || s.forming) {
@@ -80,7 +82,7 @@ export function fights(w: World, s: Squad) {
       const side = angle(s.form, s.dir, k);
       if (side !== 'front' && side !== 'any') return;
       for (const q of w.on[n]) {
-        if (q.side === s.side || q.leaving || !q.cells.includes(n)) continue;
+        if (q.side === s.side || !q.cells.includes(n)) continue;
         const v =
           (q.id === want ? 8 : 0) +
           (q.id === s.foe ? 4 : 0) +
@@ -109,20 +111,25 @@ export function fights(w: World, s: Squad) {
     s.foe = t.id;
     collide(w, s, t);
   }
-  for (const q of blows) blow(w, s, q, share);
+  strike(w, s, blows, share);
 }
-/** One step of striking at `q`, with this share of the squad. */
+/** Strikes if it is time to, with this share of the squad at each of them. In between it still keeps them busy. */
+function strike(w: World, s: Squad, at: Squad[], share: number) {
+  for (const q of at) q.by.set(s.id, w.time);
+  if (w.time < s.strikes) return;
+  s.strikes = w.time + s.u.every;
+  w.say({ k: 'strike', side: s.side, x: s.x, z: s.z, id: s.id });
+  for (const q of at) blow(w, s, q, share);
+}
 function blow(w: World, s: Squad, q: Squad, share: number) {
   const high = (o: Squad) => (GROUND[o.cell] === 'hill' ? 1 : 0),
     a = from(s, q),
     slope = 1 + 0.12 * (high(s) - high(q)),
     woods = s.type === 'rider' && GROUND[q.cell] === 'woods' ? 0.7 : 1,
     good = BONUS[s.type][q.type] ?? 1;
-  w.hit(q, force(w, s) * share * DT * HARDER[a] * slope * woods * armour(q) * good);
-  q.by.set(s.id, w.time);
+  w.hit(q, force(w, s) * s.u.every * share * HARDER[a] * slope * woods * armour(q) * good);
   if (a === 'flank' || a === 'rear') affect(q, 'flanked', EFFECT[a], w.time);
-  if (w.tick % 12 === s.id % 12)
-    w.say({ k: 'hurt', side: q.side, x: q.x, z: q.z, id: q.id, shot: false });
+  w.say({ k: 'hurt', side: q.side, x: q.x, z: q.z, id: q.id, shot: false });
 }
 /** The moment two squads meet, if one of them was running. */
 function collide(w: World, s: Squad, t: Squad) {
@@ -154,26 +161,12 @@ function collide(w: World, s: Squad, t: Squad) {
     braced,
   });
 }
-/** It turns its back and gets away. Everybody who was fighting it gets one last blow. */
+/** It turns and gets away. Whoever was fighting it goes on striking until it is out of reach. */
 export function leave(w: World, s: Squad) {
-  const rider = s.type === 'rider';
-  for (const q of new Set([...struck(w, s), ...w.squads.filter((o) => o.foe === s.id)])) {
-    w.hit(
-      s,
-      q.u.strike *
-        FIT[q.cap] *
-        3 *
-        HARDER.rear *
-        armour(s) *
-        (BONUS[q.type][s.type] ?? 1) *
-        (rider ? 1 / 3 : 1),
-    );
-    s.slipped.add(q.id);
-  }
+  for (const q of w.squads) if (q.foe === s.id || s.by.has(q.id)) s.slipped.add(q.id);
   s.leaving = w.time + (s.u.leave ?? 0);
   s.foe = 0;
   s.run = 0;
-  s.by.clear();
-  affect(s, 'leaving', rider ? EFFECT.slipAway : EFFECT.leave, w.time);
+  affect(s, 'leaving', s.type === 'rider' ? EFFECT.slipAway : EFFECT.leave, w.time);
   w.say({ k: 'leave', side: s.side, x: s.x, z: s.z, id: s.id });
 }

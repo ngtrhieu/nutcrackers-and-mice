@@ -108,7 +108,8 @@ fff....^........fff.........^^...hhh..........^^.
 | Ground covered | Little, so enemies easily get round to the back rank | More: enemies must fight its front or go the long way round | – |
 
 - Changing formation takes time.
-- **A squad that is locked in a fight can't turn.**
+- **A squad that is locked in a fight can't turn.** The one exception: ordered to attack another enemy next to it, it turns there, and is struck from the side or from behind meanwhile.
+- **Every squad fights for itself.** It strikes, waits, and strikes again, at whoever is in reach in front of it. What the other one is doing makes no difference: it may be fighting somebody else, turning, leaving or running. How it stands when the blow lands does, like everything else that counts for a blow.
 - Scattered can be turned like the others, and turns fastest. It only has no front, flank or rear: being struck from any side is the same.
 - Scattered pays for having no flanks: it lies on several hexes, so more enemies can reach it, it takes damage faster, and fewer of its figures fight back.
 
@@ -180,6 +181,7 @@ fff....^........fff.........^^...hhh..........^^.
 | Line | 3 | 2 | 3 | 8 |
 | Scattered | – | – | – | 9 |
 
+- From one blow to the next it takes 1.2 seconds (hero), 1.4 (riders), 1.6 (swords), 1.8 (pikes) or 2 (shooters and cannon crews): `every` in `src/sim/units.ts`. Two squads that fight each other keep each other busy between the blows too.
 - A squad only strikes enemies in front of it. Scattered strikes in every direction, a third at a time.
 - Compact takes less damage in a close fight than line, so that it wins head-on, but slowly.
 - Changing formation takes about 3 seconds. Meanwhile the squad can't attack. Its figures and the marks under it go over during that time: each figure gets the nearest free place in the new formation, and all walk at once, in one smooth movement. A squad that turns on the spot does the same. On the hexes it is going to, no friend can stop. It can't change in a fight, or where there is no room.
@@ -195,13 +197,12 @@ fff....^........fff.........^^...hhh..........^^.
 
 - There is no button for it: order a locked squad to go somewhere else, and it leaves.
 - It needs an empty hex next to it to step to. **A squad with no way out can't leave**, so surrounding one traps it.
-- It turns its back to go. It can't strike until it is out, and every enemy that was fighting it gets one last blow, as if from behind. On arrival it turns to the enemy again.
+- It turns its back to go, and can't strike until it is out. Its enemies go on striking as before until it is out of their reach, first at its front, then at its side and its back as it turns. (There used to be one last blow all at once, and then they stood and watched. That looked wrong.) On arrival it turns to the enemy again.
 - Enemies that are left behind stay where they are, unless they are ordered to follow.
 
 | | Infantry, shooters, hero | Riders |
 | --- | --- | --- |
 | Time to get away | 2 s | 0.5 s |
-| Last blow of each enemy | Full | A third |
 | Morale | -15 for 10 s | -5 for 5 s |
 
 - Cannons can't leave a fight.
@@ -281,6 +282,7 @@ Maximum: hero 100, swords 60, pikes 55, riders 50, shooters 40, cannons 35.
 - The minimap, sugar and building panels go, and the cards get the full width.
 - Three formation buttons appear when a squad is chosen.
 - The way to an attack is red, any other way is gold. For shooters the way ends where they reach, and the arc of their shots goes on from there to the target.
+- Every squad takes the shortest way, and of the many that are equally long between hexes, the straightest. Riders do too: they used to go some way round to get at a flank, and the owner found that they looked lost. Whoever wants a flank charged brings them to that side first. Only woods, slopes and passing right by other enemies count as longer.
 - Squads turn before they set off, and finish a step before they turn round, so that nobody walks sideways. Only a squad that is pulled back a step or two from the enemy walks backwards. (A squad that gets out of a fight or runs doesn't wait.)
 - Round a corner a squad keeps its shape, scattered ones too: the figures inside the bend wait, those outside hurry.
 - On the last three hexes a squad takes up the front it is to have there, and every figure walks straight to its own place. It doesn't arrive first and wheel around then. A move of up to three hexes needs no turning before it either.
