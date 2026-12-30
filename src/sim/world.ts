@@ -227,12 +227,24 @@ export class World {
     }
     return tight ?? [s.cell];
   }
-  offset(s: Squad): [number, number] {
+  /** The hexes it takes in this formation and looking this way, where it stands and as far as there is room. */
+  takes(s: Squad, form: Form, dir = s.dir): Cell[] {
+    const passing = s.path.length || s.into !== null;
+    return shape(
+      form,
+      s.cell,
+      dir,
+      (c) => (passing ? this.free(c, s.side) : this.room(c, s)),
+      s.cells,
+    );
+  }
+  /** From the middle of its own hex to the middle of all of them. */
+  offset(s: Squad, cells = s.cells): [number, number] {
     const [x, z] = MIDDLE[s.cell],
-      n = s.cells.length;
+      n = cells.length;
     return [
-      s.cells.reduce((a, c) => a + MIDDLE[c][0], 0) / n - x,
-      s.cells.reduce((a, c) => a + MIDDLE[c][1], 0) / n - z,
+      cells.reduce((a, c) => a + MIDDLE[c][0], 0) / n - x,
+      cells.reduce((a, c) => a + MIDDLE[c][1], 0) / n - z,
     ];
   }
   /** The nearest enemy that isn't running, at most this many hexes away. */
@@ -336,7 +348,7 @@ export class World {
     if (s.mode === 'rout') return 'They are running away';
     if ((s.forming > this.time ? s.next : s.form) === form) return null;
     if (locked(this, s)) return 'Not in the middle of a fight';
-    const cells = shape(form, s.cell, s.dir, (c) => this.room(c, s), s.cells);
+    const cells = shape(form, s.cell, s.want, (c) => this.room(c, s), s.cells);
     if (!this.started) {
       const here = this.spot(s, s.cell, s.dir, (c) => isHome(c, s.side), form);
       s.form = s.next = form;
@@ -346,6 +358,8 @@ export class World {
     if (!s.order && cells.length < FORM[form].hexes) return 'There is no room for that here';
     s.next = form;
     s.forming = this.time + CHANGE;
+    // Its figures are already on their way there: no friend may stop on those hexes.
+    if (!s.order) s.goal = cells;
     affect(s, 'forming', EFFECT.forming, this.time);
     return null;
   }

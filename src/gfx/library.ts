@@ -33,8 +33,9 @@ export function* stock(gfx: Renderer) {
       dash: 1600,
       chevron: 700,
       hex: 500,
+      ahead: 40,
     },
-    see = ['halo', 'arrow', 'dash', 'chevron', 'hex'];
+    see = ['halo', 'arrow', 'dash', 'chevron', 'hex', 'ahead'];
   for (const [name, fn] of Object.entries(SCENERY)) {
     gfx.mesh(name, make(fn), {
       max: many[name] ?? 8,

@@ -247,7 +247,6 @@ export class Pad {
   /** Why it can't be done now, or an empty string. */
   why(kind: Kind, s: Squad): string {
     if (kind === 'skill') return '';
-    if (kind === 'face' && s.form === 'scattered') return 'Scattered, they have no front.';
     if (kind === 'face' && s.order?.kind === 'attack') return 'They face whoever they attack.';
     return locked(this.g.world, s) ? 'Not in the middle of a fight.' : '';
   }
@@ -328,7 +327,7 @@ export class Pad {
         : [
             ARROW,
             'Facing',
-            `Swipe the way they should look. A blow from the side or behind does more harm and frightens them. Turning right round takes ${turn} seconds as they stand.`,
+            `Swipe the way they should look. ${s.form === 'scattered' ? 'Scattered, they have no weak side, so nobody can take them from behind.' : 'A blow from the side or behind does more harm and frightens them.'} Turning right round takes ${turn} seconds as they stand.`,
           ],
       rates = (q?.rates ?? [])
         .map(([what, n]) => `<dt>${what}</dt><dd data-n="${n}"><i></i><i></i><i></i></dd>`)

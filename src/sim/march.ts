@@ -115,15 +115,10 @@ export function march(w: World, s: Squad) {
 }
 const fit = (w: World, s: Squad, now: Cell[]) =>
   shape(s.form, s.cell, s.dir, (c) => w.free(c, s.side), now);
-/** Takes the hexes of its formation again, as far as there is room. */
+/** Takes the hexes of its formation again, as far as there is room. Standing and turning, it goes straight to those it will have
+ * in the end, not by way of others. */
 export function reshape(w: World, s: Squad) {
-  const cells = shape(
-    s.form,
-    s.cell,
-    s.dir,
-    (c) => (s.path.length || s.into !== null ? w.free(c, s.side) : w.room(c, s)),
-    s.cells,
-  );
+  const cells = w.takes(s, s.form, s.path.length || s.into !== null ? s.dir : s.want);
   if (cells.length === s.cells.length && cells.every((c) => s.cells.includes(c))) return;
   w.stand(s, cells);
   if (!s.order) s.goal = cells;
@@ -216,6 +211,7 @@ function decide(w: World, s: Squad) {
     return;
   }
   // Nothing to do.
+  if (s.forming) return;
   if (s.goal.length !== s.cells.length || !s.goal.includes(s.cell)) s.goal = s.cells;
   if (now < s.look) return;
   s.look = now + 0.5;
@@ -295,13 +291,14 @@ function flee(w: World, s: Squad) {
 }
 
 // ---------- which way to face ----------
+/** How fast it turns, in radians a second. */
+export const swing = (s: Squad) =>
+  (Math.PI / (s.mode === 'rout' ? 0.6 : FORM[s.form].turn)) * (s.type === 'rider' ? 1.4 : 1);
 export function turn(w: World, s: Squad) {
   s.want = aim(w, s);
   const d = turnTo(s.face, angleOf(s.want));
   if (!d) return;
-  const most =
-    ((Math.PI * DT) / (s.mode === 'rout' ? 0.6 : FORM[s.form].turn)) *
-    (s.type === 'rider' ? 1.4 : 1);
+  const most = swing(s) * DT;
   s.face = Math.abs(d) <= most ? angleOf(s.want) : s.face + Math.sign(d) * most;
   const dir = facing(s.face);
   if (dir === s.dir) return;
@@ -382,8 +379,9 @@ export function settle(w: World, s: Squad) {
     z += (p[1] * k) / 8;
   }
   if (s.into === null && !s.path.length) s.trail = [];
-  const to = w.offset(s),
-    ease = 1 - Math.exp(-DT * 5);
+  // While it changes formation, its middle goes over slowly, as its figures do.
+  const to = w.offset(s, s.forming ? w.takes(s, s.next, s.want) : s.cells),
+    ease = 1 - Math.exp(-DT * (s.forming ? 1.5 : 5));
   s.off = [s.off[0] + (to[0] - s.off[0]) * ease, s.off[1] + (to[1] - s.off[1]) * ease];
   // Never faster than somebody running: a change of mind bends the way, it doesn't throw anybody across it.
   const dx = x + s.off[0] - s.x,

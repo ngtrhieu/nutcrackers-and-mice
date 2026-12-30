@@ -302,6 +302,33 @@ export const SCENERY: Record<string, (b: Builder) => void> = {
     b.quad([-0.5, 0, -0.4], [0, 0, 0.12], [0, 0, 0.45], [-0.5, 0, -0.07], W, MAT.over, 1);
     b.quad([0.5, 0, -0.4], [0, 0, 0.12], [0, 0, 0.45], [0.5, 0, -0.07], W, MAT.over, 1);
   },
+  /** A hex a squad has in front of it: open, with only its corners marked, and arrows that point ahead. Nothing like the filled
+   * hexes a squad stands on. */
+  ahead(b: Builder) {
+    const p = (k: number, r: number): Vec3 => {
+      const a = (k / 6) * TAU;
+      return [Math.sin(a) * r * R, 0, Math.cos(a) * r * R];
+    };
+    for (let k = 0; k < 6; k++)
+      for (const n of [k + 1, k + 5]) {
+        const to = (r: number): Vec3 => {
+          const [a, c] = [p(k, r), p(n, r)];
+          return [a[0] + (c[0] - a[0]) * 0.24, 0, a[2] + (c[2] - a[2]) * 0.24];
+        };
+        b.quad(p(k, 0.8), to(0.8), to(0.92), p(k, 0.92), W, MAT.over, 1);
+      }
+    for (const z of [-0.26, 0.12])
+      for (const s of [-1, 1])
+        b.quad(
+          [s * 0.34, 0, z - 0.1],
+          [0, 0, z + 0.14],
+          [0, 0, z + 0.32],
+          [s * 0.34, 0, z + 0.08],
+          W,
+          MAT.over,
+          1,
+        );
+  },
   hex(b: Builder) {
     // one side of it lies straight ahead
     const q = (k: number, r: number): Vec3 => {

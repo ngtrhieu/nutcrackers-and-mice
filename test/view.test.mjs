@@ -7,6 +7,8 @@ import { Builder } from '../src/gfx/kit.ts';
 import { FIGURES } from '../src/gfx/figures.ts';
 import { project } from '../src/gfx/renderer.ts';
 import { HALF_W } from '../src/sim/map.ts';
+import { Troops } from '../src/view/troops.ts';
+import { at, world } from './help.mjs';
 
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) < by, `${what}: ${a}, not ${b}`);
 /** A camera on a phone, at rest. */
@@ -84,5 +86,72 @@ test('from far away every figure is drawn with far fewer corners, and as tall as
     });
     assert.ok(few.n < all.n * 0.6, `${name}: ${few.n} of ${all.n}`);
     near(few.tall, all.tall, 0.07, name);
+  }
+});
+/** A squad, its figures, and one frame of both. Tells how far the figure went that went furthest. */
+const drawn = (form) => {
+  const w = world([0, 'guard', at(4, 15), { form, dir: 0 }], [1, 'gun', at(-20, 0)]),
+    s = w.squads[0],
+    troops = new Troops(),
+    spots = () => troops.by.get(s.id)?.figs.map((f) => ({ f, x: f.x, z: f.z })) ?? [],
+    went = (old) => old.map(({ f, x, z }) => Math.hypot(f.x - x, f.z - z)),
+    frame = () => {
+      const old = spots();
+      w.step();
+      troops.update(
+        w,
+        1,
+        0.05,
+        w.time,
+        () => true,
+        () => {},
+      );
+      return Math.max(0, ...went(old));
+    };
+  for (let i = 0; i < 20; i++) frame();
+  return { w, s, spots, went, frame };
+};
+test('while a squad changes formation its figures walk there together, and are there when it is done', () => {
+  for (const [from, to] of [
+    ['compact', 'line'],
+    ['line', 'scattered'],
+    ['scattered', 'compact'],
+  ]) {
+    const { w, s, spots, went, frame } = drawn(from),
+      start = spots();
+    assert.equal(w.change(s, to), null);
+    let most = 0,
+      half = [];
+    for (let i = 0; i < 59; i++) {
+      most = Math.max(most, frame());
+      if (i === 29) half = went(start);
+    }
+    assert.equal(s.form, from, 'the rules are not done yet');
+    const whole = went(start),
+      there = spots();
+    for (let i = 0; i < 40; i++) most = Math.max(most, frame());
+    assert.equal(s.form, to);
+    assert.ok(most < 0.12, `${from} to ${to}: nobody jumps, ${most}`);
+    whole.forEach((d, i) => near(half[i], d / 2, 0.12, `${from} to ${to}: halfway at half time`));
+    assert.ok(Math.max(...went(there)) < 0.1, `${from} to ${to}: in place at the end`);
+  }
+});
+test('a squad that turns goes straight to its new places, and only as far as it must', () => {
+  for (const [form, dir, far] of [
+    ['compact', 1, 0.8],
+    ['compact', 3, 0.3],
+    ['line', 1, 2.6],
+    ['scattered', 3, 0.05],
+  ]) {
+    const { w, s, spots, went, frame } = drawn(form),
+      start = spots();
+    w.go(s, s.cell, dir);
+    let most = 0;
+    for (let i = 0; i < 160; i++) most = Math.max(most, frame());
+    assert.equal(s.dir, dir);
+    for (const { f } of spots())
+      near(Math.cos(f.dir - s.face), 1, 0.01, `${form}: they all look there`);
+    assert.ok(most < 0.12, `${form} to ${dir}: nobody jumps, ${most}`);
+    assert.ok(Math.max(...went(start)) < far, `${form} to ${dir}: ${Math.max(...went(start))}`);
   }
 });

@@ -1,7 +1,8 @@
 // The figures. The rules only know squads: how many figures stand for one, where each of them is and what it does with its arms
 // is decided here, and changes nothing.
-import { MIDDLE, W, forward, rightOf, turnTo } from '../sim/map.ts';
-import type { Point, Squad } from '../sim/types.ts';
+import { swing } from '../sim/march.ts';
+import { MIDDLE, W, angleOf, forward, rightOf, turnTo } from '../sim/map.ts';
+import type { Cell, Form, Point, Squad } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 
 /** One figure. */
@@ -21,6 +22,8 @@ export interface Fig {
   /** When it last swung or shot, by the clock of the battle. */
   act: number;
   born: number;
+  /** Where it was when the squad last began to change or to turn, from the middle of the squad's own hex. */
+  from: Point;
 }
 export interface Troop {
   id: number;
@@ -30,9 +33,19 @@ export interface Troop {
   x: number;
   z: number;
   dir: number;
+  /** While it stands: the formation, the way it looks and the hexes that its figures have their places for, or are going to. */
+  plan: string;
+  /** When they set off for those places, and when they have to be there, by the clock of the battle. */
+  t0: number;
+  t1: number;
+  /** How far they have got, 0 to 1, and from which hexes to which. */
+  gone: number;
+  old: Cell[];
+  cells: Cell[];
 }
 const X = Math.random,
   lerp = (a: number, b: number, t: number) => a + (b - a) * t,
+  clamp = (v: number) => Math.min(1, Math.max(0, v)),
   /** Seconds between two blows of a figure. */
   BEAT = 1.1;
 
@@ -57,18 +70,18 @@ export class Troops {
     return Math.max(1, Math.ceil((s.u.figures * s.health) / s.u.health - 1e-6));
   }
   /** Where figure `i` of `n` belongs, from the middle of the squad. The front rank is filled first. */
-  slot(s: Squad, i: number, n: number, dir: number): Point {
+  slot(s: Squad, form: Form, cells: Cell[], i: number, n: number, dir: number): Point {
     const R = RANKS[s.type];
-    if (s.form === 'scattered' && s.mode !== 'rout') {
-      const c = s.cells[i % s.cells.length],
-        k = Math.floor(i / s.cells.length),
+    if (form === 'scattered' && s.mode !== 'rout') {
+      const c = cells[i % cells.length],
+        k = Math.floor(i / cells.length),
         a = (i % 3) * 0.7 + k * 1.75,
-        r = (n / s.cells.length > 1 ? 0.5 : 0) * (0.8 + ((i * 7) % 5) * 0.08),
+        r = (n / cells.length > 1 ? 0.5 : 0) * (0.8 + ((i * 7) % 5) * 0.08),
         [mx, mz] = MIDDLE[c],
         [ox, oz] = MIDDLE[s.cell];
       return [mx - ox - s.off[0] + Math.sin(a) * r, mz - oz - s.off[1] + Math.cos(a) * r];
     }
-    const line = s.form === 'line' && s.cells.length > 1,
+    const line = form === 'line' && cells.length > 1,
       cols = Math.min(n, line ? R.wide : R.cols),
       gap = line ? R.far : R.gap,
       deep = s.type === 'rider' ? 0.72 : 0.42,
@@ -81,6 +94,26 @@ export class Troops {
       [fx, fz] = forward(dir),
       [rx, rz] = rightOf(dir);
     return [(rx * a + fx * b) * loose, (rz * a + fz * b) * loose];
+  }
+  /** Gives each figure one of the new places, near to where it is, so that they don't walk through each other. They all set off
+   * together, and arrive together `secs` later. */
+  arrange(t: Troop, places: Point[], base: Point, now: number, secs: number) {
+    const { figs } = t,
+      d2 = (f: Fig, p: Point) => (f.x - p[0]) ** 2 + (f.z - p[1]) ** 2;
+    for (let again = true, n = 0; again && n < 20; n++) {
+      again = false;
+      for (let i = 0; i < figs.length; i++)
+        for (let j = i + 1; j < figs.length; j++) {
+          const [a, b] = [figs[i], figs[j]],
+            [p, q] = [places[i], places[j]];
+          if (d2(a, q) + d2(b, p) > d2(a, p) + d2(b, q) - 1e-6) continue;
+          [figs[i], figs[j]] = [b, a];
+          again = true;
+        }
+    }
+    for (const f of figs) f.from = [f.x - base[0], f.z - base[1]];
+    t.t0 = now;
+    t.t1 = now + secs;
   }
   update(
     w: World,
@@ -102,7 +135,20 @@ export class Troops {
         n = this.count(s);
       let t = this.by.get(s.id);
       if (!t) {
-        t = { id: s.id, s, figs: [], x, z, dir: s.face };
+        t = {
+          id: s.id,
+          s,
+          figs: [],
+          x,
+          z,
+          dir: s.face,
+          plan: '',
+          t0: 0,
+          t1: 0,
+          gone: 1,
+          old: s.cells,
+          cells: s.cells,
+        };
         this.by.set(s.id, t);
       }
       // Before the battle squads are picked up and set down: no walking.
@@ -122,11 +168,21 @@ export class Troops {
         fall(s, f, foe ? Math.atan2(x - foe.x, z - foe.z) : X() * 7);
         t.figs.splice(t.figs.indexOf(f), 1);
       }
+      // A squad that stands has its places where it will stand once it has changed and turned. One on its way has them around it.
+      const changing = s.forming > w.time,
+        stands = s.mode !== 'rout' && (changing || (s.into === null && !s.path.length)),
+        form = changing ? s.next : s.form,
+        done = form === s.form && (form !== 'line' || s.want === s.dir),
+        cells = !stands || done ? s.cells : w.takes(s, form, s.want),
+        look = stands ? angleOf(s.want) : t.dir,
+        base: Point = [x - s.off[0], z - s.off[1]],
+        [ox, oz] = stands ? w.offset(s, cells) : s.off,
+        [cx, cz] = form === 'scattered' ? [x, z] : [base[0] + ox, base[1] + oz];
       while (t.figs.length < n) {
-        const [a, b] = this.slot(s, t.figs.length, n, t.dir);
+        const [a, b] = this.slot(s, form, cells, t.figs.length, n, look);
         t.figs.push({
-          x: x + a,
-          z: z + b,
+          x: cx + a,
+          z: cz + b,
           dir: t.dir,
           going: 0,
           phase: X() * 6,
@@ -136,8 +192,26 @@ export class Troops {
           seed: X(),
           act: -9,
           born: time - (go ? 0 : 1),
+          from: [0, 0],
         });
       }
+      const places = t.figs.map((_, i): Point => {
+        const [a, b] = this.slot(s, form, cells, i, n, look);
+        return [cx + a, cz + b];
+      });
+      const plan = stands ? [form, form === 'scattered' ? '' : s.want, ...cells].join() : '';
+      if (plan !== t.plan) {
+        t.plan = plan;
+        t.old = s.cells;
+        t.cells = cells;
+        const turns = Math.abs(turnTo(s.face, angleOf(s.want))) / swing(s),
+          secs = Math.max(changing ? s.forming - w.time : 0, form === 'scattered' ? 0 : turns);
+        if (stands) this.arrange(t, places, base, w.time, secs);
+      }
+      const gone = clamp((w.time - t.t0) / (t.t1 - t.t0 || 1)),
+        // All of them together, slowly off and slowly to a halt.
+        k = !stands || w.time >= t.t1 ? 1 : gone * gone * (3 - 2 * gone);
+      t.gone = k;
       // Ranks that fight close up, so that the front ones meet.
       let px = 0,
         pz = 0;
@@ -150,9 +224,8 @@ export class Troops {
       const pace = s.u.speed * W,
         walks = s.into !== null || s.path.length > 0;
       t.figs.forEach((f, i) => {
-        const [a, b] = this.slot(s, i, n, t.dir),
-          dx = x + a + px - f.x,
-          dz = z + b + pz - f.z,
+        const dx = lerp(base[0] + f.from[0], places[i][0], k) + px - f.x,
+          dz = lerp(base[1] + f.from[1], places[i][1], k) + pz - f.z,
           d = Math.hypot(dx, dz),
           step = carried ? d : Math.min(d, (pace * 1.5 + 0.35 + d * 2.2) * go, d * 0.9);
         if (d > 1e-4) {
@@ -161,7 +234,7 @@ export class Troops {
         }
         const v = go && !carried ? step / go : 0;
         if (go) f.going += (v - f.going) * (1 - Math.exp(-go * 12));
-        const own = s.form === 'scattered' && foe ? Math.atan2(foe.x - f.x, foe.z - f.z) : t.dir,
+        const own = form === 'scattered' && foe ? Math.atan2(foe.x - f.x, foe.z - f.z) : t.dir,
           to = f.going > pace * 0.45 && d > 0.05 && walks ? Math.atan2(dx, dz) : own,
           turn = turnTo(f.dir, turnTo(own, to) > 2.4 || turnTo(own, to) < -2.4 ? own : to);
         f.dir += turn * (carried ? 1 : 1 - Math.exp(-go * 10));

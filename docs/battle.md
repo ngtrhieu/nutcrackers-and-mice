@@ -107,6 +107,7 @@ fff....^........fff.........^^...hhh..........^^.
 
 - Changing formation takes time.
 - **A squad that is locked in a fight can't turn.**
+- Scattered can be turned like the others, and turns fastest. It only has no front, flank or rear: being struck from any side is the same.
 - Scattered pays for having no flanks: it lies on several hexes, so more enemies can reach it, it takes damage faster, and fewer of its figures fight back.
 
 ### Movement
@@ -173,7 +174,7 @@ fff....^........fff.........^^...hhh..........^^.
 
 - A squad only strikes enemies in front of it. Scattered strikes in every direction, a third at a time.
 - Compact takes less damage in a close fight than line, so that it wins head-on, but slowly.
-- Changing formation takes about 3 seconds. Meanwhile the squad can't attack. It can't change in a fight, or where there is no room.
+- Changing formation takes about 3 seconds. Meanwhile the squad can't attack. Its figures and the marks under it go over during that time: each figure gets the nearest free place in the new formation, and all walk at once, in one smooth movement. A squad that turns on the spot does the same. On the hexes it is going to, no friend can stop. It can't change in a fight, or where there is no room.
 - Turning right around takes about 2.5 seconds in compact, 6 in line and under 1 in scattered. Squads turn towards a threat by themselves. One that is pulled back keeps facing the enemy.
 
 ### Movement
@@ -266,7 +267,7 @@ Maximum: hero 100, swords 60, pikes 55, riders 50, shooters 40, cannons 35.
 ### Screen
 
 - Before the start the player drags squads around their zone. A button at the top starts the battle.
-- To choose which way a squad faces, hold the button with the arrow and swipe that way. Its six slices are equally wide, like a map from above, so that a thumb finds each of them; the big arrow on the snow shows the way as it is seen on the board. A squad on its way will look there when it arrives. Hooking the end of a drag round works too. Without a hook it faces the nearest enemy there, or the way it went.
+- To choose which way a squad faces, hold the button with the arrow and swipe that way. Its six slices are equally wide, like a map from above, so that a thumb finds each of them; the big arrow on the snow shows the way as it is seen on the board. The hexes in front of the squad show too: open, orange, with arrows in them, so that nobody takes them for the filled gold ones it stands on. A squad on its way will look there when it arrives. Hooking the end of a drag round works too. Without a hook it faces the nearest enemy there, or the way it went.
 - The minimap, sugar and building panels go, and the cards get the full width.
 - Three formation buttons appear when a squad is chosen.
 - While a squad is dragged, its hexes are outlined brightly and its flag floats above the finger, coloured by what it would do there.

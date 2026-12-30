@@ -22,7 +22,9 @@ export interface Sight {
 }
 
 export const GOLD: Vec3 = [1, 0.72, 0.25],
-  RED: Vec3 = [1, 0.26, 0.16];
+  RED: Vec3 = [1, 0.26, 0.16],
+  /** What lies in front of a squad. */
+  AHEAD: Vec3 = [1, 0.3, 0.02];
 const TEAM: Vec3[] = [
     [0.95, 0.2, 0.12],
     [0.36, 0.24, 0.95],
@@ -80,7 +82,15 @@ export class Field {
     for (const q of w.squads) {
       if (!s.seen(q) || q.mode === 'rout') continue;
       const on = s.select.has(q.id);
-      for (const c of q.cells) now.set(`${c} ${on ? 2 : q.side}`, on ? 0.95 : 0.36);
+      const who = on ? 2 : q.side,
+        full = on ? 0.95 : 0.36,
+        t = s.troops.by.get(q.id);
+      // Changing formation or turning, the marks go over with the figures.
+      if (t && t.gone < 1) {
+        for (const c of t.old)
+          now.set(`${c} ${who}`, full * (t.cells.includes(c) ? 1 : 1 - t.gone));
+        for (const c of t.cells) if (!t.old.includes(c)) now.set(`${c} ${who}`, full * t.gone);
+      } else for (const c of q.cells) now.set(`${c} ${who}`, full);
     }
     for (const k of new Set([...this.glow.keys(), ...now.keys()])) {
       const v = this.glow.get(k) ?? 0,
@@ -94,9 +104,13 @@ export class Field {
     }
     for (const q of w.squads) {
       const t = s.troops.by.get(q.id);
-      if (!t || q.mode === 'rout' || q.form === 'scattered') continue;
+      if (!t || q.mode === 'rout') continue;
       const on = s.select.has(q.id);
-      if (on || !w.started) this.arrow(t.x, t.z, t.dir, on ? GOLD : TEAM[q.side], on ? 0.95 : 0.5);
+      if (!on && w.started) continue;
+      // Scattered lies on three hexes. Out in front of them, or it couldn't be told from their marks.
+      const [fx, fz] = forward(t.dir),
+        out = q.form === 'scattered' ? 1.5 : 0;
+      this.arrow(t.x + fx * out, t.z + fz * out, t.dir, on ? GOLD : TEAM[q.side], on ? 0.95 : 0.5);
     }
     for (const q of w.mine(s.you)) this.path(q, s.select.has(q.id));
     for (const id of s.select) {
@@ -278,11 +292,12 @@ export class Field {
       x += MIDDLE[c][0] / plan.cells.length;
       z += MIDDLE[c][1] / plan.cells.length;
     }
-    if ((form ?? q.form) === 'scattered') return;
     if (!front) return this.arrow(x, z, angleOf(plan.dir), GOLD, 1);
-    // What it will have in front of it. The arrow is drawn over everything, by hud.ts.
+    // What it will have in front of it. Scattered has no front, it only looks somewhere. The arrow is drawn over everything, by hud.ts.
+    if ((form ?? q.form) === 'scattered') return;
     const ahead = new Set(plan.cells.flatMap((c) => [0, 5].map((k) => beside(c, plan.dir, k))));
     for (const c of ahead)
-      if (c >= 0 && !plan.cells.includes(c)) this.hex(c, GOLD, 0.5, 0.92, 0.01);
+      if (c >= 0 && !plan.cells.includes(c))
+        this.lay('ahead', ...MIDDLE[c], angleOf(plan.dir), 1, R * 0.8, AHEAD, 1, 0.02, 0.1);
   }
 }
