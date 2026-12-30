@@ -297,6 +297,33 @@ body.bare #tip {
 body.paused #b-pause {
   background: var(--gold) !important;
 }
+#north {
+  left: 14px;
+  top: 12px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--cream);
+  color: var(--side);
+  box-shadow: 0 3px 12px rgba(20, 5, 5, 0.35);
+  animation: open 0.2s;
+}
+#north[hidden] {
+  display: none;
+}
+/* The finger may miss it a little. */
+#north::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+#north svg {
+  width: 32px;
+  height: 32px;
+  transform: rotate(var(--turn, 0rad));
+}
 #alert {
   left: 50%;
   top: 14px;

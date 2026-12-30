@@ -26,6 +26,8 @@ export const ICON = {
     'M12 4a8 8 0 0 1 7.200 4.500L21.500 7v7h-7l2.600-2.600A5.200 5.200 0 0 0 7 10.500L4.300 9.700A8 8 0 0 1 12 4zM2.500 10h7l-2.600 2.600A5.200 5.200 0 0 0 17 13.500l2.700.8A8 8 0 0 1 4.800 15.500L2.500 17z',
   /** The way a squad looks. */
   face: 'M12 1.500L21 12.500h-5.500V22h-7v-9.500H3z',
+  /** A needle: one half filled, the other one hollow. */
+  north: 'M12 1L17 12L12 23L7 12zM12 19.200L15.200 12.600H8.800z',
   fear: 'M10.200 3h3.600l-.7 11h-2.200zM12 16.500a2.200 2.200 0 1 1 0 4.400 2.200 2.200 0 0 1 0-4.400z',
 };
 export type IconKey = keyof typeof ICON;

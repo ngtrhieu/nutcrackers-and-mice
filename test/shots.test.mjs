@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GROUND, NEAR, far } from '../src/sim/map.ts';
-import { cover, falloff, line } from '../src/sim/volley.ts';
+import { blind, cover, falloff, line } from '../src/sim/volley.ts';
 import { at, run, world } from './help.mjs';
 
 const FROM = at(2, 15),
@@ -129,6 +129,8 @@ test('what a squad covers is counted in hexes, from each of its own', () => {
     cover(gun).every((c) => far(c, gun.cell) > 4),
     'a cannon has a blind spot',
   );
+  assert.equal(blind(gun).length, 3 * 4 * 5 + 1);
+  assert.deepEqual(blind(s), []);
   GROUND[s.cell] = 'hill';
   assert.equal(cover(s).length, 3 * 7 * 8 + 1, 'a hex further from a hill');
   GROUND[s.cell] = 'snow';

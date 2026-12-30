@@ -55,6 +55,7 @@ export class Hud {
     on('#b-sound', () => game.mute());
     on('#b-menu', () => game.menus.menu());
     on('#b-start', () => game.begin());
+    on('#north', () => game.cam.back());
     on('#alert', () => this.visit());
   }
 
@@ -162,6 +163,11 @@ export class Hud {
     }
     c.setTransform(k, 0, 0, k, 0, 0);
     c.clearRect(0, 0, W, H);
+    // Only there while the player has turned the view. It points away from the player's side of the table.
+    const north = $('#north');
+    north.hidden = !g.cam.want.own;
+    if (!north.hidden)
+      north.style.setProperty('--turn', `${(g.cam.turn(g.cam.now) - g.cam.side).toFixed(3)}rad`);
     // Smaller from far away, or they would cover each other.
     this.flagSize = clamp(300 / g.cam.now.dist, 7.5, 11.5) * (H < 500 ? 0.92 : 1);
     this.badges.clear();

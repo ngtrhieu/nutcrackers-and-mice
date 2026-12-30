@@ -126,7 +126,7 @@ fff....^........fff.........^^...hhh..........^^.
 
 - Everything flies in an arc, over friends and enemies, like bows in Total War. Nothing shoots straight, so nobody needs a clear line.
 - Range is counted in hexes.
-- The range of the chosen squad is shown as the edge around the hexes it can really hit, not as a circle: from each of its own hexes, a hex further from a hill, and without the blind spot of a cannon (shooters have none). While a squad is dragged or a formation is being chosen, it shows the range from there.
+- The range of the chosen squad is shown as the edge around the hexes it can really hit, not as a circle: from each of its own hexes, a hex further from a hill, and without the blind spot of a cannon (shooters have none). The bright edge is only ever the end of the range. The blind spot has none, as it was taken for the end: it is dark and striped. While a squad is dragged or a formation is being chosen, it shows the range from there.
 - A shot is aimed at a hex, not at a figure. Its damage is spread evenly over the enemies in that hex.
 - When a squad or its target is on several hexes, each hex picks a hex to shoot at.
 - Up to two thirds of the range a shot does its full damage. From there it falls off, to about 70% at the edge.
@@ -144,8 +144,9 @@ fff....^........fff.........^^...hhh..........^^.
 - One squad at a time. No groups, no "all", no order to hold.
 - Every squad has a flag that can be tapped, and a card in the fan along the bottom, with its portrait and its icon.
 - Orders go to hexes. Every squad's path is drawn.
-- The camera zooms and pans. The player can't rotate it.
-- Close up it looks from where the half past four is on a clock, low, like in a film. Zooming out, it slowly goes back to six and higher up, but never looks straight down. At most about two thirds of the board can be seen.
+- The camera pans, zooms and rotates, all with two fingers at once, like a map. (At first it didn't rotate; after playing, it turned out to be needed.) With a mouse, drag with the right button.
+- A pinch that is a little crooked doesn't rotate it. Once rotated, it keeps its direction at every distance, and a needle at the top left shows where the enemy's side is. A tap on it goes back.
+- Until the player rotates it, it turns by itself. Close up it looks from where the half past four is on a clock, low, like in a film. Zooming out, it slowly goes back to six and higher up, but never looks straight down. At most about two thirds of the board can be seen.
 - Zoomed out it is an overview: no lines between the hexes on flat snow, no grain, simpler figures, round shadows. It has to be cheap to draw, and the change hard to notice.
 - Always sideways on a phone. Every screen fits, or scrolls. No phone keyboard.
 - Nothing on the screen says who is winning, and there is no help screen for now. The game itself comes first.

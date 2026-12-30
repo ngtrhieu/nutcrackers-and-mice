@@ -40,6 +40,7 @@ const ASK = `
   var card = (n) => { const r = document.querySelector('[data-squad="' + mine(n).id + '"]').getBoundingClientRect(); return [r.left + 12, innerHeight - 25]; };
   var on = (n) => game.controls.sel.size === 1 && game.controls.sel.has(mine(n).id);
   var calm = () => { game.controls.letGo(); for (const s of W().mine(game.you)) W().begin(s); };
+  var middle = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
   var look = () => game.cam.go({ x: 0, z: 22, dist: 27 }, true);
 `;
 
@@ -270,11 +271,15 @@ async function battle(touch) {
     ]);
     for (let k = 1; k <= 6; k++)
       await T('touchMove', [
-        [cx - 40 - k * 10, cy - k * 8],
-        [cx + 40 + k * 10, cy + k * 8],
+        [cx - 40 - k * 10, cy - k],
+        [cx + 40 + k * 10, cy + k],
       ]);
     await T('touchEnd', []);
     await is('two fingers zoom', 'game.cam.want.dist < 24');
+    check(
+      'and don’t turn the view by accident',
+      await E('!game.cam.want.own && document.querySelector("#north").hidden'),
+    );
     await T('touchStart', [[cx - 150, cy]]);
     await T('touchStart', [
       [cx - 150, cy],
@@ -290,6 +295,26 @@ async function battle(touch) {
     await is('from where the view is straight', 'Math.abs(game.cam.turn(game.cam.now)) < .02');
     await is('and time runs slowly', 'game.tempo.slow && game.tempo.factor === .1');
     await is('which the edges show as in a hold', 'game.loop.trance > .95');
+    // A quarter of a turn, clockwise.
+    const round = (k) =>
+      [0, Math.PI].map((a) => [
+        cx + 90 * Math.cos(a + (k * Math.PI) / 24),
+        cy + 90 * Math.sin(a + (k * Math.PI) / 24),
+      ]);
+    await T('touchStart', [round(0)[0]]);
+    await T('touchStart', round(0));
+    for (let k = 1; k <= 12; k++) await T('touchMove', round(k));
+    await T('touchEnd', []);
+    await is(
+      'two fingers turn the view',
+      'Math.abs(game.cam.turn(game.cam.now) - Math.PI / 2 + .17) < .03',
+    );
+    check(`${who} at the same distance`, await E('game.cam.want.dist > game.cam.furthest * .98'));
+    await tap(await E('middle("#north")'));
+    await is(
+      'and the needle turns it back',
+      'Math.abs(game.cam.turn(game.cam.now)) < .02 && document.querySelector("#north").hidden',
+    );
   } else {
     await p.send('Input.dispatchMouseEvent', {
       type: 'mouseWheel',
@@ -299,6 +324,18 @@ async function battle(touch) {
       deltaY: -300,
     });
     await is('the wheel zooms', 'game.cam.want.dist < 24');
+    const was = await E('game.cam.turn(game.cam.now)'),
+      right = { button: 'right' };
+    await M('mousePressed', bare, right);
+    for (let k = 1; k <= 6; k++) await M('mouseMoved', [bare[0] + k * 30, bare[1]], right);
+    await M('mouseReleased', [bare[0] + 180, bare[1]], right);
+    await is('the right button turns the view', `game.cam.turn(game.cam.now) < ${was} - .3`);
+    check(`${who} and sends nobody`, !(await E('W().mine(0).some((s) => s.order)')));
+    await tap(await E('middle("#north")'));
+    await is(
+      'the needle turns it back',
+      '!game.cam.want.own && Math.abs(game.cam.now.yaw) < .02 && game.cam.now.own < .02',
+    );
   }
 
   // The cards.

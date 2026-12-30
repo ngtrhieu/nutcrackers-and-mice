@@ -36,6 +36,15 @@ export function cover(s: Squad, from = s.cells): Cell[] {
     for (let c = 0; c < COUNT; c++) if (from.some((f) => reaches(s, f, c))) all.push(c);
   return all;
 }
+/** The hexes around these ones that are too near for the squad to hit. Shooters have none. */
+export function blind(s: Squad, from = s.cells): Cell[] {
+  const all: Cell[] = [],
+    least = s.u.shoots?.least ?? 0;
+  if (least)
+    for (let c = 0; c < COUNT; c++)
+      if (from.some((f) => far(f, c) < least) && !from.some((f) => reaches(s, f, c))) all.push(c);
+  return all;
+}
 
 /** The hexes just before and just behind the one that is shot at, on the line of the shot. */
 export function line(from: Cell, to: Cell): Cell[] {

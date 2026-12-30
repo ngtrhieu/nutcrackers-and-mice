@@ -308,6 +308,31 @@ export const SCENERY: Record<string, (b: Builder) => void> = {
       [0, 0, 0.22, 0.22],
     );
   },
+  /** Stripes across a whole hex, which run on over the next ones: too near for a cannon. */
+  stripes(b: Builder) {
+    const lean = Math.tan(Math.PI / 6),
+      step = (R * Math.sqrt(3)) / 3,
+      hex = [0, 1, 2, 3, 4, 5].map((k) => [
+        Math.sin((k / 6) * TAU) * R,
+        Math.cos((k / 6) * TAU) * R,
+      ]),
+      /** What is left of a shape on one side of a slanted line. */
+      cut = (p: number[][], at: number, side: number) =>
+        p.flatMap((a, i) => {
+          const c = p[(i + 1) % p.length],
+            [u, v] = [a, c].map(([x, z]) => (x + lean * z - at) * side),
+            out = u >= 0 ? [a] : [];
+          if (u * v < 0) {
+            const t = u / (u - v);
+            out.push([a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t]);
+          }
+          return out;
+        });
+    for (let n = -3; n <= 3; n++) {
+      const p = cut(cut(hex, (n - 0.17) * step, 1), (n + 0.17) * step, -1);
+      if (p.length > 2) b.poly(p, 0, W, MAT.over, 1);
+    }
+  },
   arrow(b: Builder) {
     b.quad([-0.5, 0, -0.35], [0, 0, 0.1], [0, 0, 0.45], [-0.5, 0, 0], W, MAT.over, 1);
     b.quad([0.5, 0, -0.35], [0, 0, 0.1], [0, 0, 0.45], [0.5, 0, 0], W, MAT.over, 1);

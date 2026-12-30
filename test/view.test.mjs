@@ -23,7 +23,7 @@ const camera = (o, aspect = 1.8) => {
 
 test('near, it stands where the half past four is on a clock; furthest away, at six', () => {
   for (const yaw of [0, Math.PI]) {
-    near(camera({ yaw, dist: 6 }).turn({ yaw, dist: 6 }) - yaw, Math.PI / 4, 0.01, 'near');
+    near(camera({ yaw, dist: 6 }).turn({ yaw, own: 0, dist: 6 }) - yaw, Math.PI / 4, 0.01, 'near');
     const c = camera({ yaw, dist: 999 });
     near(c.turn(c.now) - yaw, 0, 0.01, 'far');
   }
@@ -35,7 +35,7 @@ test('on its way out it only ever turns back and rises, and never looks straight
   const c = camera({});
   let last;
   for (let dist = 6; dist <= c.furthest; dist++) {
-    const now = { turn: c.turn({ yaw: 0, dist }), pitch: c.pitch({ tilt: 0, dist }) };
+    const now = { turn: c.turn({ yaw: 0, own: 0, dist }), pitch: c.pitch({ tilt: 0, dist }) };
     if (last) assert.ok(now.turn <= last.turn && now.pitch >= last.pitch, `at ${dist}`);
     last = now;
   }
@@ -60,6 +60,57 @@ test('zooming keeps the snow under the finger where it is, though the view swing
     near(where()[0], before[0], 1e-3, 'across');
     near(where()[1], before[1], 1e-3, 'up');
   }
+});
+test('the player can turn the view all the way round, and gets the old one back', () => {
+  for (const yaw of [0, Math.PI]) {
+    const c = camera({ x: 0, z: 0, yaw, dist: 14 }),
+      rest = () => (c.go({}, true), c.update(0, 1.8)),
+      before = c.turn(c.now);
+    c.rotate(0);
+    near(c.turn(c.now), before, 1e-9, 'taking it in the hand moves nothing');
+    c.rotate(2);
+    rest();
+    near(c.turn(c.now), before + 2, 1e-9, 'turned');
+    c.zoom(4);
+    rest();
+    near(c.turn(c.now), before + 2, 1e-9, 'zooming doesn’t turn it any more');
+    c.zoom(0.25);
+    c.rotate(20);
+    rest();
+    c.back();
+    near(
+      Math.abs(c.turn(c.now) - before) % Math.PI,
+      Math.abs(c.turn(c.now) - before),
+      1e-9,
+      'not the long way',
+    );
+    rest();
+    near(c.turn(c.now), before, 1e-6, 'and back');
+    // A new battle starts from the player's side again.
+    c.rotate(1);
+    c.go({ yaw }, true);
+    assert.equal(c.want.own, 0);
+  }
+});
+test('what two fingers took hold of stays under them, however they slide, spread and twist', () => {
+  const c = camera({ x: 2, z: 3, yaw: 0, dist: 999 }),
+    seen = (x, z) => {
+      c.go({}, true);
+      c.update(0, 1.8);
+      const p = project(c.lens, x, c.y, z);
+      // As on a screen: as many pixels to the right as down.
+      return [p[0] * 1.8, -p[1]];
+    },
+    angle = ([ax, ay], [bx, by]) => Math.atan2(by - ay, bx - ax);
+  const [a, b] = [seen(4, 2), seen(9, 2)];
+  c.rotate(0.5);
+  c.zoom(0.8);
+  c.hold([4, c.y, 2], 0.2, -0.1);
+  const [p, q] = [seen(4, 2), seen(9, 2)];
+  near(p[0], 0.2 * 1.8, 1e-6, 'across');
+  near(p[1], 0.1, 1e-6, 'down');
+  // Clockwise, as the fingers went. Seen at a slant it isn't quite the same angle.
+  near(angle(p, q) - angle(a, b), 0.5, 0.06, 'twisted');
 });
 test('time runs slowly while a squad is held or the whole board is looked at', () => {
   const table = { hold: false, high: false },

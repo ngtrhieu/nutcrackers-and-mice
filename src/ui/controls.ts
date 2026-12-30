@@ -2,7 +2,7 @@
 //   1. Touching your own squad, or its flag, selects it and only it. Dragging it moves it, as you would a piece on a board.
 //      Hook the end of the drag round to say which way it should face.
 //   2. With a squad selected, a tap (or a right-click) does the obvious thing: go there, or attack.
-//   3. Dragging the ground slides the view.
+//   3. Dragging the ground slides the view. Two fingers slide, zoom and turn it at once; so does the right button, which turns.
 // The buttons at the right edge are in pad.ts.
 import { MIDDLE, cellAt, facing, height, nearest, turnTo } from '../sim/map.ts';
 import { BONUS } from '../sim/units.ts';
@@ -24,6 +24,8 @@ interface Press {
   last: Pixel;
   hit: Squad | null;
   moved: boolean;
+  /** The right button: a click is an order, a drag turns the view. */
+  right: boolean;
   kind: 'pan' | 'order' | 'piece';
   aim?: Aim | null;
   /** Follows the finger as if on a short rope. The way the rope lies is the way the squad will face. */
@@ -33,6 +35,8 @@ interface Press {
 }
 
 const far = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]),
+  /** How far two fingers have to twist before the view turns. Nobody pinches quite straight. */
+  TWIST = 0.17,
   ROPE = 2.4, // as long as this, on the ground
   HOOK = 0.7; // the end of a drag has to bend this far from the way there to count
 export const FORM_KEYS: Record<string, Form> = {
@@ -50,8 +54,9 @@ export class Controls {
   mouse: Pixel | null;
   press: Press | null;
   touches: Map<number, Pixel>;
-  /** Two fingers: how far apart, and the point between them. */
-  pinch?: { d: number; m: Pixel } | null;
+  /** Two fingers: how far apart, which way the line between them lies, the place on the snow they took hold of, how far they
+   * have twisted, and whether that turns the view by now. */
+  pinch?: { d: number; a: number; at: Point | null; twist: number; turns: boolean } | null;
   touch: boolean;
   /** Where the flag of the squad in the player's hand flies, and what it would do there. */
   carried: { s: Squad; at: Pixel; does: 'go' | 'attack' | 'no' } | null;
@@ -161,7 +166,8 @@ export class Controls {
       this.touches.set(e.pointerId, at);
       if (this.touches.size === 2) {
         this.press = null;
-        this.pinch = this.between();
+        const { d, a, m } = this.between();
+        this.pinch = { d, a, at: this.spot(m), twist: 0, turns: false };
         return;
       }
       if (this.touches.size > 2) return;
@@ -173,14 +179,19 @@ export class Controls {
       last: at,
       hit,
       moved: false,
+      right: e.button === 2,
       kind: e.button === 2 ? (this.chosen() ? 'order' : 'pan') : own && !e.button ? 'piece' : 'pan',
       rope: hit ? [hit.x, hit.z] : [0, 0],
       from: hit ? [hit.x, hit.z] : [0, 0],
     };
   }
-  between(): { d: number; m: Pixel } {
+  between(): { d: number; a: number; m: Pixel } {
     const [a, b] = [...this.touches.values()];
-    return { d: far(a, b), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
+    return {
+      d: Math.max(1, far(a, b)),
+      a: Math.atan2(b[1] - a[1], b[0] - a[0]),
+      m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+    };
   }
   move(e: PointerEvent) {
     const at: Pixel = [e.clientX, e.clientY];
@@ -189,11 +200,25 @@ export class Controls {
     if (this.touches.has(e.pointerId)) this.touches.set(e.pointerId, at);
     const c = this.g.cam;
     if (this.pinch && this.touches.size === 2) {
-      const now = this.between(),
-        k = this.scale();
-      c.zoom(this.pinch.d / now.d, this.spot(this.pinch.m));
-      c.slide(-(now.m[0] - this.pinch.m[0]) * k, -(now.m[1] - this.pinch.m[1]) * k * c.steep);
-      this.pinch = now;
+      const P = this.pinch,
+        { d, a, m } = this.between(),
+        by = turnTo(P.a, a);
+      c.zoom(P.d / d);
+      P.twist += by;
+      if (P.turns) c.rotate(by);
+      else if (Math.abs(P.twist) > TWIST) {
+        P.turns = true;
+        c.rotate(P.twist - Math.sign(P.twist) * TWIST);
+      }
+      P.d = d;
+      P.a = a;
+      // What they took hold of stays between them.
+      if (P.at)
+        c.hold(
+          [P.at[0], height(...P.at), P.at[1]],
+          (m[0] / innerWidth) * 2 - 1,
+          1 - (m[1] / innerHeight) * 2,
+        );
       return;
     }
     const P = this.press;
@@ -207,7 +232,8 @@ export class Controls {
     }
     P.moved = true;
     P.last = at;
-    if (P.kind === 'pan') {
+    if (P.right) c.rotate((-dx / innerWidth) * 3.5);
+    else if (P.kind === 'pan') {
       const k = this.scale();
       c.slide(-dx * k, -dy * k * c.steep);
       c.now.x = c.want.x;
@@ -360,7 +386,7 @@ export class Controls {
     }
     if (!this.on || e.metaKey || e.ctrlKey) return;
     const k = e.code;
-    if (/^(Arrow|Key[WASD]$)/.test(k)) {
+    if (/^(Arrow|Key[WASD]$|Comma$|Period$)/.test(k)) {
       e.preventDefault();
       this.keys.add(k);
       return;
@@ -428,6 +454,8 @@ export class Controls {
       if (m[1] > innerHeight - e) dz++;
     }
     if (dx || dz) c.slide(dx * v, dz * v);
+    const round = (has('Comma') ? 1 : 0) - (has('Period') ? 1 : 0);
+    if (round) c.rotate(round * 1.6 * dt);
     st.hover = hud.squads.focus;
 
     if (hud.pad.held) {

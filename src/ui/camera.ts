@@ -1,8 +1,9 @@
 // The camera on its invisible stalk. Far away it looks down on the board from the player's own side. Come close, and it stoops to
-// the figures' height and swings round to the right, to where the four and the five are on a clock.
+// the figures' height and swings round to the right, to where the four and the five are on a clock. Once the player has turned it,
+// it looks the way it was turned, near and far, until it is told to go back.
 import { FOV, lens, rayOf, project, type Lens } from '../gfx/renderer.ts';
 import type { Point } from '../sim/types.ts';
-import { HALF_W, HALF_H, smooth } from '../sim/map.ts';
+import { HALF_W, HALF_H, smooth, turnTo } from '../sim/map.ts';
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)),
   lerp = (a: number, b: number, t: number) => a + (b - a) * t,
   NEAREST = 6,
@@ -12,13 +13,23 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)),
   SWING = Math.PI / 4;
 /** Where something is on the screen, and how far away it is. */
 export type ScreenPoint = [x: number, y: number, depth: number];
-/** `yaw` is whose side of the table it is on. The swing comes on top of it. */
-export type View = { x: number; z: number; yaw: number; tilt: number; dist: number };
+/** `yaw` is whose side of the table it is on, and the swing comes on top of it. With `own` at 1 the player has turned the view:
+ * then there is no swing, and `yaw` is all there is. */
+export type View = {
+  x: number;
+  z: number;
+  yaw: number;
+  own: number;
+  tilt: number;
+  dist: number;
+};
 type Ground = (x: number, z: number) => number;
 
 export class Camera {
   now: View;
   want: View;
+  /** The player's side of the table, as `yaw`. */
+  side = 0;
   aspect: number;
   jolt: number;
   /** A small push in while time runs slowly, as a share of the distance. */
@@ -30,7 +41,7 @@ export class Camera {
   lens!: Lens;
 
   constructor() {
-    this.now = { x: 0, z: 0, yaw: 0, tilt: 0, dist: 40 };
+    this.now = { x: 0, z: 0, yaw: 0, own: 0, tilt: 0, dist: 40 };
     this.want = { ...this.now };
     this.aspect = 1.6;
     this.jolt = 0;
@@ -56,7 +67,7 @@ export class Camera {
   }
   /** Which way it looks. */
   turn(c: View) {
-    return c.yaw + SWING * (1 - smooth(14, this.furthest, c.dist));
+    return c.yaw + SWING * (1 - c.own) * (1 - smooth(14, this.furthest, c.dist));
   }
   /** How much further the snow goes up the screen than across it, for a finger that moves as far. */
   get steep() {
@@ -74,8 +85,13 @@ export class Camera {
       aspect: this.aspect,
     });
   }
-  go(o: Partial<View>, snap = false) {
+  /** A new `yaw` is a new side of the table, and takes the view out of the player's hand. */
+  go(o: Partial<Omit<View, 'own'>>, snap = false) {
     Object.assign(this.want, o);
+    if (o.yaw !== undefined) {
+      this.side = o.yaw;
+      this.want.own = 0;
+    }
     this.limit();
     if (snap) Object.assign(this.now, this.want);
   }
@@ -101,23 +117,45 @@ export class Camera {
       y = this.y ?? 0.3,
       spot = at && project(this.sight(w, y), at[0], y, at[1]);
     w.dist = clamp(w.dist * k, NEAREST, this.furthest);
-    if (at && spot) {
-      const c = this.sight(w, y),
-        d = rayOf(c, spot[0], spot[1]),
-        t = (y - c.pos[1]) / d[1];
-      if (d[1] < -0.05) {
-        w.x += at[0] - c.pos[0] - d[0] * t;
-        w.z += at[1] - c.pos[2] - d[2] * t;
-      }
+    if (at && spot) this.hold([at[0], y, at[1]], spot[0], spot[1]);
+    this.limit();
+  }
+  /** Moves the view so that this place is seen there on the screen, from -1 to 1 across and up. */
+  hold(at: [x: number, y: number, z: number], across: number, up: number) {
+    const c = this.sight(this.want, this.y),
+      d = rayOf(c, across, up),
+      t = (at[1] - c.pos[1]) / d[1];
+    if (d[1] < -0.05) {
+      this.want.x += at[0] - c.pos[0] - d[0] * t;
+      this.want.z += at[2] - c.pos[2] - d[2] * t;
     }
     this.limit();
+  }
+  /** The player turns the view. What is on the table goes round clockwise on the screen. */
+  rotate(by: number) {
+    const { now, want } = this;
+    if (!want.own) {
+      // From here on it no longer swings by itself.
+      now.yaw = want.yaw = this.turn(now);
+      now.own = want.own = 1;
+    }
+    want.yaw += by;
+  }
+  /** Back to the player's side of the table, the shorter way round. */
+  back() {
+    const { now, want } = this;
+    if (!want.own) return;
+    want.yaw = this.side;
+    want.own = 0;
+    const end = this.turn(want);
+    now.yaw = end + turnTo(end, now.yaw);
   }
   update(dt: number, aspect: number, shake = 0, height: Ground | null = null) {
     this.aspect = aspect;
     const k = 1 - Math.exp(-dt * this.speed),
       n = this.now,
       w = this.want;
-    for (const i of ['x', 'z', 'yaw', 'tilt', 'dist'] as const) n[i] += (w[i] - n[i]) * k;
+    for (const i of ['x', 'z', 'yaw', 'own', 'tilt', 'dist'] as const) n[i] += (w[i] - n[i]) * k;
     // It takes a little more to begin than to end, so that it doesn't flicker in between.
     this.high = n.dist / this.furthest > (this.high ? 0.78 : 0.85);
     const y = 0.3 + (height ? height(n.x, n.z) : 0) * smooth(16, 5, n.dist),

@@ -4,7 +4,7 @@ import type { Vec3 } from '../gfx/kit.ts';
 import type { Renderer } from '../gfx/renderer.ts';
 import { COUNT, MIDDLE, NEAR, R, W, angleOf, forward, height, isHome } from '../sim/map.ts';
 import { beside } from '../sim/forms.ts';
-import { cover } from '../sim/volley.ts';
+import { blind, cover } from '../sim/volley.ts';
 import type { Cell, Point, Side, Squad } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import type { Aim } from './stage.ts';
@@ -25,6 +25,8 @@ export interface Sight {
 export const GOLD: Vec3 = [1, 0.72, 0.25],
   RED: Vec3 = [1, 0.26, 0.16],
   RANGE: Vec3 = [1, 0.85, 0.6],
+  /** Too near to shoot at. */
+  DARK: Vec3 = [0.1, 0.05, 0.14],
   /** What lies in front of a squad. */
   AHEAD: Vec3 = [1, 0.3, 0.02];
 const TEAM: Vec3[] = [
@@ -58,8 +60,8 @@ export function soften(pts: Point[]): Point[] {
 export class Field {
   /** How strong each hex is marked under a squad, so that marks fade over and don't jump. */
   glow: Map<string, number>;
-  /** The sides of hexes around what the chosen squad can shoot at, each as its hex times six and its direction, and how strong
-   * those are that are drawn. */
+  /** Around what the chosen squad can shoot at, the sides of hexes, each as its hex times seven and its direction. With 6 for the
+   * direction, a hex that is too near. `rim` is how strong those are that are drawn. */
   edge: Set<number>;
   rim: Map<number, number>;
   /** Which squad and which hexes that is for. */
@@ -132,7 +134,8 @@ export class Field {
   }
 
   // ---------- how far it shoots ----------
-  /** The edge around every hex the chosen squad can hit, from where it stands or from where the player is about to send it. */
+  /** A bright edge around every hex the chosen squad can hit, from where it stands or from where the player is about to send it.
+   * What is too near for a cannon is dark and striped, and has no edge: that would be taken for the end of its range. */
   range(ease: number) {
     const { world: w, aim, troops } = this.s,
       q = w.byId.get([...this.s.select][0] ?? 0),
@@ -144,12 +147,14 @@ export class Field {
       key = `${q?.id} ${from}`;
     if (key !== this.shooter) {
       this.shooter = key;
-      const inside = new Set(from.length ? cover(q!, from) : []);
+      const near = from.length ? blind(q!, from) : [],
+        inside = new Set(from.length ? [...cover(q!, from), ...near] : []);
       this.edge.clear();
       for (const c of inside)
         NEAR[c].forEach((n, k) => {
-          if (!inside.has(n)) this.edge.add(c * 6 + k);
+          if (!inside.has(n)) this.edge.add(c * 7 + k);
         });
+      for (const c of near) if (!from.includes(c)) this.edge.add(c * 7 + 6);
     }
     // From hex to hex it fades over, like the marks under the squads.
     for (const e of this.edge) if (!this.rim.has(e)) this.rim.set(e, 0);
@@ -160,8 +165,13 @@ export class Field {
         continue;
       }
       this.rim.set(e, n);
-      const [x, z] = MIDDLE[Math.floor(e / 6)],
-        a = (((e % 6) + 0.5) * Math.PI) / 3,
+      const [x, z] = MIDDLE[Math.floor(e / 7)],
+        k = e % 7;
+      if (k === 6) {
+        this.lay('stripes', x, z, 0, 1, R * 0.8, DARK, n * 0.34, 0, 0);
+        continue;
+      }
+      const a = ((k + 0.5) * Math.PI) / 3,
         [fx, fz] = forward(a);
       this.lay('edge', x + (fx * W) / 2, z + (fz * W) / 2, a, 1, R * 0.5, RANGE, n * 0.9, 0.02);
     }

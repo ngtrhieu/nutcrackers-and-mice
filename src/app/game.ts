@@ -214,6 +214,7 @@ export class Game {
     this.stage.quiet = document.body.classList.contains('bare');
   }
   home() {
+    this.cam.back();
     this.cam.go(this.lines());
   }
 }
