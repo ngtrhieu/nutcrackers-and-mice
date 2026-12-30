@@ -25,10 +25,28 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 - A standard battle: a front line, shooters, cavalry, artillery, and a wild card or two such as a hero.
 - No hidden units, ambush, stalking or snipers for now. No spells.
 
+### Squads, not figures
+
+- Total War works out most things figure by figure. Here everything counts by squad and by hex. The figures only show what is going on.
+
 ### Winning
 
-- Destroy or rout the enemy's squads.
-- Every squad has health and morale. Breaking morale is how a battle tips.
+- Destroy or rout the enemy's squads. Every squad has health and morale, and breaking morale is how a battle tips.
+
+### Health
+
+- One number for the whole squad. How many figures still stand shows how much is left.
+- It comes back slowly once the squad is out of a fight, up to a **healing cap**.
+- The cap starts at 100%. When health drops below 80% the cap becomes 80%, below 50% it becomes 50%, and below 30% it becomes 30%.
+- The cap also sets how well the squad performs, and its morale.
+
+### Morale
+
+- It works like health but is more elastic: quickly lost, quickly recovered. Every kind of squad has its own maximum, and can't go above it.
+- Bad things put a debuff on it and good things a buff. Each has a size (such as +5 or -5) and a time (such as 10 seconds, 30 seconds, or for good).
+- At 0 the squad breaks. It runs away from the enemy to a nearby edge of the map, and is lost if it gets there.
+- It runs for at least 10 seconds, so that it doesn't break and recover in a flash. After that, if its morale is above 0, it calms down and takes orders again.
+- How often it can break is a hidden number of each squad, 2 for all of them now. The second time, it can't be recovered.
 
 ### Map
 
@@ -58,7 +76,8 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 
 ### Deployment
 
-- Both sides place their army without seeing the other's line.
+- The armies start on opposite sides of the map, and place their squads without seeing the other's line.
+- It takes some marching to reach the centre, and more to reach the far side.
 
 ### Formations
 
@@ -67,11 +86,29 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 | Hexes | 1 (the default) | 2 | 3 or 4 |
 | Turning | Fast, but figures have to move | Slowest | Fastest, figures turn on the spot |
 | Close fighting | The best, and survives longest | The compromise | Can't brace or hold a position |
+| Front, flank and rear | Yes | Yes | None |
 | Being shot at | Vulnerable | In between | The best, as there is space between figures |
 | Ground covered | Little, so enemies easily get round to the back rank | More: enemies must fight its front or go the long way round | – |
 
 - Changing formation takes time.
 - **A squad that is locked in a fight can't turn.**
+- Scattered pays for having no flanks: it lies on several hexes, so more enemies can reach it, it takes damage faster, and fewer of its figures fight back.
+
+### Movement
+
+- A squad blocks the hexes it stands on for the enemy. Enemies can slip through a gap, and risk being closed in on from both sides.
+- Friends walk through each other, but can't stop on the same hex. A squad that would end on a taken hex looks for an empty one nearby.
+
+### Charging
+
+- The bonus builds up to a maximum while the squad runs. The impact puts a debuff on the enemy squad.
+
+### Shooting
+
+- Everything flies in an arc, over friends and enemies, like bows in Total War. Nothing shoots straight, so nobody needs a clear line.
+- Range is counted in hexes.
+- A shot is aimed at a hex, not at a figure. Its damage is spread evenly over the enemies in that hex.
+- When a squad or its target is on several hexes, each hex picks a hex to shoot at.
 
 ### Control
 
@@ -94,26 +131,62 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 - Each side: 4 front squads (2 with swords, 2 with pikes), 3 shooters, 2 riders, 2 cannons, 1 hero. The size of the army is one number in the code.
 - Both armies are much alike at first. Real differences between toys and mice come later.
 
-### Formations
+### Hexes and formations
 
 - Scattered takes 3 hexes. The hero always takes 1.
-- Changing takes about 3 seconds. Meanwhile the squad can't attack and is easily shaken. It can't change in a fight, or where there is no room.
-- Turning right around takes about 2.5 seconds in compact, 6 in line and under 1 in scattered.
-- Squads turn towards a threat by themselves. One that is pulled back keeps facing the enemy.
-- Scattered has no flanks: it is equally weak from every side.
-- Head-on, compact beats a line of the same squad, but slowly. A line stands up to a charge from the front, not from the side or behind.
-- In compact only the front ranks shoot. In line and scattered everybody does, scattered less accurately.
+- **One rule for squads on several hexes:** the squad is divided evenly over them. Each hex strikes, shoots and is hit for its share. A volley that hits one hex of a scattered squad does a third of the damage it would do to a compact one.
+- A squad faces a corner of its hex, which leaves clear sides. These are the hexes an enemy can stand on next to it:
 
-### Movement and shooting
+| | Front | Flank | Rear | In all |
+| --- | --- | --- | --- | --- |
+| Compact | 2 | 2 | 2 | 6 |
+| Line | 3 | 2 | 3 | 8 |
+| Scattered | – | – | – | 9 |
 
-- A squad blocks only the hexes it stands on, so a gap you can see is a real gap. It gets free hits on enemies that slip past beside it.
-- Shots are blocked only by a friend in the hex directly in front.
-- Marching is about a quarter slower than now. A battle lasts about 4 to 8 minutes.
-- Charges, pikes against riders, height and woods work as they do now. Cliffs can't be crossed.
+- A squad only strikes enemies in front of it. Scattered strikes in every direction, a third at a time.
+- Compact takes less damage in a close fight than line, so that it wins head-on, but slowly.
+- Changing formation takes about 3 seconds. Meanwhile the squad can't attack. It can't change in a fight, or where there is no room.
+- Turning right around takes about 2.5 seconds in compact, 6 in line and under 1 in scattered. Squads turn towards a threat by themselves. One that is pulled back keeps facing the enemy.
 
-### Breaking
+### Movement
 
-- Hits from the side cost more morale, and from behind most of all.
+- About 20 seconds of marching from the start to the centre for infantry, twice that to the far side, and half of it for riders. That is slower than now.
+- Squads with nothing to do attack an enemy that comes next to them. So infantry that walks through a gap gets caught, and riders may get through.
+- Cliffs can't be crossed. Woods slow riders down and protect from shots. Height adds a hex of range. A battle lasts about 4 to 8 minutes.
+
+### Shooting
+
+- A shot lands on the hex it was aimed at, even if the target has left. So it is hard to hit a squad on the move, above all with cannons.
+- No friendly fire. Shooting at an enemy that is in a fight with a friend is allowed.
+- Shooters step back by themselves when enemies come close and there is room.
+
+### Health
+
+- The cap never goes up again during a battle.
+- A squad strikes and shoots at 100%, 90%, 70% and 50% with a cap of 100%, 80%, 50% and 30%. In between nothing changes.
+- Healing starts 8 seconds after the last blow, at about 1% a second.
+
+### Morale: numbers to start with
+
+Morale is the squad's maximum plus everything that works on it, and never more than the maximum. The same cause doesn't add up; it starts its time again.
+
+Maximum: hero 100, swords 60, pikes 55, riders 50, shooters 40, cannons 35.
+
+| Cause | Morale | For |
+| --- | --- | --- |
+| Health cap at 80% / 50% / 30% | -5 / -15 / -30 | good |
+| Lost 10% / 20% of its health within 10 seconds | -10 / -20 | 10 s |
+| Attacked from the flank / from behind | -10 / -20 | while it lasts, and 10 s more |
+| Charged from the front / flank / behind | -8 / -15 / -25 | 10 s |
+| Hit by a cannon | -10 | 10 s |
+| A friend breaks within 3 hexes | -8 | 15 s |
+| The general falls | -15, then -8 | 30 s, then good |
+| Changing formation | -5 | until it is done |
+| Friends on both sides | +5 | while it lasts |
+| The hero within 4 hexes | +10 | while it lasts |
+| An enemy squad breaks within 3 hexes | +5 | 15 s |
+| It has just calmed down | +15 | 20 s |
+
 - When about two thirds of an army is dead, gone or running, the rest breaks and the battle is over. Nobody hunts for the last squad.
 - Morale shows on the flag: it droops when shaken and turns white when running.
 
@@ -131,12 +204,9 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 
 ### Ideas from Total War: Warhammer, waiting for a yes or no
 
-1. Friends on both sides steady a squad.
-2. Bracing takes a moment of standing still, and only works towards the front.
-3. A charge fades after some seconds, and riders leave a fight more cheaply than infantry, so that they hit, pull out and hit again.
-4. Losing the general lowers morale for the rest of the battle.
-5. A squad can rally once. If it breaks again it is gone for good.
-6. One balance bar at the top instead of two bars.
+1. Bracing takes a moment of standing still, and only works towards the front.
+2. The charge bonus fades some seconds after the impact, and riders leave a fight more cheaply than infantry, so that they hit, pull out and hit again.
+3. One balance bar at the top instead of two bars.
 
 ### Later, if the battle is fun
 
