@@ -55,6 +55,11 @@ export function fights(w: World, s: Squad) {
     s.foe = 0;
     return;
   }
+  // Whoever can shoot goes on shooting, even at somebody right next to it, until it is struck. Then it strikes back.
+  if (s.u.shoots && !struck(w, s).length) {
+    s.foe = 0;
+    return;
+  }
   const share = 1 / s.cells.length,
     want = s.order?.kind === 'attack' ? s.order.target : 0;
   let main: Squad | null = null;

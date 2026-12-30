@@ -74,24 +74,63 @@ test('nobody shoots on the march or in a fight', () => {
   const e = run(w, 12);
   assert.equal(e.filter((x) => x.k === 'volley' && x.side === 0).length, 0);
 });
+test('shooters shoot at point blank at whoever lets them, and strike back when struck', () => {
+  const next = NEAR[FROM][3],
+    shots = (e) => e.filter((x) => x.k === 'volley' && x.side === 0).length;
+  // Two squads of shooters next to each other: nobody starts a fight.
+  let w = world([0, 'shot', FROM, { dir: 3 }], [1, 'shot', next, { dir: 0 }]);
+  assert.ok(shots(run(w, 10)) >= 2);
+  assert.ok(w.squads.every((s) => !s.foe && lost(s) > 0));
+  // An enemy who is busy with a friend.
+  const beyond = NEAR[next][3];
+  w = world(
+    [0, 'shot', FROM, { dir: 3 }],
+    [1, 'guard', next, { dir: 3 }],
+    [0, 'guard', beyond, { dir: 0 }],
+  );
+  assert.ok(shots(run(w, 10)) >= 2);
+  assert.equal(w.squads[0].foe, 0);
+  assert.equal(w.squads[0].cell, FROM, 'they stay');
+  // One who goes for them, shooters and cannons alike.
+  for (const type of ['shot', 'gun']) {
+    w = world([0, type, FROM, { dir: 3 }], [1, 'guard', next, { dir: 0 }]);
+    w.attack(w.squads[1], w.squads[0].id);
+    assert.equal(shots(run(w, 6)), 0);
+    assert.equal(w.squads[0].foe, w.squads[1].id);
+    assert.ok(lost(w.squads[1]) > 0, 'it is struck back');
+  }
+});
+test('shooters told whom to shoot at look there, not at a neighbour who is busy', () => {
+  const next = NEAR[FROM][0],
+    w = world(
+      [0, 'shot', FROM, { dir: 3 }],
+      [1, 'gun', TO, { dir: 0 }],
+      [1, 'shot', next, { dir: 0 }],
+    );
+  w.squads[2].loaded = w.squads[1].loaded = Infinity;
+  w.attack(w.squads[0], w.squads[1].id);
+  run(w, 10);
+  assert.ok(lost(w.squads[1]) > 0);
+  assert.equal(lost(w.squads[2]), 0);
+});
 test('what a squad covers is counted in hexes, from each of its own', () => {
   const w = world([0, 'shot', at(0, 0)], [0, 'gun', at(4, 0)]),
     [s, gun] = w.squads,
     all = cover(s);
-  // Everything up to 6 hexes away, but for its own hex and those next to it.
-  assert.equal(all.length, 3 * 6 * 7 + 1 - 7);
-  assert.ok(all.every((c) => far(c, s.cell) > 1 && far(c, s.cell) <= 6));
+  // Everything up to 6 hexes away, down to those right next to it.
+  assert.equal(all.length, 3 * 6 * 7 + 1);
+  assert.ok(all.every((c) => far(c, s.cell) <= 6));
   const cells = [s.cell, NEAR[s.cell][1]],
     wide = cover(s, cells);
   assert.ok(wide.length > all.length, 'a line covers more');
   assert.ok(all.every((c) => wide.includes(c)));
-  assert.ok(wide.every((c) => cells.some((f) => far(c, f) <= 6 && far(c, f) > 1)));
+  assert.ok(wide.every((c) => cells.some((f) => far(c, f) <= 6)));
   assert.ok(
     cover(gun).every((c) => far(c, gun.cell) > 4),
     'a cannon has a blind spot',
   );
   GROUND[s.cell] = 'hill';
-  assert.equal(cover(s).length, 3 * 7 * 8 + 1 - 7, 'a hex further from a hill');
+  assert.equal(cover(s).length, 3 * 7 * 8 + 1, 'a hex further from a hill');
   GROUND[s.cell] = 'snow';
   assert.deepEqual(cover(world([0, 'guard', at(0, 0)]).squads[0]), []);
 });

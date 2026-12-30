@@ -56,7 +56,7 @@ export function reach(w: World, s: Squad, t: Squad): Cell[] | null {
     return way(
       here,
       toll(w, s, t.id),
-      (c) => d(c) <= gun.range && d(c) > gun.least && (c === here || w.room(c, s)),
+      (c) => d(c) <= gun.range && d(c) >= gun.least && (c === here || w.room(c, s)),
       undefined,
       s.side,
     );
@@ -232,9 +232,9 @@ function decide(w: World, s: Squad) {
   if (s.cells.length < FORM[s.form].hexes) reshape(w, s);
   if (s.type === 'shot' && now > s.stepped) back(w, s);
 }
-/** Shooters make room between them and whoever comes at them. */
+/** Shooters make room between them and whoever comes at them. From an enemy who stands there or is busy they don't: they shoot. */
 function back(w: World, s: Squad) {
-  const t = w.threat(s, 2);
+  const t = w.threat(s, 2, (q) => q.into !== null && far(q.into, s.cell) < far(q.cell, s.cell));
   if (!t || t.u.shoots || joined(s, t)) return;
   const spot = within(s.cell, 3, s.side)
     .filter((c) => far(c, s.cell) > 1 && far(c, t.cell) > w.apart(s, t) + 1 && w.room(c, s))
@@ -316,7 +316,9 @@ function aim(w: World, s: Squad): Facing {
   if (s.into === null) {
     // In a fight it can't turn. Struck only from the side or from behind, it can.
     if (s.foe) return s.want;
-    const by = struck(w, s)[0] ?? (moving ? undefined : w.threat(s, 1));
+    // Shooters who were told whom to shoot at look there, whoever stands next to them.
+    const told = s.u.shoots && s.order?.kind === 'attack',
+      by = struck(w, s)[0] ?? (moving || told ? undefined : w.threat(s, 1));
     if (by) return meet(s, by);
   }
   if (moving) {

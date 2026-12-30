@@ -126,7 +126,7 @@ fff....^........fff.........^^...hhh..........^^.
 
 - Everything flies in an arc, over friends and enemies, like bows in Total War. Nothing shoots straight, so nobody needs a clear line.
 - Range is counted in hexes.
-- The range of the chosen squad is shown as the edge around the hexes it can really hit, not as a circle: from each of its own hexes, a hex further from a hill, and without the blind spot of a cannon. While a squad is dragged or a formation is being chosen, it shows the range from there.
+- The range of the chosen squad is shown as the edge around the hexes it can really hit, not as a circle: from each of its own hexes, a hex further from a hill, and without the blind spot of a cannon (shooters have none). While a squad is dragged or a formation is being chosen, it shows the range from there.
 - A shot is aimed at a hex, not at a figure. Its damage is spread evenly over the enemies in that hex.
 - When a squad or its target is on several hexes, each hex picks a hex to shoot at.
 - Up to two thirds of the range a shot does its full damage. From there it falls off, to about 70% at the edge.
@@ -213,7 +213,7 @@ fff....^........fff.........^^...hhh..........^^.
 
 | | Shooters | Cannons, catapults |
 | --- | --- | --- |
-| Range | 6 hexes | 16 hexes, and not nearer than 4 |
+| Range | 1 to 6 hexes | 5 to 16 hexes |
 | A volley | Every 4 s | Every 8 s |
 | Flies | 10 hexes a second | 5 hexes a second |
 | Hits | 1 hex | 7: the one aimed at, and half as hard the 6 around it |
@@ -228,7 +228,9 @@ fff....^........fff.........^^...hhh..........^^.
 - **Spilling.** A quarter of a volley's damage also goes to the hex just before the target and the hex just behind it, on the line of the shot, if a friend stands there. Shooting over your own front line costs it a little; shooting from the side doesn't. Friends around the place where a cannonball lands take a quarter of the damage too.
 - Being hit by friends doesn't cost morale, as shooters fire by themselves and the player may not have wanted it.
 - Between two targets that are about as near, shooters take the one where nothing spills. An order to attack a squad goes before all of this.
-- Shooters step back by themselves when enemies come close and there is room.
+- Shooters have no smallest distance: they shoot at an enemy right next to them for as long as it lets them, because it is busy with somebody else, looks away or is a shooter too.
+- Everybody can fight by hand. Shooters and the crews of cannons don't start it, but strike back as soon as somebody strikes them, and don't shoot until that is over. Theirs are the weakest blows.
+- Shooters step back by themselves when an enemy is on its way to them, within 2 hexes, and there is room. From one that stands there or is busy they don't.
 
 ### Health
 

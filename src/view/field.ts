@@ -145,10 +145,6 @@ export class Field {
     if (key !== this.shooter) {
       this.shooter = key;
       const inside = new Set(from.length ? cover(q!, from) : []);
-      // Right next to them they fight by hand. Only the blind spot of a cannon is worth showing.
-      if (inside.size && q!.u.shoots!.least < 2)
-        for (const c of from) for (const n of [c, ...NEAR[c]]) inside.add(n);
-      inside.delete(-1);
       this.edge.clear();
       for (const c of inside)
         NEAR[c].forEach((n, k) => {

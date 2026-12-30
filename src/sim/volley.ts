@@ -25,8 +25,10 @@ export const range = (s: Squad, from: Cell, to: Cell) =>
 /** It can shoot from this hex at that one: not too far, and not too near. */
 const reaches = (s: Squad, from: Cell, to: Cell) => {
   const d = far(from, to);
-  return d <= range(s, from, to) && d > s.u.shoots!.least;
+  return d <= range(s, from, to) && d >= s.u.shoots!.least;
 };
+/** That hex is in front of it, more or less. It has to turn to anything else first. */
+const faces = (s: Squad, from: Cell, to: Cell) => Math.abs(turnTo(s.face, toward(from, to))) <= 1.4;
 /** Every hex the squad can hit from these ones. One of its hexes has to reach it. */
 export function cover(s: Squad, from = s.cells): Cell[] {
   const all: Cell[] = [];
@@ -66,7 +68,7 @@ function choose(w: World, s: Squad, from: Cell): Aim | null {
   for (const q of w.squads) {
     if (q.side === s.side || q.mode === 'rout') continue;
     for (const c of q.cells) {
-      if (!reaches(s, from, c)) continue;
+      if (!reaches(s, from, c) || (q.id !== want && !faces(s, from, c))) continue;
       const d = far(from, c);
       let v = q.id === want ? 1000 : 0;
       if (gun.wide) {
@@ -97,7 +99,7 @@ export function volleys(w: World, s: Squad) {
   let shot = false;
   for (const from of s.cells) {
     const a = choose(w, s, from);
-    if (!a || Math.abs(turnTo(s.face, toward(from, a.cell))) > 1.4) continue;
+    if (!a || !faces(s, from, a.cell)) continue;
     const t = a.target,
       d = far(from, a.cell);
     let to = a.cell;

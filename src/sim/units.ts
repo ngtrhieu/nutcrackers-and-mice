@@ -38,7 +38,7 @@ const BASE: Record<UnitKey, Omit<Unit, 'key' | 'name' | 'plural' | 'text'>> = {
     charge: 0,
     impact: 0,
     leave: 2,
-    shoots: { range: 6, least: 1, every: 4, flies: 10, damage: 1.1 },
+    shoots: { range: 6, least: 0, every: 4, flies: 10, damage: 1.1 },
   },
   rider: {
     figures: 6,
@@ -59,7 +59,7 @@ const BASE: Record<UnitKey, Omit<Unit, 'key' | 'name' | 'plural' | 'text'>> = {
     charge: 0,
     impact: 0,
     leave: null,
-    shoots: { range: 16, least: 4, every: 8, flies: 5, damage: 1.1, wide: true },
+    shoots: { range: 16, least: 5, every: 8, flies: 5, damage: 1.1, wide: true },
   },
   hero: {
     figures: 1,

@@ -248,11 +248,11 @@ export class World {
     ];
   }
   /** The nearest enemy that isn't running, at most this many hexes away. */
-  threat(s: Squad, reach: number) {
+  threat(s: Squad, reach: number, ok: (q: Squad) => boolean = () => true) {
     let best: Squad | null = null,
       bd = reach + 0.5;
     for (const q of this.squads) {
-      if (q.side === s.side || q.mode === 'rout') continue;
+      if (q.side === s.side || q.mode === 'rout' || !ok(q)) continue;
       const d = this.apart(s, q);
       if (d < bd) {
         bd = d;
