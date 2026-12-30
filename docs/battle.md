@@ -37,7 +37,7 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 
 - One number for the whole squad. How many figures still stand shows how much is left.
 - It comes back slowly once the squad is out of a fight, up to a **healing cap**.
-- The cap starts at 100%. When health drops below 80% the cap becomes 80%, below 50% it becomes 50%, and below 30% it becomes 30%.
+- The cap starts at 100%. When health drops below 80% the cap becomes 80%, below 50% it becomes 50%, and below 30% it becomes 30%. It never goes up again during a battle.
 - The cap also sets how well the squad performs, and its morale.
 
 ### Morale
@@ -102,6 +102,8 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 ### Charging
 
 - The bonus builds up to a maximum while the squad runs. The impact puts a debuff on the enemy squad.
+- Bracing against it takes about 2 seconds of standing still, facing the charge. Scattered can't brace.
+- Riders leave a fight more cheaply than infantry, so that they can hit, pull out and hit again.
 
 ### Shooting
 
@@ -154,6 +156,25 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 - Squads with nothing to do attack an enemy that comes next to them. So infantry that walks through a gap gets caught, and riders may get through.
 - Cliffs can't be crossed. Woods slow riders down and protect from shots. Height adds a hex of range. A battle lasts about 4 to 8 minutes.
 
+### Leaving a fight
+
+- There is no button for it: order a locked squad to go somewhere else, and it leaves.
+- It needs an empty hex next to it to step to. **A squad with no way out can't leave**, so surrounding one traps it.
+- It turns its back to go. It can't strike until it is out, and every enemy that was fighting it gets one last blow, as if from behind. On arrival it turns to the enemy again.
+- Enemies that are left behind stay where they are, unless they are ordered to follow.
+
+| | Infantry, shooters, hero | Riders |
+| --- | --- | --- |
+| Time to get away | 2 s | 0.5 s |
+| Last blow of each enemy | Full | A third |
+| Morale | -15 for 10 s | -5 for 5 s |
+
+- Cannons can't leave a fight.
+
+### Charging
+
+- The bonus is full after a run of 5 hexes, and fades within 8 seconds of the impact.
+
 ### Shooting
 
 - A shot lands on the hex it was aimed at, even if the target has left. So it is hard to hit a squad on the move, above all with cannons.
@@ -162,7 +183,6 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 
 ### Health
 
-- The cap never goes up again during a battle.
 - A squad strikes and shoots at 100%, 90%, 70% and 50% with a cap of 100%, 80%, 50% and 30%. In between nothing changes.
 - Healing starts 8 seconds after the last blow, at about 1% a second.
 
@@ -202,11 +222,9 @@ Maximum: hero 100, swords 60, pikes 55, riders 50, shooters 40, cannons 35.
 
 ## Open
 
-### Ideas from Total War: Warhammer, waiting for a yes or no
+### Waiting for a yes or no
 
-1. Bracing takes a moment of standing still, and only works towards the front.
-2. The charge bonus fades some seconds after the impact, and riders leave a fight more cheaply than infantry, so that they hit, pull out and hit again.
-3. One balance bar at the top instead of two bars.
+- One balance bar at the top instead of two bars.
 
 ### Later, if the battle is fun
 
