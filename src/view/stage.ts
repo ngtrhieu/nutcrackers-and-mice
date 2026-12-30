@@ -5,10 +5,11 @@ import { LAMPS } from '../gfx/scenery.ts';
 import { rgb, type Vec3 } from '../gfx/kit.ts';
 import type { Mood, Renderer, Scene } from '../gfx/renderer.ts';
 import type { Form, Happening, Side, Squad, UnitKey, Volley } from '../sim/types.ts';
+import { charging } from '../sim/fight.ts';
 import { rise } from '../sim/volley.ts';
 import type { Plan, World } from '../sim/world.ts';
 import { Field } from './field.ts';
-import { Troops, type Fig } from './troops.ts';
+import { Troops, lying, type Fig } from './troops.ts';
 
 const TAU = Math.PI * 2,
   X = Math.random,
@@ -374,7 +375,14 @@ export class Stage {
             size: 0.05,
           });
     } else if (e.k === 'impact') {
-      const k = e.strength * (e.braced ? 0.6 : 1);
+      const k = Math.max(e.landed, 0.6 * e.strength),
+        [s, t] = [e.id, e.target].map((id) => this.world.byId.get(id));
+      // Whoever got the worst of it is thrown over: those who were charged, or those who ran into pikes.
+      if (s && t) {
+        const to = Math.atan2(t.x - s.x, t.z - s.z);
+        if (e.landed) this.troops.knock(t.id, to, e.landed, this.world.time);
+        else this.troops.knock(s.id, to + Math.PI, e.strength, this.world.time);
+      }
       this.spray(e.x, y + 0.1, e.z, 8 + k * 26, { speed: 1.5 + k * 1.5, up: 1.6 + k, r: 0.5 });
       this.shake = Math.max(this.shake, 0.12 * k);
     } else if (e.k === 'break' || e.k === 'leave')
@@ -582,13 +590,29 @@ export class Stage {
           roll = Math.sin(j) * 0.12;
           arm = M.carry + Math.sin(j * 1.3) * 0.3;
         }
+        const lie = lying(f, now),
+          [ox, oz] = forward(f.fell);
+        if (lie) {
+          // A cannon only rocks. Everybody else goes flat on the snow, a little further back.
+          arm = lerp(arm, M.carry, lie);
+          fwd *= 1 - lie;
+          pitch *= 1 - lie;
+          y += (M.wheel ? 0.1 : 0.13) * lie;
+          if (now - f.down < 0.26) y += Math.sin(((now - f.down) / 0.26) * Math.PI) * 0.22;
+          if (go && now - f.down < 0.3 && X() < 0.35)
+            this.spray(x + ox * 0.3, y0 + 0.06, z + oz * 0.3, 2, { speed: 0.9, up: 1, size: 0.06 });
+        }
         const [fx, fz] = forward(f.dir),
-          q = mul(about(0, 1, 0, f.dir), mul(about(1, 0, 0, pitch), about(0, 0, 1, roll)));
+          tip = about(oz, 0, -ox, lie * (M.wheel ? 0.4 : 1.5)),
+          q = mul(
+            tip,
+            mul(about(0, 1, 0, f.dir), mul(about(1, 0, 0, pitch), about(0, 0, 1, roll))),
+          );
         G.put(
           key,
-          x + fx * fwd,
+          x + fx * fwd + ox * lie * 0.22,
           y + (1 - Math.min(1, start)) * 1.5,
-          z + fz * fwd,
+          z + fz * fwd + oz * lie * 0.22,
           start,
           q[0],
           q[1],
@@ -661,6 +685,54 @@ export class Stage {
       }
   }
 
+  /** Streaks of wind past a squad that charges: the stronger the charge gets, the more of them, and the longer. */
+  wind(alpha: number) {
+    const G = this.gfx,
+      now = this.world.time - (1 - alpha) * 0.05;
+    for (const t of this.troops.by.values()) {
+      t.wind += (charging(this.world, t.s) - t.wind) * (1 - Math.exp(-this.go * 6));
+      if (t.wind < 0.12) continue;
+      const { s } = t,
+        way = s.x === s.px && s.z === s.pz ? t.dir : Math.atan2(s.x - s.px, s.z - s.pz),
+        [fx, fz] = forward(way),
+        [rx, rz] = rightOf(way),
+        n = Math.round(6 + 14 * t.wind),
+        wide = t.wide + 0.25,
+        // Thicker from far away, like the arcs.
+        thick = Math.min(2, Math.max(1, (G.eye?.dist ?? 0) / 18));
+      for (let i = 0; i < n; i++) {
+        const seed = ((i * 61 + s.id * 17) % 97) / 97,
+          // Each of them passes from the front to the back, and starts again on another line.
+          turn = now * (1.5 + seed * 0.8) + seed * 7,
+          k = turn - Math.floor(turn),
+          lane = (((Math.floor(turn) * 37 + i * 53) % 101) / 101) * 2 - 1,
+          a = lane * wide,
+          b = lerp(wide + 0.5, -wide - 1.1, k),
+          x = t.x + rx * a + fx * b,
+          z = t.z + rz * a + fz * b;
+        G.put(
+          'streak',
+          x,
+          height(x, z) + 0.12 + seed * 0.85,
+          z,
+          (0.7 + 0.8 * t.wind) * thick,
+          0,
+          Math.sin(way / 2),
+          0,
+          Math.cos(way / 2),
+          0,
+          0,
+          0.6,
+          0,
+          1,
+          1,
+          1,
+          Math.sin(k * Math.PI) * t.wind * 0.9,
+        );
+      }
+    }
+  }
+
   /** Every volley is one thing to the rules. Here it is as many corks or matches as there are figures on the hex. */
   flying(alpha: number) {
     const w = this.world,
@@ -722,6 +794,7 @@ export class Stage {
     this.scenery();
     this.figures(alpha);
     this.flying(alpha);
+    this.wind(alpha);
     if (!this.quiet) this.field.draw(this);
     for (const l of this.lights)
       G.add(

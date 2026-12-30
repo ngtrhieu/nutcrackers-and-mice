@@ -155,8 +155,9 @@ test('a charge needs a run, and those who are braced for it get less of it', () 
   };
   assert.equal(charge(2).k, undefined);
   assert.equal(charge(7).strength, 1);
-  assert.equal(charge(7).braced, true);
-  assert.equal(charge(7, 'scattered').braced, false);
+  assert.equal(charge(7).landed, 0.4);
+  assert.equal(charge(7, 'scattered').landed, 1);
+  assert.equal(charge(7, 'compact', 'pike').landed, 0);
   assert.ok(charge(7, 'compact', 'pike').rider > 4, 'pikes turn it against the riders');
 });
 test('riders charge, pull back and charge again by themselves', () => {

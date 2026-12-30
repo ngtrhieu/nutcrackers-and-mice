@@ -39,7 +39,7 @@ test('one volley does a third to a scattered squad', () => {
   assert.ok(Math.abs(one / third - 3) < 0.4, `${one} and ${third}`);
 });
 test('friends don’t block a shot, but get a quarter of what lands next to them, and don’t mind', () => {
-  const [, before] = line(FROM, TO),
+  const [, before] = line(FROM, TO, 0),
     w = volley('shot', 'compact', [[0, 'gun', before]]),
     friend = w.squads[2];
   assert.ok(lost(w.squads[1]) > 0);

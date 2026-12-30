@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { advance, demoBattle, newBattle } from '../src/sim/battle.ts';
 import { across, cellOf, colOf, far, FRONT, GROUND, HOME, isHome, rng } from '../src/sim/map.ts';
+import { Machine } from '../src/sim/machine.ts';
 import { World } from '../src/sim/world.ts';
 
 const play = (seed, each = () => {}) => {
@@ -115,5 +116,26 @@ test('a fight and its mirror image go the same way, to the last step', () => {
         );
       });
     }
+  }
+});
+test('whole battles with shooters, hills and both machines have a mirror image too', () => {
+  for (const seed of [2, 3, 4, 14, 17]) {
+    const a = demoBattle(seed),
+      // The same squads in the same order, each on the other side of the table.
+      world = new World({
+        seed,
+        pieces: a.world.squads.map((s) => ({
+          side: 1 - s.side,
+          type: s.type,
+          cell: across(s.cell),
+        })),
+      }),
+      b = { world, minds: [1, 0].map((side) => new Machine(world, side, { patience: 45 })) };
+    while (!a.world.over && a.world.time < 1200) {
+      advance(a);
+      advance(b);
+    }
+    assert.equal(b.world.over?.winner, 1 - a.world.over.winner, `battle ${seed}`);
+    assert.equal(b.world.time, a.world.time, `battle ${seed}`);
   }
 });

@@ -21,6 +21,9 @@ export interface Fig {
   seed: number;
   /** When it last swung or shot, by the clock of the battle. */
   act: number;
+  /** When a charge knocked it down, by the same clock, and in which direction. */
+  down: number;
+  fell: number;
   born: number;
   /** Where it was when the squad last began to change or to turn, from the middle of the squad's own hex. */
   from: Point;
@@ -35,6 +38,8 @@ export interface Troop {
   dir: number;
   /** How far from its middle the outermost figure is. */
   wide: number;
+  /** How strong the wind of its charge is drawn. */
+  wind: number;
   /** While it stands: the formation, the way it looks and the hexes that its figures have their places for, or are going to. */
   plan: string;
   /** When they set off for those places, and when they have to be there, by the clock of the battle. */
@@ -63,6 +68,19 @@ const RANKS: Record<string, { cols: number; gap: number; wide: number; far: numb
   gun: { cols: 2, gap: 0.74, wide: 2, far: 1.6 },
   hero: { cols: 1, gap: 1, wide: 1, far: 1 },
 };
+
+/** How far over a figure is that was knocked down this long ago, from 0, standing, to 1, flat on the snow. It lies there for a
+ * moment and gets up again. */
+export function lying(f: Fig, now: number) {
+  const t = now - f.down,
+    up = 1.3 + f.seed * 0.5;
+  if (t <= 0 || t >= up + 0.45) return 0;
+  if (t < 0.26) return (t / 0.26) ** 2;
+  if (t < up)
+    return 1 - Math.max(0, Math.sin(((t - 0.26) / 0.2) * Math.PI)) * (t < 0.46 ? 0.14 : 0);
+  const k = 1 - (t - up) / 0.45;
+  return k * k * (3 - 2 * k);
+}
 
 export class Troops {
   by: Map<number, Troop>;
@@ -167,6 +185,7 @@ export class Troops {
           z,
           dir: s.face,
           wide: 1,
+          wind: 0,
           plan: '',
           t0: 0,
           t1: 0,
@@ -236,6 +255,8 @@ export class Troops {
           wheel: 0,
           seed: X(),
           act: -9,
+          down: -9,
+          fell: 0,
           born: time - (go ? 0 : 1),
           from: [0, 0],
         });
@@ -289,7 +310,9 @@ export class Troops {
         const dx = lerp(base[0] + f.from[0], places[i][0], t.k) + px - f.x,
           dz = lerp(base[1] + f.from[1], places[i][1], t.k) + pz - f.z,
           d = Math.hypot(dx, dz),
-          step = carried ? d : Math.min(d, (pace * 1.5 + 0.35 + d * 2.2) * go, d * 0.9);
+          // Whoever lies on the snow stays there, even if the others run. They get up first.
+          stays = lying(f, w.time) > 0.3,
+          step = carried ? d : stays ? 0 : Math.min(d, (pace * 1.5 + 0.35 + d * 2.2) * go, d * 0.9);
         if (d > 1e-4) {
           f.x += (dx / d) * step;
           f.z += (dz / d) * step;
@@ -311,6 +334,18 @@ export class Troops {
     const near = t.s.form === 'scattered' ? Infinity : RANKS[t.s.type].cols * 2;
     t.figs.forEach((f, i) => {
       if (i < near) f.act = now + f.seed * 0.45;
+    });
+  }
+  /** A charge throws these over, away from where it came from, the nearest first. The harder it hits, the more of them. */
+  knock(id: number, away: number, hard: number, now: number) {
+    const t = this.by.get(id);
+    if (!t) return;
+    const [dx, dz] = forward(away),
+      n = Math.ceil(t.figs.length * clamp(hard)),
+      row = [...t.figs].sort((a, b) => a.x * dx + a.z * dz - b.x * dx - b.z * dz);
+    row.slice(0, n).forEach((f, i) => {
+      f.down = now + (i / t.figs.length) * 0.25;
+      f.fell = away + (f.seed - 0.5) * 0.9;
     });
   }
   /** Everybody of this squad shoots, not quite at once. */

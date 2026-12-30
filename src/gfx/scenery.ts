@@ -339,6 +339,12 @@ export const SCENERY: Record<string, (b: Builder) => void> = {
   },
   // The marks on the snow.
   dash: (b: Builder) => stroke(b, 0.24, 0.07),
+  /** A streak of wind, along the way: bright in front, and gone at its end. */
+  streak(b: Builder) {
+    const w = 0.032;
+    b.quad([-w, 0, -1], [w, 0, -1], [w, 0, 0], [-w, 0, 0], W, MAT.over, [0, 0, 1, 1]);
+    b.quad([0, -w, -1], [0, w, -1], [0, w, 0], [0, -w, 0], W, MAT.over, [0, 0, 1, 1]);
+  },
   /** A piece of the arc of a shot, end to end with the next. Upright and flat at once, so that it can be seen from anywhere. */
   arc(b: Builder) {
     const l = 0.21;

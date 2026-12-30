@@ -37,6 +37,7 @@ export function demoBattle(seed: number): Battle {
 }
 /** One step of a battle, DT seconds long. What happened in it is in `world.events`, for the caller to read and empty. */
 export function advance({ world, minds }: Battle) {
-  for (const m of minds) m.update();
+  // They take turns at thinking first: whoever thinks last knows more.
+  for (const m of world.tick % 2 ? minds : [...minds].reverse()) m.update();
   world.step();
 }

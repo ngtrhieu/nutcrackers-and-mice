@@ -35,10 +35,11 @@ export function* stock(gfx: Renderer) {
       chevron: 700,
       arc: 1600,
       point: 40,
+      streak: 300,
       hex: 500,
       ahead: 40,
     },
-    see = ['edge', 'stripes', 'arrow', 'dash', 'chevron', 'hex', 'ahead', 'arc', 'point'];
+    see = ['edge', 'stripes', 'arrow', 'dash', 'chevron', 'hex', 'ahead', 'arc', 'point', 'streak'];
   for (const [name, fn] of Object.entries(SCENERY)) {
     gfx.mesh(name, make(fn), {
       max: many[name] ?? 8,

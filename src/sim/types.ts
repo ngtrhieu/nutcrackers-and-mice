@@ -176,7 +176,9 @@ interface EventMap {
   land: At & { type: UnitKey };
   hurt: At & { id: number; shot: boolean };
   strike: At & { id: number };
-  impact: At & { id: number; strength: number; braced: boolean };
+  /** A charge at `target`. `strength` is how long the run was, `landed` what the other squad let through: nothing, and those who
+   * charged are thrown back themselves. Both 0 to 1. */
+  impact: At & { id: number; target: number; strength: number; landed: number };
   leave: At & { id: number };
   break: At & { id: number; type: UnitKey; lost: boolean };
   calm: At & { id: number };

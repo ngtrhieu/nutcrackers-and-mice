@@ -3,7 +3,7 @@ import { struck } from './fight.ts';
 import { COUNT, GROUND, MIDDLE, NEAR, far, toward, turnTo } from './map.ts';
 import { EFFECT, FIT, affect } from './morale.ts';
 import type { World } from './world.ts';
-import type { Cell, Squad, Volley } from './types.ts';
+import type { Cell, Side, Squad, Volley } from './types.ts';
 
 /** Up to this share of the range a shot does its full damage. From there it falls off to `EDGE`. */
 const SURE = 2 / 3,
@@ -53,14 +53,16 @@ export function blind(s: Squad, from = s.cells): Cell[] {
   return all;
 }
 
-/** The hexes just before and just behind the one that is shot at, on the line of the shot. */
-export function line(from: Cell, to: Cell): Cell[] {
+/** The hexes just before and just behind the one that is shot at, on the line of the shot. Right between two rows of hexes, the two
+ * sides take mirrored ones. */
+export function line(from: Cell, to: Cell, side: Side): Cell[] {
   const a = toward(from, to);
   let best = 0,
     bd = 9;
-  for (let k = 0; k < 6; k++) {
-    const d = Math.abs(turnTo(a, ((k + 0.5) * Math.PI) / 3));
-    if (d < bd) {
+  for (let i = 0; i < 6; i++) {
+    const k = side ? (8 - i) % 6 : i,
+      d = Math.abs(turnTo(a, ((k + 0.5) * Math.PI) / 3));
+    if (d < bd - 1e-6) {
       bd = d;
       best = k;
     }
@@ -98,8 +100,9 @@ function choose(w: World, s: Squad, from: Cell): Aim | null {
         v -= d * 0.01;
       } else v -= d;
       // Of two that are as good, the one where no friend is in the way of it.
-      if (line(from, c).some((n) => friends(w, n, s.side, s.id).length)) v -= 0.4;
-      if (v > worth) {
+      if (line(from, c, s.side).some((n) => friends(w, n, s.side, s.id).length)) v -= 0.4;
+      // More than rounding can make of the same numbers, added up in another order.
+      if (v > worth + 1e-6) {
         worth = v;
         best = { target: q, cell: c };
       }
@@ -201,6 +204,6 @@ export function land(w: World, v: Volley) {
     strike(who, hit, 1);
     enemy(who);
   }
-  for (const c of line(v.from, v.to))
+  for (const c of line(v.from, v.to, v.side))
     for (const q of friends(w, c, v.side, v.squad)) strike(q, c, SPILL);
 }

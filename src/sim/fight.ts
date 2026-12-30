@@ -77,10 +77,13 @@ export function fights(w: World, s: Squad) {
   for (const c of s.cells) {
     let best: Squad | null = null,
       worth = -1;
-    NEAR[c].forEach((n, k) => {
-      if (n < 0) return;
+    // Of two that are as good, the two armies take mirrored ones.
+    for (let i = 0; i < 6; i++) {
+      const k = s.side ? (8 - i) % 6 : i,
+        n = NEAR[c][k];
+      if (n < 0) continue;
       const side = angle(s.form, s.dir, k);
-      if (side !== 'front' && side !== 'any') return;
+      if (side !== 'front' && side !== 'any') continue;
       for (const q of w.on[n]) {
         if (q.side === s.side || !q.cells.includes(n)) continue;
         const v =
@@ -94,7 +97,7 @@ export function fights(w: World, s: Squad) {
           best = q;
         }
       }
-    });
+    }
     if (!best) continue;
     blows.push(best);
     if (!main || (best as Squad).id === want) main = best;
@@ -131,6 +134,18 @@ function blow(w: World, s: Squad, q: Squad, share: number) {
   if (a === 'flank' || a === 'rear') affect(q, 'flanked', EFFECT[a], w.time);
   w.say({ k: 'hurt', side: q.side, x: q.x, z: q.z, id: q.id, shot: false });
 }
+/** How strong the charge is that a squad is running now, 0 to 1. It counts from a few hexes before the enemy on. */
+export function charging(w: World, s: Squad): number {
+  if (s.into === null || !s.u.impact || !rushes(w, s)) return 0;
+  return Math.min(1, (s.run + s.step) / FULL);
+}
+/** On the last hexes before whoever it attacks, a squad runs. */
+export function rushes(w: World, s: Squad) {
+  if (s.order?.kind !== 'attack' || s.u.shoots || s.phase !== 'in' || s.mode === 'rout')
+    return false;
+  const t = w.byId.get(s.order.target);
+  return !!t && w.apart(s, t) <= 4;
+}
 /** The moment two squads meet, if one of them was running. */
 function collide(w: World, s: Squad, t: Squad) {
   const power = Math.min(1, s.run / FULL);
@@ -157,8 +172,9 @@ function collide(w: World, s: Squad, t: Squad) {
     x: (s.x + t.x) / 2,
     z: (s.z + t.z) / 2,
     id: s.id,
+    target: t.id,
     strength: power,
-    braced,
+    landed: s.charge,
   });
 }
 /** It turns and gets away. Whoever was fighting it goes on striking until it is out of reach. */

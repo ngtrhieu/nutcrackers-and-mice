@@ -1,5 +1,5 @@
 // Getting about: the way to a hex or to an enemy, stepping from hex to hex, turning, and what a squad does by itself.
-import { joined, leave, locked, struck } from './fight.ts';
+import { joined, leave, locked, rushes, struck } from './fight.ts';
 import { FORM, shape } from './forms.ts';
 import {
   GROUND,
@@ -192,10 +192,7 @@ export function pace(w: World, s: Squad) {
     easy = s.mode === 'rout' || s.form === 'scattered' || arriving(s),
     back = off > 1.35 && !easy ? 0.6 : 1;
   let run = s.mode === 'rout' ? RUNNING : 1;
-  if (s.order?.kind === 'attack' && !s.u.shoots) {
-    const t = w.byId.get(s.order.target);
-    if (t && s.phase === 'in' && w.apart(s, t) <= 4) run = RUNNING;
-  }
+  if (rushes(w, s)) run = RUNNING;
   return s.u.speed * woods * up * back * run;
 }
 /** On the last hexes a squad already takes up the front it is to have there: everybody walks straight to their own place, instead of
@@ -438,8 +435,12 @@ function heading(s: Squad, to: Cell) {
 }
 /** The facing nearest to this direction. One right between two facings, and between hexes many are, depends on how it looks now, and
  * never on rounding: that would favour one of the armies. */
-export const looking = (s: Squad, a: number) =>
-  facing(a + Math.max(-0.02, Math.min(0.02, turnTo(a, s.face))));
+export function looking(s: Squad, a: number): Facing {
+  const d = turnTo(a, s.face);
+  // It looks just there already: then it stays with the one of the two it has.
+  if (Math.abs(d) < 1e-6 && Math.abs(turnTo(angleOf(s.want), a)) < 0.6) return s.want;
+  return facing(a + Math.max(-0.02, Math.min(0.02, d)));
+}
 /** The same, but it only changes its mind for a good reason. */
 const lean = (s: Squad, a: number): Facing =>
   Math.abs(turnTo(angleOf(s.want), a)) < 0.72 ? s.want : looking(s, a);

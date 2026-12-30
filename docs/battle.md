@@ -210,6 +210,8 @@ fff....^........fff.........^^...hhh..........^^.
 ### Charging
 
 - The bonus is full after a run of 5 hexes, and fades within 8 seconds of the impact.
+- Streaks of wind fly past a squad that charges, from 4 hexes before the enemy on. The longer its run, the more and the longer they are.
+- A charge that lands knocks figures of the enemy over: all of them after a full run, fewer after a shorter one, and four in ten if they were braced. Pikes that are braced aren't knocked over: whoever charged them is. They lie there for about a second and get up. This only shows how it went; what a charge does to health and nerve is the same as before, and squads strike as if everybody stood.
 
 ### Charging again and again
 

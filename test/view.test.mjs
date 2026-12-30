@@ -8,7 +8,7 @@ import { FIGURES } from '../src/gfx/figures.ts';
 import { project } from '../src/gfx/renderer.ts';
 import { GROUND, HALF_W, MIDDLE, W, height, turnTo } from '../src/sim/map.ts';
 import { arriving } from '../src/sim/march.ts';
-import { Troops } from '../src/view/troops.ts';
+import { Troops, lying } from '../src/view/troops.ts';
 import { Field } from '../src/view/field.ts';
 import { at, world } from './help.mjs';
 
@@ -355,4 +355,32 @@ test('what is laid on the snow leans the way the ground does', () => {
     }
   }
   assert.ok(steep > 5, 'there are slopes on the map');
+});
+test('a charge that lands knocks figures over, and they get up again', () => {
+  const { w, s, frame } = drawn('compact', 3),
+    figs = w.troops.by.get(s.id).figs,
+    down = () => figs.filter((f) => lying(f, w.time) > 0.5).length;
+  frame();
+  assert.equal(down(), 0);
+  w.troops.knock(s.id, 0, 0.5, w.time);
+  let most = 0,
+    last = 0;
+  for (let i = 0; i < 60; i++) {
+    frame();
+    most = Math.max(most, down());
+    if (down()) last = i;
+  }
+  assert.equal(most, figs.length / 2, 'half as hard, half of them');
+  assert.ok(last > 20 && last < 50, `${last}`);
+  assert.equal(down(), 0);
+  // Those who lie there don't slide along with a squad that sets off. They catch up later.
+  w.go(s, at(-4, 15), 3);
+  for (let i = 0; i < 20; i++) frame();
+  w.troops.knock(s.id, 0, 1, w.time);
+  for (let i = 0; i < 12; i++) frame();
+  const lay = figs.map((f) => [f, f.x, f.z]);
+  for (let i = 0; i < 12; i++) frame();
+  for (const [f, x, z] of lay) assert.ok(Math.hypot(f.x - x, f.z - z) < 1e-6);
+  for (let i = 0; i < 120; i++) frame();
+  for (const f of figs) assert.ok(Math.hypot(f.x - s.x, f.z - s.z) < W, 'and are back with it');
 });
