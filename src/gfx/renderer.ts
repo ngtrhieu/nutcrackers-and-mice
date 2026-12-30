@@ -128,16 +128,18 @@ void main(){ o=vec4((s(vec2(0))*4.+s(vec2(-1))+s(vec2(1))+s(vec2(1,-1))+s(vec2(-
 const UP_FS = `${HEAD} in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; void main(){ vec3 c=vec3(0.); for(int i=-1;i<2;i++)for(int j=-1;j<2;j++) c+=texture(uTex,vUv+vec2(i,j)*uPx).rgb*float((2-abs(i))*(2-abs(j))); o=vec4(c/16.,1.); }`;
 const SCREEN_FS = `${HEAD} in vec2 vUv; out vec4 o; uniform sampler2D uTex, uBloom, uBlur; uniform float uTime, uVig, uDof, uTrance, uGlint, uAspect;
 vec3 film(vec3 x){ x*=.95; return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
-void main(){ vec3 c=texture(uTex,vUv).rgb; vec2 p=vUv*2.-1.; float r=length(p), rim=smoothstep(mix(1.05,.5,uTrance),mix(1.7,1.25,uTrance),r)*uTrance;
-  if(uDof>0.){ vec4 b=texture(uBlur,vUv); c=mix(c,b.rgb,smoothstep(.06,.24,b.a)); }
-  if(rim>0.){ // time runs slowly: the edges smear outwards, and their colours come apart
-    vec3 s=vec3(0.); for(int i=0;i<10;i++){ float k=rim*(float(i)+fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453))*.011; s+=vec3(texture(uTex,vUv-p*(k+rim*.007)*.5).r,texture(uTex,vUv-p*k*.5).g,texture(uTex,vUv-p*(k-rim*.007)*.5).b); }
-    c=mix(c,s/10.,smoothstep(0.,.25,rim)); }
-  c+=texture(uBloom,vUv).rgb*.36; vec2 q=vUv-.5; c*=1.-dot(q,q)*uVig;
+void main(){ vec2 u=vUv, p=vUv*2.-1.; float r=length(p), t=uTime*uGlint, rim=smoothstep(mix(1.05,.55,uTrance),mix(1.7,1.35,uTrance),r)*uTrance, haze=smoothstep(.6,1.1,r)*uTrance*uGlint;
+  if(haze>0.){ // time runs slowly: the edges waver, like the air above a hot road. The middle keeps still, so that it can be aimed at
+    float x=vUv.x*uAspect, y=vUv.y; u+=haze*vec2((sin(y*62.-t*4.6+sin(x*9.+t*.9)*1.6)+.6*sin(y*117.-t*7.1+x*14.))*.0034/uAspect,sin(x*31.+y*44.-t*3.7+sin(y*13.)*1.4)*.0034); }
+  vec3 c=texture(uTex,u).rgb; if(uDof>0.){ vec4 b=texture(uBlur,u); c=mix(c,b.rgb,smoothstep(.06,.24,b.a)); }
+  if(rim>0.){ // a little smear outwards, and the colours come apart
+    vec3 s=vec3(0.); for(int i=0;i<6;i++){ float k=rim*float(i)*.0045; s+=vec3(texture(uTex,u-p*(k+rim*.006)*.5).r,texture(uTex,u-p*k*.5).g,texture(uTex,u-p*(k-rim*.006)*.5).b); }
+    c=mix(c,s/6.,smoothstep(0.,.25,rim)); }
+  c+=texture(uBloom,u).rgb*.36; vec2 q=vUv-.5; c*=1.-dot(q,q)*uVig;
   c=film(c); c=pow(c,vec3(1./2.2)); float g=fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,78.233)))*43758.5453);
   if(uTrance>0.){ // and the dark closes in around the middle, which stays as it was, with a shimmer in it
-    c=mix(c,vec3(dot(c,vec3(.3,.59,.11)))*vec3(.62,.72,1.),rim*.5)*(1.-rim*.9); float t=uTime*uGlint;
-    vec2 d=p/max(r,.001); float veil=sin(d.x*5.+d.y*3.+r*7.-t*1.1)*sin(d.y*6.-d.x*4.-r*5.+t*.8); c+=vec3(.2,.32,.6)*rim*smoothstep(.1,1.,veil)*.4;
+    c=mix(c,vec3(dot(c,vec3(.3,.59,.11)))*vec3(.62,.72,1.),rim*.35)*(1.-rim*.55);
+    vec2 d=p/max(r,.001); float veil=sin(d.x*5.+d.y*3.+r*7.-t*1.1)*sin(d.y*6.-d.x*4.-r*5.+t*.8); c+=vec3(.2,.32,.6)*rim*smoothstep(.1,1.,veil)*.25;
     vec2 m=vec2(q.x*uAspect,q.y)*26.+vec2(0.,-t*.25), id=floor(m); float a=fract(sin(dot(id,vec2(127.1,311.7)))*43758.5453), b=fract(a*57.3);
     float star=(1.-smoothstep(0.,.16,length(fract(m)-.25-.5*vec2(a,b))))*step(.72,b)*(.5+.5*sin(t*(1.5+a*2.)+a*40.)); c+=vec3(.8,.88,1.)*star*rim*.8; }
   o=vec4(c+(g-.5)*.016,1.); }`;
