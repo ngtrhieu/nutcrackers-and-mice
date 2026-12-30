@@ -133,12 +133,13 @@ export function reshape(w: World, s: Squad) {
   w.stand(s, cells);
   if (!s.order) s.goal = cells;
 }
-function pace(w: World, s: Squad) {
+export function pace(w: World, s: Squad) {
   const g = GROUND[s.into ?? s.cell],
     woods = g === 'woods' ? (s.type === 'rider' ? 0.5 : 0.8) : 1,
     up = g === 'hill' && GROUND[s.cell] !== 'hill' ? 0.8 : 1,
-    off = Math.abs(turnTo(s.face, toward(s.cell, s.into!))),
-    back = off > 1.35 && s.mode !== 'rout' && s.form !== 'scattered' ? 0.6 : 1;
+    off = s.into === null ? 0 : Math.abs(turnTo(s.face, toward(s.cell, s.into))),
+    easy = s.mode === 'rout' || s.form === 'scattered' || arriving(s),
+    back = off > 1.35 && !easy ? 0.6 : 1;
   let run = s.mode === 'rout' ? RUNNING : 1;
   if (s.order?.kind === 'attack' && !s.u.shoots) {
     const t = w.byId.get(s.order.target);
@@ -146,9 +147,21 @@ function pace(w: World, s: Squad) {
   }
   return s.u.speed * woods * up * back * run;
 }
+/** On the last hexes a squad already takes up the front it is to have there: everybody walks straight to their own place, instead of
+ * all of them marching there and then wheeling around. A move that is no longer than this needs no turning at all. */
+const LAST = 3;
+export function arriving(s: Squad): { cell: Cell; dir: Facing; left: number } | null {
+  const o = s.order;
+  if (o?.kind !== 'go' || o.dir === null || s.mode === 'rout' || s.goal[0] !== o.cell) return null;
+  if (s.backs || s.leaving || s.slipped.size || s.forming) return null;
+  const steps = s.path.length + (s.into === null ? 0 : 1);
+  // Only straight there. Round a corner they would walk through whatever is in the way.
+  if (!steps || steps > LAST || far(s.cell, o.cell) !== steps) return null;
+  return { cell: o.cell, dir: o.dir, left: steps - s.step };
+}
 /** It has somewhere to go, but has to turn that way first: nobody walks sideways. Those who run for their lives don't wait. */
 export function turning(s: Squad) {
-  if (s.into !== null || !s.path.length || s.mode === 'rout') return false;
+  if (s.into !== null || !s.path.length || s.mode === 'rout' || arriving(s)) return false;
   if (s.form === 'scattered' || s.backs || s.leaving || s.slipped.size || s.phase === 'out')
     return false;
   const off = Math.abs(turnTo(s.face, toward(s.cell, s.path[0])));
@@ -197,8 +210,8 @@ function decide(w: World, s: Squad) {
     if (s.cell === o.cell && !s.path.length) {
       s.order = null;
       if (o.dir !== null) s.want = o.dir;
-      s.goal = s.cells;
       reshape(w, s);
+      s.goal = s.cells;
       return;
     }
     // Somebody may have taken the place since. Then it goes elsewhere from here, and doesn't find out when it is there.
@@ -372,6 +385,8 @@ function aim(w: World, s: Squad): Facing {
       const t = w.threat(s, 5);
       return t ? lean(s, toward(s.cell, t.cell)) : s.want;
     }
+    const there = arriving(s);
+    if (there) return there.dir;
     if (s.into === null) return lean(s, off(s, s.path[0]));
     // It looks a little ahead. But a step it has begun it ends before it turns round for a new order.
     const step = off(s, s.into),

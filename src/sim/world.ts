@@ -236,12 +236,13 @@ export class World {
       s.cell,
       dir,
       (c) => (passing ? this.free(c, s.side) : this.room(c, s)),
-      s.cells,
+      // Where it was sent, it takes the hexes that were meant.
+      s.cell === s.goal[0] ? s.goal : s.cells,
     );
   }
-  /** From the middle of its own hex to the middle of all of them. */
+  /** From the middle of its own hex, which is the first, to the middle of all of them. */
   offset(s: Squad, cells = s.cells): [number, number] {
-    const [x, z] = MIDDLE[s.cell],
+    const [x, z] = MIDDLE[cells[0] ?? s.cell],
       n = cells.length;
     return [
       cells.reduce((a, c) => a + MIDDLE[c][0], 0) / n - x,

@@ -6,7 +6,8 @@ import { PACE, Tempo } from '../src/app/tempo.ts';
 import { Builder } from '../src/gfx/kit.ts';
 import { FIGURES } from '../src/gfx/figures.ts';
 import { project } from '../src/gfx/renderer.ts';
-import { HALF_W, MIDDLE, height } from '../src/sim/map.ts';
+import { HALF_W, MIDDLE, height, turnTo } from '../src/sim/map.ts';
+import { arriving } from '../src/sim/march.ts';
 import { Troops } from '../src/view/troops.ts';
 import { Field } from '../src/view/field.ts';
 import { at, world } from './help.mjs';
@@ -157,8 +158,8 @@ test('from far away every figure is drawn with far fewer corners, and as tall as
   }
 });
 /** A squad, its figures, and one frame of both. Tells how far the figure went that went furthest. */
-const drawn = (form) => {
-  const w = world([0, 'guard', at(4, 15), { form, dir: 0 }], [1, 'gun', at(-20, 0)]),
+const drawn = (form, dir = 0) => {
+  const w = world([0, 'guard', at(4, 15), { form, dir }], [1, 'gun', at(-20, 0)]),
     s = w.squads[0],
     troops = new Troops(),
     spots = () => troops.by.get(s.id)?.figs.map((f) => ({ f, x: f.x, z: f.z })) ?? [],
@@ -179,6 +180,43 @@ const drawn = (form) => {
   for (let i = 0; i < 20; i++) frame();
   return { w, s, spots, went, frame };
 };
+test('at the end of a march every figure walks straight to its own place, and looks where it walks', () => {
+  for (const form of ['compact', 'line', 'scattered'])
+    for (const to of [at(-4, 15), at(4, 17), at(9, 19)])
+      for (const dir of [0, 2, 3, 5]) {
+        const { w, s, frame, spots } = drawn(form, 3),
+          what = `${form} to ${to}, ${dir}`,
+          ways = new Map(spots().map(({ f }) => [f, []]));
+        w.go(s, to, dir);
+        let aside = 0,
+          all = 0;
+        for (let i = 0; i < 600; i++) {
+          const near = !!arriving(s);
+          frame();
+          for (const [f, way] of ways) {
+            const old = way.at(-1);
+            if (!near && !old) continue;
+            way.push([f.x, f.z]);
+            if (!old || !s.order) continue;
+            const [x, z] = [f.x - old[0], f.z - old[1]];
+            if (Math.hypot(x, z) < 0.02) continue;
+            all++;
+            if (Math.abs(turnTo(f.dir, Math.atan2(x, z))) > 1) aside++;
+          }
+        }
+        assert.equal(s.cell, to);
+        assert.ok(aside < all * 0.12, `${what}: ${aside} of ${all} steps aside`);
+        for (const way of ways.values()) {
+          const [x, z] = way.at(-1);
+          let least = Infinity;
+          for (const p of way) {
+            const d = Math.hypot(p[0] - x, p[1] - z);
+            assert.ok(d < least + 0.12, `${what}: past its place and back, ${d - least}`);
+            least = Math.min(least, d);
+          }
+        }
+      }
+});
 test('while a squad changes formation its figures walk there together, and are there when it is done', () => {
   for (const [from, to] of [
     ['compact', 'line'],

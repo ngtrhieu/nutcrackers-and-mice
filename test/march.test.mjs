@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { far, GROUND, isHome, MIDDLE, NEAR, toward, turnTo, W } from '../src/sim/map.ts';
+import { arriving } from '../src/sim/march.ts';
 import { World } from '../src/sim/world.ts';
 import { at, run, world } from './help.mjs';
 
@@ -97,7 +98,8 @@ test('nobody walks sideways: a squad turns first, and ends a step before it turn
         s = w.squads[0];
       const watch = (secs) =>
         run(w, secs, () => {
-          if (s.into === null) return false;
+          // On the last hexes the squad has its new front already, and every figure looks where it walks (see the test of the view).
+          if (s.into === null || arriving(s)) return false;
           const off = Math.abs(turnTo(s.face, toward(s.cell, s.into)));
           assert.ok(off < 1.3, `${form} to ${row} ${col}: ${off}`);
           return false;
@@ -110,6 +112,22 @@ test('nobody walks sideways: a squad turns first, and ends a step before it turn
       watch(30);
       assert.equal(s.cell, at(4, 15));
       assert.equal(s.dir, 3);
+    }
+});
+test('a squad has the front it was sent to have when it arrives, or soon after', () => {
+  for (const [form, slack] of [
+    ['compact', 0.1],
+    ['line', 1],
+  ])
+    for (const dir of [0, 1, 2, 3, 4, 5]) {
+      const w = world([0, 'guard', at(4, 15), { form, dir: 3 }], FOE),
+        s = w.squads[0];
+      w.go(s, at(-4, 15), dir);
+      const meant = [...s.goal];
+      run(w, 60, () => s.cell === at(-4, 15) && !s.order);
+      run(w, slack);
+      assert.equal(s.dir, dir, `${form} ${dir}`);
+      assert.deepEqual([...s.cells].sort(), meant.sort(), 'on the hexes that were shown');
     }
 });
 test('nobody is ever thrown across the snow, whatever they are told', () => {
