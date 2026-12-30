@@ -2,6 +2,8 @@
 
 Read this before changing anything. The [README](README.md) says what the game is; this says how to change it safely.
 
+**The game is about to change** into one line battle without bases. What is decided is in [docs/battle.md](docs/battle.md); none of it is built yet, so the rest of this guide describes the game as it is now.
+
 ## What must never break
 
 1. **A board number always deals the same board.** Links look like `?board=27&foe=1&side=0` and have already been sent to people. Links are written and read in `src/app/share.ts`. Dealing happens in `src/sim/board.ts`; one extra call to its random numbers changes every board. `npm test` can miss this and `npm run share` only looks at one old board, so if you touch that file, run this before and after. The two lines must match:
