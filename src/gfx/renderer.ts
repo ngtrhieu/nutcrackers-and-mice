@@ -4,7 +4,7 @@
 // A trail map remembers every footprint until the snow has covered it.
 import { STRIDE, type Vec3 } from './kit.ts';
 
-export const FIELD = [84, 63]; // what the height map, the light field and the trail map cover
+export const FIELD = [116, 87]; // what the height map, the light field and the trail map cover
 export const FLOATS = 16; // per instance: place+size, turn, anim, tint
 
 const HEAD = `#version 300 es

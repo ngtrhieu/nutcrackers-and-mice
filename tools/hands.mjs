@@ -32,10 +32,15 @@ const ASK = `
   var W = () => game.world, mine = (n) => W().mine(game.you)[n];
   var flag = (n) => { const b = game.hud.badges.get(mine(n).id); return [b[0], b[1]]; };
   var at = (x, z) => game.cam.screen(x, 0, z, innerWidth, innerHeight).slice(0, 2);
+  var bare = () => {
+    const room = (q) => Math.min(...[...game.hud.badges.values()].map((b) => Math.max(Math.abs(q[0] - b[0]), Math.abs(q[1] - b[1]))));
+    return [[3, 18], [-3, 18], [6, 18], [3, 16], [-3, 16]].map(([x, z]) => at(x, z))
+      .sort((a, b) => room(b) - room(a)).find((q) => q[1] > 70 && !game.controls.under(...q));
+  };
   var card = (n) => { const r = document.querySelector('[data-squad="' + mine(n).id + '"]').getBoundingClientRect(); return [r.left + 12, innerHeight - 25]; };
   var on = (n) => game.controls.sel.size === 1 && game.controls.sel.has(mine(n).id);
   var calm = () => { game.controls.letGo(); for (const s of W().mine(game.you)) W().begin(s); };
-  var look = () => game.cam.go({ x: 0, z: 13, dist: 27 }, true);
+  var look = () => game.cam.go({ x: 0, z: 22, dist: 27 }, true);
 `;
 
 /** A battle against somebody who gives no orders, before its start. */
@@ -123,7 +128,7 @@ async function battle(touch) {
     rest = async () => {
       await E('calm(); look()');
       await p.until(
-        'Math.abs(game.cam.now.z - 13) < .1 && game.tempo.factor === 1 && W().mine(0).every((s) => s.into === null)',
+        'Math.abs(game.cam.now.z - 22) < .1 && game.tempo.factor === 1 && W().mine(0).every((s) => s.into === null)',
       );
       await sleep(500); // so that no two taps make a double one
     };
@@ -134,8 +139,8 @@ async function battle(touch) {
     '[...game.hud.badges.keys()].every((id) => W().byId.get(id).side === 0)',
   );
   const from = await E('mine(2).cell');
-  await drag(await E('flag(2)'), await E('at(-4, 15)'));
-  await up(await E('at(-4, 15)'));
+  await drag(await E('flag(2)'), await E('at(-4, 24)'));
+  await up(await E('at(-4, 24)'));
   await is('a squad can be placed', `mine(2).cell !== ${from} && !mine(2).order`);
   await tap(await E('flag(1)'));
   await is('a tap on a flag chooses that squad', 'on(1)');
@@ -155,15 +160,15 @@ async function battle(touch) {
 
   // Orders.
   await rest();
-  await drag(await E('flag(3)'), await E('at(0, 8)'));
+  await drag(await E('flag(3)'), await E('at(0, 17)'));
   await is('a dragged squad shows where it would go', 'game.stage.aim?.plan && on(3)');
   await is('its flag flies above the finger', `game.controls.carried.does === 'go'`);
   await is('and time runs slowly', 'game.tempo.slow && game.tempo.factor === .1');
-  await up(await E('at(0, 8)'));
+  await up(await E('at(0, 17)'));
   await is('letting go sends it', `mine(3).order?.kind === 'go' && !mine(2).order`);
   await is('and time runs on', '!game.tempo.slow && game.tempo.factor === 1');
   await rest();
-  const bend = [await E('flag(3)'), await E('at(0, 7)'), await E('at(6, 7)')];
+  const bend = [await E('flag(3)'), await E('at(0, 16)'), await E('at(6, 16)')];
   await drag(...bend);
   await up(bend[2]);
   await is(
@@ -173,7 +178,7 @@ async function battle(touch) {
   await rest();
   // One of theirs is put within reach.
   await E(
-    '(() => { const w = W(), f = w.mine(1)[1]; w.place(f, w.spot(f, mine(3).cell - 31 * 4, 0), 0); })()',
+    '(() => { const w = W(), f = w.mine(1)[1]; w.place(f, w.spot(f, mine(3).cell - 49 * 4, 0), 0); })()',
   );
   await p.until(
     '(() => { const b = game.hud.badges.get(W().mine(1)[1].id); return b && b[1] > 60; })()',
@@ -188,7 +193,7 @@ async function battle(touch) {
   await tap(await E('flag(3)'));
   await is('a tap chooses', 'on(3)');
   await sleep(500);
-  const there = await E('at(-3, 9)');
+  const there = await E('at(-3, 18)');
   if (touch) await tap(there);
   else {
     await M('mouseMoved', there);
@@ -200,9 +205,14 @@ async function battle(touch) {
   // The view.
   await rest();
   const x = await E('game.cam.want.x'),
-    bare = await E('at(3, 9)');
+    // Snow with no squad near it: where they have walked to by now depends on how fast this computer is.
+    bare = await E('bare()');
   await drag(bare, [bare[0] - 120, bare[1]]);
-  check(`${who} holding the snow doesn't slow time`, !(await E('game.tempo.slow')));
+  check(
+    `${who} holding the snow doesn't slow time`,
+    !(await E('game.tempo.slow')),
+    await E('game.controls.press?.hit?.type ?? null'),
+  );
   await up([bare[0] - 120, bare[1]]);
   await is('dragging the snow slides the view', `game.cam.want.x > ${x} + 1`);
   if (touch) {
@@ -371,7 +381,8 @@ async function sideways() {
     check(`${who} ${phone} the title fits`, need <= have, [need, have]);
     await tap(await middle('#s-sides button:nth-child(2)'));
     await is(`${phone} a tap on a side starts its battle`, `${I}.state==='play' && ${I}.you===1`);
-    await p.until(`${I}.hud.badges.size>5 && ${I}.cam.now.dist<27`, 20000);
+    const still = `Math.abs(${I}.cam.now.z-${I}.cam.want.z)<.02 && Math.abs(${I}.cam.now.dist-${I}.cam.want.dist)<.02`;
+    await p.until(`${I}.hud.badges.size>5 && ${still}`, 20000);
     // Nothing to tap may lie under something else.
     for (const q of ['#b-start', '#b-sound', '#b-menu'])
       await is(
@@ -380,6 +391,7 @@ async function sideways() {
       );
     await tap(await middle('#b-start'));
     await is(`${phone} Start starts it`, `${I}.world.started`);
+    await p.until(still, 20000); // the view glides to the squads, and their flags with it
     const flag = await p.eval(
       `(()=>{const g=${I},b=g.hud.badges.get(g.world.mine(1)[3].id);return [b[0],b[1]]})()`,
     );

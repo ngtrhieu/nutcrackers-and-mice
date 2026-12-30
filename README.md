@@ -1,6 +1,6 @@
 # Nutcrackers & Mice
 
-**[▶ Play it](https://ngtrhieu.github.io/nutcrackers-and-mice/)** (about five minutes a battle, sound on)
+**[▶ Play it](https://ngtrhieu.github.io/nutcrackers-and-mice/)** (five to ten minutes a battle, sound on)
 
 One battle on a Christmas table. Twelve squads of toys on one side, twelve squads of mice on the other, cliffs and a hill between them. Place your line, start, and break their nerve before they break yours.
 

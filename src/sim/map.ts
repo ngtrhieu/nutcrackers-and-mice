@@ -2,8 +2,8 @@
 // half in a mirror. Also here: how high the ground is, and finding the way.
 import type { Cell, Facing, Point, Rand, Side } from './types.ts';
 
-export const COLS = 31,
-  ROWS = 25,
+export const COLS = 49,
+  ROWS = 49,
   /** From one hex to the next. */
   W = 1.7,
   /** From the middle of a hex to a corner. */
@@ -11,26 +11,43 @@ export const COLS = 31,
   DEEP = 1.5 * R;
 export const HALF_W = (COLS / 2 + 0.25) * W,
   HALF_H = ((ROWS - 1) / 2) * DEEP + R;
-/** How many rows along its own edge an army can use before the battle. */
-export const HOME = 4;
+/** Where an army can stand before the battle: how many rows deep and how many hexes wide. */
+export const HOME = 8,
+  WIDE = 39,
+  /** And how many rows stay empty behind it. Beside it there are at least as many hexes. */
+  GAP = 2,
+  /** The foremost of those rows for the toys. For the mice it is the same one in the mirror. */
+  FRONT = ROWS - GAP - HOME;
 
 export type Ground = 'snow' | 'woods' | 'hill' | 'cliff';
 const SIGN: Record<string, Ground> = { '.': 'snow', f: 'woods', h: 'hill', '^': 'cliff' };
 // From the far edge to the middle row. The rest is the same, back to front.
 const LAND = [
-  '...............................',
-  '...............................',
-  '...............................',
-  '.fff.......................hh..',
-  '.fff.......................hhh.',
-  '.ffff...^^^.........^^^....hh..',
-  '.ffff...^^^.........^^^........',
-  '..fff...^^^^.......^^^^........',
-  '..fff....^^^.......^^^.........',
-  '..ff.....^^...hhh...^^.........',
-  '.........^^..hhhh...^^.........',
-  '.............hhhhh.............',
-  '.............hhhhh.............',
+  '.................................................',
+  '.................................................',
+  '.................................................',
+  '.................................................',
+  '.................................................',
+  '.................................................',
+  '.................................................',
+  '.................................................',
+  '.................................................',
+  '.................................................',
+  '.................................................',
+  '.................................................',
+  '..ffff......................................hh...',
+  '..fffff.....................................hhh..',
+  '..fffff......^^^.................^^^.......hhh...',
+  '..fffff.....^^^^^...............^^^^^.......hhh..',
+  '..fffff.....^^^^^...............^^^^^........h...',
+  '...ffff.....^^^^^^.............^^^^^^............',
+  '...ffff......^^^^^.............^^^^^.............',
+  '...fff.......^^^^^.............^^^^^.............',
+  '..............^^^......hhh......^^^..............',
+  '..............^^^.....hhhh......^^^..............',
+  '......................hhhhh......................',
+  '.....................hhhhhh......................',
+  '.....................hhhhhhh.....................',
 ];
 
 export function rng(seed: number): Rand {
@@ -133,7 +150,13 @@ export function within(c: Cell, r: number, side: Side) {
 }
 export const isEdge = (c: Cell) =>
   rowOf(c) === 0 || rowOf(c) === ROWS - 1 || colOf(c) === 0 || colOf(c) === COLS - 1;
-export const isHome = (c: Cell, side: number) => (side ? rowOf(c) < HOME : rowOf(c) >= ROWS - HOME);
+/** This side's end of the map, up to its edges. */
+export const isEnd = (c: Cell, side: number) => (side ? ROWS - 1 - rowOf(c) : rowOf(c)) >= FRONT;
+/** Where this side can place its squads. */
+export const isHome = (c: Cell, side: number) =>
+  isEnd(c, side) &&
+  Math.min(rowOf(c), ROWS - 1 - rowOf(c)) >= GAP &&
+  Math.abs(colOf(c) - (COLS - 1) / 2) <= (WIDE - 1) / 2;
 /** The same hex, seen from the other side of the table. */
 export const across = (c: Cell): Cell => cellOf(ROWS - 1 - rowOf(c), colOf(c));
 

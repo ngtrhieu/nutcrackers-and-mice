@@ -26,8 +26,8 @@ export function* stock(gfx: Renderer) {
       match: 500,
       ball: 40,
       chunk: 40,
-      snowman: 20,
-      rocks: 60,
+      snowman: 40,
+      rocks: 100,
       dash: 1600,
       chevron: 700,
       hex: 500,
@@ -51,7 +51,7 @@ export function* stock(gfx: Renderer) {
     gfx.mesh(
       `crag${i}`,
       make((b) => crag(b, rng(i + 60))),
-      { max: 60 },
+      { max: 100 },
     );
   yield 'trees';
   gfx.mesh('table', make(table));

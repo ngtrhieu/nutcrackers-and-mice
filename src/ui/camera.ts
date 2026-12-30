@@ -5,7 +5,7 @@ import { HALF_W, HALF_H, smooth } from '../sim/map.ts';
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)),
   lerp = (a: number, b: number, t: number) => a + (b - a) * t,
   NEAREST = 6,
-  FURTHEST = 60;
+  FURTHEST = 95;
 /** Where something is on the screen, and how far away it is. */
 export type ScreenPoint = [x: number, y: number, depth: number];
 type View = { x: number; z: number; yaw: number; tilt: number; dist: number };

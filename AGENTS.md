@@ -29,7 +29,8 @@ The game has no libraries, and no image or sound files. Don't add any unless the
 
 ## How the rules are split
 
-- `map.ts`: the hexes, the terrain (drawn as letters at the top), directions, height and finding a way.
+- `map.ts`: the size of the map, the zones the armies start in, the terrain (drawn as letters at the top), directions, height and finding a way.
+- If the size of the map changes, also look at the posts in `machine.ts` (rows from the middle, columns from the left), `FIELD` in `src/gfx/renderer.ts` (it has to cover the map and the candles), `FURTHEST` in `src/ui/camera.ts`, and the places in `test/help.mjs` and `tools/hands.mjs`.
 - `units.ts`: every number of every kind of squad, and the army. `forms.ts`: the three formations. `morale.ts`: what frightens and what steadies.
 - `world.ts`: the state, what a player can ask for (`plan`, `go`, `attack`, `change`) and one step of the battle. `march.ts`, `fight.ts` and `volley.ts` do the parts of a step.
 - `machine.ts`: the enemy. It is simple on purpose, and gives the same orders a player can.

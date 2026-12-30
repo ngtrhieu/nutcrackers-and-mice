@@ -9,7 +9,7 @@ import {
   facing,
   far,
   isEdge,
-  isHome,
+  isEnd,
   toward,
   turnTo,
   way,
@@ -289,7 +289,7 @@ function flee(w: World, s: Squad) {
         return 1 + near * 2;
       },
       isEdge,
-      (c) => (isHome(c, 1 - s.side) ? 12 : 0),
+      (c) => (isEnd(c, 1 - s.side) ? 12 : 0),
       s.side,
     ) ?? [];
 }

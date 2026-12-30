@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { advance, demoBattle, newBattle } from '../src/sim/battle.ts';
-import { GROUND } from '../src/sim/map.ts';
+import { colOf, GROUND } from '../src/sim/map.ts';
 
 const play = (seed, each = () => {}) => {
   const b = demoBattle(seed),
@@ -55,8 +55,8 @@ test('the player’s battle waits for the start, then the enemy comes to its thr
   assert.equal(w.time, 0);
   w.started = true;
   for (let i = 0; i < 20 * 45; i++) advance(b);
-  const cols = w.mine(1).map((s) => s.cell % 31);
+  const cols = w.mine(1).map((s) => colOf(s.cell));
   assert.ok(
-    cols.some((c) => c < 9) && cols.some((c) => c > 10 && c < 20) && cols.some((c) => c > 22),
+    cols.some((c) => c < 13) && cols.some((c) => c > 18 && c < 30) && cols.some((c) => c > 35),
   );
 });

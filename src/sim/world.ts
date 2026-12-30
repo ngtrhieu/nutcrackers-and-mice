@@ -8,6 +8,8 @@ import {
   GROUND,
   MIDDLE,
   NEAR,
+  COLS,
+  FRONT,
   ROWS,
   angleOf,
   cellOf,
@@ -69,10 +71,10 @@ export function lineUp(side: Side): Piece[] {
         // From its own left to its own right.
         cell: cellOf(
           side ? ROWS - 1 - r : r,
-          15 + Math.round((i - (list.length - 1) / 2) * gap) * (side ? -1 : 1),
+          (COLS - 1) / 2 + Math.round((i - (list.length - 1) / 2) * gap) * (side ? -1 : 1),
         ),
       }));
-  return [...row(front, ROWS - 4, 2), ...row(rear, ROWS - 2, 3)];
+  return [...row(front, FRONT, 2), ...row(rear, FRONT + 2, 3)];
 }
 
 export class World {

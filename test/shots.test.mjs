@@ -4,8 +4,8 @@ import { NEAR } from '../src/sim/map.ts';
 import { falloff, line } from '../src/sim/volley.ts';
 import { at, run, world } from './help.mjs';
 
-const FROM = at(14, 24),
-  TO = at(9, 24);
+const FROM = at(2, 15),
+  TO = at(-3, 15);
 const lost = (s) => s.u.health - s.health;
 /** One volley at somebody who can't come closer. */
 const volley = (type, form = 'compact', more = [], to = TO) => {
@@ -29,9 +29,9 @@ test('full damage up to two thirds of the range, 70% at the edge', () => {
 });
 test('shooters shoot by themselves, as far as they reach', () => {
   assert.ok(lost(volley('shot').squads[1]) > 0);
-  assert.equal(lost(volley('shot', 'compact', [], at(6, 24)).squads[1]), 0);
-  assert.ok(lost(volley('gun', 'compact', [], at(3, 24)).squads[1]) > 0);
-  assert.equal(lost(volley('gun', 'compact', [], at(12, 24)).squads[1]), 0, 'not so near');
+  assert.equal(lost(volley('shot', 'compact', [], at(-6, 15)).squads[1]), 0);
+  assert.ok(lost(volley('gun', 'compact', [], at(-9, 15)).squads[1]) > 0);
+  assert.equal(lost(volley('gun', 'compact', [], at(0, 15)).squads[1]), 0, 'not so near');
 });
 test('one volley does a third to a scattered squad', () => {
   const one = lost(volley('shot').squads[1]),
@@ -58,16 +58,16 @@ test('a cannonball hits the hexes around too, and frightens', () => {
 });
 test('shooters aim ahead, so walking on doesn’t save anybody; a cannonball comes too late', () => {
   const chase = (type, from) => {
-    const w = world([0, type, from], [1, 'rider', at(10, 21)]);
+    const w = world([0, type, from], [1, 'rider', at(-2, 12)]);
     w.squads[0].loaded = 0.5;
-    w.go(w.squads[1], at(10, 29));
+    w.go(w.squads[1], at(-2, 14));
     run(w, 0.8);
     w.squads[0].loaded = Infinity;
     run(w, 5);
     return lost(w.squads[1]);
   };
-  assert.ok(chase('shot', at(14, 23)) > 0);
-  assert.equal(chase('gun', at(22, 23)), 0);
+  assert.ok(chase('shot', at(2, 14)) > 0);
+  assert.equal(chase('gun', at(10, 14)), 0);
 });
 test('nobody shoots on the march or in a fight', () => {
   const w = world([0, 'shot', FROM], [1, 'gun', TO], [1, 'guard', NEAR[FROM][3], { dir: 0 }]);

@@ -1,9 +1,9 @@
 // What the tests of the rules share: a small battle, and running it for a while.
 import { World } from '../src/sim/world.ts';
-import { cellOf } from '../src/sim/map.ts';
+import { cellOf, COLS, ROWS } from '../src/sim/map.ts';
 
-/** Open snow on the right half of the map, between the cliffs: rows 11 to 13 are free of everything from column 20 on. */
-export const at = (row, col) => cellOf(row, col);
+/** A hex, counted from the middle of the map. Columns 13 to 18 are open snow from end to end, right of the cliffs. */
+export const at = (row, col) => cellOf((ROWS - 1) / 2 + row, (COLS - 1) / 2 + col);
 export const world = (...pieces) =>
   new World({ pieces: pieces.map(([side, type, cell, more]) => ({ side, type, cell, ...more })) });
 export function run(w, secs, until = () => false) {

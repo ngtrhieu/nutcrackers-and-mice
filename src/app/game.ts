@@ -148,14 +148,18 @@ export class Game {
     this.hud.open();
     this.hud.drawBar();
     const yaw = side ? Math.PI : 0;
-    this.cam.go({ x: 0, z: 0, yaw, tilt: 0, dist: 52 }, true);
+    this.cam.go({ x: 0, z: 0, yaw, tilt: 0, dist: 66 }, true);
     this.cam.speed = 2;
     this.cam.go(this.lines());
     this.audio.play('march', true);
   }
-  /** Where the player's own line is, and a bit of the snow in front of it. */
+  /** Before the start all rows the player can use, then the player's army and some of the snow in front of it. */
   lines() {
-    return { x: 0, z: (HALF_H - 5.5) * (this.you ? -1 : 1), dist: 26 };
+    const back = this.you ? -1 : 1,
+      mine = this.world.mine(this.you).filter((s) => s.mode !== 'rout');
+    if (!this.world.started || !mine.length) return { x: 0, z: (HALF_H - 9.5) * back, dist: 33 };
+    const mean = (k: 'x' | 'z') => mine.reduce((sum, s) => sum + s[k], 0) / mine.length;
+    return { x: mean('x'), z: mean('z') - 2.4 * back, dist: 33 };
   }
   /** The squads are where the player wants them. */
   begin() {
@@ -165,7 +169,7 @@ export class Game {
     this.controls.letGo();
     this.audio.sound('taken');
     this.cam.speed = 2.5;
-    this.cam.go({ x: 0, z: (HALF_H - 6.5) * (this.you ? -1 : 1), dist: 33 });
+    this.cam.go(this.lines());
   }
   finish() {
     const won = this.world.over!.winner === this.you;

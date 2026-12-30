@@ -70,7 +70,9 @@ export class Field {
       { world: w } = s,
       ease = 1 - Math.exp(-dt * 11);
     this.last = s.time;
-    if (!w.started) for (const c of HOME) if (isHome(c, s.you)) this.hex(c, TEAM[s.you], 0.2, 0.97);
+    if (!w.started)
+      for (const c of HOME)
+        if (isHome(c, s.you)) this.hex(c, TEAM[s.you], s.you ? 0.36 : 0.2, 0.97);
 
     // Under each squad, in its colour. The one that is chosen glows.
     const now = new Map<string, number>();

@@ -4,9 +4,9 @@ import { affect, feel } from '../src/sim/morale.ts';
 import { isEdge } from '../src/sim/map.ts';
 import { at, run, world } from './help.mjs';
 
-const ALONE = [1, 'gun', at(1, 2)];
-const one = (type = 'guard', cell = at(12, 24)) => {
-  const w = world([0, type, cell], [0, 'guard', at(23, 3)], [0, 'guard', at(23, 6)], ALONE);
+const ALONE = [1, 'gun', at(-11, -13)];
+const one = (type = 'guard', cell = at(0, 15)) => {
+  const w = world([0, type, cell], [0, 'guard', at(11, -12)], [0, 'guard', at(11, -9)], ALONE);
   w.squads[3].loaded = Infinity;
   return [w, w.squads[0]];
 };
@@ -40,16 +40,16 @@ test('morale is never above its maximum, and a cause counts once and ends', () =
 });
 test('it breaks at zero, runs for ten seconds at least, and can be led again', () => {
   // From the middle, or it would be over the edge by then.
-  const [w, s] = one('guard', at(12, 13));
+  const [w, s] = one('guard', at(0, -2));
   scare(w, s);
   run(w, 1);
   assert.equal(s.mode, 'rout');
-  assert.match(w.go(s, at(12, 16)), /running/);
+  assert.match(w.go(s, at(0, 1)), /running/);
   run(w, 8);
   assert.equal(s.mode, 'rout');
   run(w, 3);
   assert.notEqual(s.mode, 'rout');
-  assert.equal(w.go(s, at(12, 13)), null);
+  assert.equal(w.go(s, at(0, -2)), null);
 });
 test('the second time it is gone for good, over an edge', () => {
   const [w, s] = one();
@@ -64,7 +64,7 @@ test('the second time it is gone for good, over an edge', () => {
   assert.ok(isEdge(s.cell));
 });
 test('the fall of the general is felt by everybody; the hero near them gives heart', () => {
-  const [w, s] = one('hero', at(20, 4));
+  const [w, s] = one('hero', at(8, -11));
   const friend = w.squads[1];
   affect(friend, 'panic', [-20, 99], 0);
   run(w, 1);
