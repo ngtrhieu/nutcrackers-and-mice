@@ -126,10 +126,21 @@ const DOWN_FS = `${HEAD} in vec2 vUv; out vec4 o; uniform sampler2D uTex; unifor
 vec3 s(vec2 d){ vec3 c=texture(uTex,vUv+d*uPx).rgb; if(uFirst>0.){ c=sane(c); float l=max(c.r,max(c.g,c.b)); c*=smoothstep(1.,1.9,l)*min(1.,7./max(l,.001)); } return c; }
 void main(){ o=vec4((s(vec2(0))*4.+s(vec2(-1))+s(vec2(1))+s(vec2(1,-1))+s(vec2(-1,1)))/8.,1.); }`;
 const UP_FS = `${HEAD} in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; void main(){ vec3 c=vec3(0.); for(int i=-1;i<2;i++)for(int j=-1;j<2;j++) c+=texture(uTex,vUv+vec2(i,j)*uPx).rgb*float((2-abs(i))*(2-abs(j))); o=vec4(c/16.,1.); }`;
-const SCREEN_FS = `${HEAD} in vec2 vUv; out vec4 o; uniform sampler2D uTex, uBloom, uBlur; uniform float uTime, uVig, uDof;
+const SCREEN_FS = `${HEAD} in vec2 vUv; out vec4 o; uniform sampler2D uTex, uBloom, uBlur; uniform float uTime, uVig, uDof, uTrance, uGlint, uAspect;
 vec3 film(vec3 x){ x*=.95; return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
-void main(){ vec3 c=texture(uTex,vUv).rgb; if(uDof>0.){ vec4 b=texture(uBlur,vUv); c=mix(c,b.rgb,smoothstep(.06,.24,b.a)); } c+=texture(uBloom,vUv).rgb*.36; vec2 q=vUv-.5; c*=1.-dot(q,q)*uVig;
-  c=film(c); c=pow(c,vec3(1./2.2)); float g=fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,78.233)))*43758.5453); o=vec4(c+(g-.5)*.016,1.); }`;
+void main(){ vec3 c=texture(uTex,vUv).rgb; vec2 p=vUv*2.-1.; float r=length(p), rim=smoothstep(mix(1.05,.5,uTrance),mix(1.7,1.25,uTrance),r)*uTrance;
+  if(uDof>0.){ vec4 b=texture(uBlur,vUv); c=mix(c,b.rgb,smoothstep(.06,.24,b.a)); }
+  if(rim>0.){ // time runs slowly: the edges smear outwards, and their colours come apart
+    vec3 s=vec3(0.); for(int i=0;i<10;i++){ float k=rim*(float(i)+fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453))*.011; s+=vec3(texture(uTex,vUv-p*(k+rim*.007)*.5).r,texture(uTex,vUv-p*k*.5).g,texture(uTex,vUv-p*(k-rim*.007)*.5).b); }
+    c=mix(c,s/10.,smoothstep(0.,.25,rim)); }
+  c+=texture(uBloom,vUv).rgb*.36; vec2 q=vUv-.5; c*=1.-dot(q,q)*uVig;
+  c=film(c); c=pow(c,vec3(1./2.2)); float g=fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,78.233)))*43758.5453);
+  if(uTrance>0.){ // and the dark closes in around the middle, which stays as it was, with a shimmer in it
+    c=mix(c,vec3(dot(c,vec3(.3,.59,.11)))*vec3(.62,.72,1.),rim*.5)*(1.-rim*.9); float t=uTime*uGlint;
+    vec2 d=p/max(r,.001); float veil=sin(d.x*5.+d.y*3.+r*7.-t*1.1)*sin(d.y*6.-d.x*4.-r*5.+t*.8); c+=vec3(.2,.32,.6)*rim*smoothstep(.1,1.,veil)*.4;
+    vec2 m=vec2(q.x*uAspect,q.y)*26.+vec2(0.,-t*.25), id=floor(m); float a=fract(sin(dot(id,vec2(127.1,311.7)))*43758.5453), b=fract(a*57.3);
+    float star=(1.-smoothstep(0.,.16,length(fract(m)-.25-.5*vec2(a,b))))*step(.72,b)*(.5+.5*sin(t*(1.5+a*2.)+a*40.)); c+=vec3(.8,.88,1.)*star*rim*.8; }
+  o=vec4(c+(g-.5)*.016,1.); }`;
 
 // ---------- matrices ----------
 export const mat = {
@@ -303,6 +314,10 @@ export interface Scene {
   snowfall?: number;
   focus?: number;
   lensing?: number;
+  /** How far the dark has closed in while time runs slowly, 0 to 1. */
+  trance?: number;
+  /** How fast it shimmers. 0 keeps it still. */
+  glint?: number;
   /** The colour behind a figure having its picture taken. */
   portrait?: Vec3;
 }
@@ -968,6 +983,9 @@ export class Renderer {
       uTime: scene.time,
       uVig: portrait ? 0.2 : 0.75,
       uDof: dof ? 1 : 0,
+      uTrance: portrait ? 0 : (scene.trance ?? 0),
+      uGlint: scene.glint ?? 1,
+      uAspect: w / h,
     });
     this.full();
     gl.bindVertexArray(null);

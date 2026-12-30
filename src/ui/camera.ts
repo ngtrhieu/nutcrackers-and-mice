@@ -12,6 +12,8 @@ export class Camera {
   want: View;
   aspect: number;
   jolt: number;
+  /** A small push in while time runs slowly, as a share of the distance. */
+  lean: number;
   speed: number;
   y?: number;
   lens!: Lens;
@@ -21,6 +23,7 @@ export class Camera {
     this.want = { ...this.now };
     this.aspect = 1.6;
     this.jolt = 0;
+    this.lean = 0;
     this.speed = 9;
   }
   pitch(c: View) {
@@ -74,7 +77,7 @@ export class Camera {
       z: n.z + Math.cos(t * 67) * j,
       yaw: n.yaw,
       pitch: this.pitch(n),
-      dist: n.dist * narrow,
+      dist: n.dist * narrow * (1 - this.lean),
       aspect,
     });
     return this.lens;

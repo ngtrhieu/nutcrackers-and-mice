@@ -1585,59 +1585,6 @@ body:not([data-table~='magic']) #spells {
     display: block;
   }
 }
-/* the frame and the sign while time runs slowly */
-#calm {
-  --tone: 132, 190, 255;
-  inset: 0;
-  opacity: 0;
-  visibility: hidden;
-  box-shadow:
-    inset 0 0 0 3px rgba(var(--tone), 0.75),
-    inset 0 0 70px 6px rgba(var(--tone), 0.38);
-  transition:
-    opacity 0.2s,
-    visibility 0.2s;
-}
-body.slow #calm {
-  opacity: 1;
-  visibility: visible;
-}
-body.paused #calm {
-  opacity: 0;
-  visibility: hidden;
-}
-#calm b,
-#calm small {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
-#calm b {
-  top: 94px;
-  height: 36px;
-  padding: 5px 18px 0;
-  border-radius: 18px;
-  background: rgba(20, 38, 66, 0.92);
-  color: #dcecff;
-  font: 700 25px/1 var(--black);
-  box-shadow: 0 0 0 1.5px rgba(var(--tone), 0.8);
-}
-#calm small {
-  top: 134px;
-  padding: 1px 10px 2px;
-  border-radius: 10px;
-  background: rgba(26, 13, 13, 0.62);
-  font-size: 16px;
-  text-shadow:
-    0 1px 6px #1a0d0d,
-    0 0 3px #1a0d0d;
-}
-/* the news waits below the sign */
-body.slow #alert {
-  top: 160px;
-}
-
 /* squad cards, and a flatter hand to make room for them */
 #roster {
   --left: 268px;
@@ -2295,19 +2242,6 @@ body {
       height: 14px;
     }
   }
-  #calm b {
-    top: 84px;
-    height: 30px;
-    padding-top: 4px;
-    font-size: 21px;
-  }
-  #calm small {
-    top: 116px;
-    font-size: 14px;
-  }
-  body.slow #alert {
-    top: 138px;
-  }
 }
 @media (min-width: 761px) and (max-width: 1020px), (max-height: 620px) {
   body :is(#roster, #hand) {
@@ -2322,15 +2256,6 @@ body {
   }
   body #note {
     bottom: 262px;
-  }
-  #calm b {
-    top: 122px;
-  }
-  #calm small {
-    top: 154px;
-  }
-  body.slow #alert {
-    top: 176px;
   }
 }
 @media (max-width: 480px) {

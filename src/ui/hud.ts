@@ -72,7 +72,6 @@ export class Hud {
   alertOff?: number;
   squads: SquadCards;
   sites: Sites;
-  hinted?: boolean;
   /** When each kind of news was last told. */
   told?: Record<string, number>;
 
@@ -500,15 +499,6 @@ export class Hud {
     this.squads.draw();
     this.drawTown();
     void f;
-  }
-  /** Says plainly that time runs slowly, and why. */
-  calm(run: boolean) {
-    const { tempo, paused, world } = this.g,
-      slow = run && !paused && !world.over && tempo.slow;
-    document.body.classList.toggle('slow', slow);
-    if (!slow || this.hinted) return;
-    this.hinted = true;
-    this.note('Take your time: both sides are slow while you hold a squad.');
   }
 
   // ---------- every frame ----------

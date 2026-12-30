@@ -13,6 +13,8 @@ export class Loop {
   /** How sharp the picture is. It drops when the screen can't keep up. */
   scale: number;
   slowness: number;
+  /** How far the dark at the edges has closed in, 0 to 1. It says that time runs slowly. */
+  trance: number;
   since?: number;
 
   constructor(game: Game) {
@@ -20,6 +22,7 @@ export class Loop {
     this.acc = 0;
     this.scale = 1;
     this.slowness = 16;
+    this.trance = 0;
   }
   run() {
     let last = performance.now();
@@ -104,17 +107,29 @@ export class Loop {
             col: TINT[g.you],
           }
         : null;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) g.stage.shake = 0;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches,
+      slow = run && g.state === 'play' && !w.over && g.tempo.slow;
+    if (still) g.stage.shake = 0;
+    this.trance += ((slow ? 1 : 0) - this.trance) * (1 - Math.exp(-dt * 9));
+    if (this.trance < 0.004) this.trance = 0;
+    g.cam.lean = still ? 0 : this.trance * 0.05; // short, or the hexes would slide away under the finger
     g.stage.update(dt, rate);
     const view = g.cam.update(dt, innerWidth / innerHeight, g.stage.shake, (x, z) =>
         w.board.tileAt(x, z) ? w.board.height(x, z) : 0,
       ),
       scene = g.stage.fill(alpha),
       near = clamp((26 - g.cam.now.dist) / 20, 0, 1);
-    g.gfx.draw({ ...scene, lensing: g.state === 'title' ? 0.8 : 0.22 + near * 0.45 }, view);
+    g.gfx.draw(
+      {
+        ...scene,
+        lensing: g.state === 'title' ? 0.8 : 0.22 + near * 0.45,
+        trance: this.trance,
+        glint: still ? 0 : 1,
+      },
+      view,
+    );
     if (g.state === 'play') {
       g.hud.frame(dt);
-      g.hud.calm(run);
       g.coach.update(dt);
     }
     this.slowness += (real * 1000 - this.slowness) * 0.03;
