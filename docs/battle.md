@@ -213,9 +213,9 @@ fff....^........fff.........^^...hhh..........^^.
 
 ### Charging again and again
 
-- An attack order to riders is a cycle: charge, fight until the bonus has faded, pull back 5 hexes on the side they came from, turn, and charge the same squad again. It goes on until the target breaks or the player orders something else.
+- An attack order to riders is a cycle: charge, fight until the bonus has faded, pull back in a straight line, turn, and charge the same squad again. They go back 5 hexes, or 4 or 3 if there is no room for more. It goes on until the target breaks or the player orders something else.
 - A switch next to the formation buttons, for riders only, turns this off, and then they stay in. It is on at the start.
-- They stop and wait at the far end of the cycle when they are shaken. With no way out they stay and fight.
+- They stop and wait at the far end of the cycle when they are shaken. Without 3 free hexes in a line behind them they stay and fight.
 
 ### Shooting
 
@@ -282,7 +282,7 @@ Maximum: hero 100, swords 60, pikes 55, riders 50, shooters 40, cannons 35.
 - The minimap, sugar and building panels go, and the cards get the full width.
 - Three formation buttons appear when a squad is chosen.
 - The way to an attack is red, any other way is gold. For shooters the way ends where they reach, and the arc of their shots goes on from there to the target.
-- Every squad takes the shortest way, and of the many that are equally long between hexes, the straightest. Riders do too: they used to go some way round to get at a flank, and the owner found that they looked lost. Whoever wants a flank charged brings them to that side first. Only woods, slopes and passing right by other enemies count as longer.
+- **Moves and charges are straight lines.** The owner's words: it is up to the player to find the angle. Woods, slopes and enemies close by don't bend the way. Only what nobody can walk through does, cliffs and enemies in the way, and it is straight in between. The figures walk on that line too, not from the middle of one hex to the next. (Riders used to go round to a flank by themselves, and looked lost.)
 - Squads turn before they set off, and finish a step before they turn round, so that nobody walks sideways. Only a squad that is pulled back a step or two from the enemy walks backwards. (A squad that gets out of a fight or runs doesn't wait.)
 - Round a corner a squad keeps its shape, scattered ones too: the figures inside the bend wait, those outside hurry.
 - On the last three hexes a squad takes up the front it is to have there, and every figure walks straight to its own place. It doesn't arrive first and wheel around then. A move of up to three hexes needs no turning before it either.

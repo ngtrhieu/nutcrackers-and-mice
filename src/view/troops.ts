@@ -183,13 +183,14 @@ export class Troops {
       t.x = x;
       t.z = z;
       // Round a corner the shape turns as a whole: the outer ones hurry, the inner ones wait. It turns no faster than that, or the
-      // inner ones would have to go backwards.
+      // inner ones would have to go backwards and the outer ones fly.
       const by = turnTo(t.dir, s.face) * (carried ? 1 : 1 - Math.exp(-go * 9)),
+        top = s.u.speed * W,
+        v = Math.hypot(s.x - s.px, s.z - s.pz) / DT,
         most =
           s.into === null || s.mode === 'rout'
             ? Infinity
-            : (Math.max(s.u.speed * W * 0.3, Math.hypot(s.x - s.px, s.z - s.pz) / DT) / t.wide) *
-              go;
+            : (Math.max(top * 0.3, Math.min(v, top * 2 - v)) / t.wide) * go;
       t.dir += Math.max(-most, Math.min(most, by));
       while (t.figs.length > n) {
         // Whoever falls stood near the enemy.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NEAR, far } from '../src/sim/map.ts';
+import { GROUND, NEAR, far } from '../src/sim/map.ts';
 import { at, run, world } from './help.mjs';
 
 const HERE = at(0, 15),
@@ -169,4 +169,36 @@ test('riders charge, pull back and charge again by themselves', () => {
   stay.squads[1].cycle = false;
   stay.attack(stay.squads[1], stay.squads[0].id);
   assert.equal(run(stay, 40).filter((x) => x.k === 'leave').length, 0);
+});
+test('riders pull back three to five hexes in a straight line, and stay if they can’t', () => {
+  // How far they get, with a cliff this many hexes behind them.
+  const back = (cliff) => {
+    const line = [HERE];
+    for (let i = 0; i < 8; i++) line.push(NEAR[line.at(-1)][3]);
+    if (cliff) GROUND[line[1 + cliff]] = 'cliff';
+    try {
+      const w = world([0, 'guard', HERE, { dir: 3 }], [1, 'rider', line[1], { dir: 0 }]),
+        r = w.squads[1],
+        seen = new Set();
+      w.attack(r, w.squads[0].id);
+      let again = false;
+      run(w, 30, () => {
+        if (r.phase === 'out') seen.add(r.cell);
+        else if (seen.size) again = true;
+        return again && r.foe;
+      });
+      assert.ok(
+        [...seen].every((c) => line.includes(c)),
+        'straight back',
+      );
+      assert.equal(r.cell, line[1], 'and straight in again');
+      return seen.size - 1;
+    } finally {
+      GROUND.fill('snow');
+    }
+  };
+  assert.equal(back(0), 5);
+  assert.equal(back(5), 4);
+  assert.equal(back(4), 3);
+  assert.equal(back(3), -1, 'they never left');
 });

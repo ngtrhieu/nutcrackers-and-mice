@@ -185,6 +185,33 @@ test('whoever attacks takes the shortest way, and the straightest of those, ride
         }
       }
 });
+test('they walk on a straight line, not from hex to hex, through woods and past enemies', () => {
+  for (const [row, col] of [
+    [-10, 0],
+    [-9, 3],
+    [-6, 7],
+    [1, 9],
+  ]) {
+    const w = world([0, 'rider', at(5, 0), { dir: 3 }], [1, 'gun', at(5 + row, col)], FOE),
+      [s, t] = w.squads,
+      [ax, az] = MIDDLE[s.cell],
+      woods = [at(2, 0), at(1, 1), at(2, 2), at(4, 3)];
+    for (const c of woods) GROUND[c] = 'woods';
+    t.loaded = w.squads[2].loaded = Infinity;
+    w.attack(s, t.id);
+    w.step();
+    const [bx, bz] = MIDDLE[s.path.at(-1)],
+      long = Math.hypot(bx - ax, bz - az);
+    let worst = 0;
+    run(w, 30, () => {
+      worst = Math.max(worst, Math.abs((s.x - ax) * (bz - az) - (s.z - az) * (bx - ax)) / long);
+      return s.foe;
+    });
+    for (const c of woods) GROUND[c] = 'snow';
+    assert.equal(s.foe, t.id);
+    assert.ok(worst < 0.05 * W, `${row} ${col}: ${worst} beside the line`);
+  }
+});
 test('the way of one army is the mirror of the other’s', () => {
   const flip = (c) => {
     const [x, z] = MIDDLE[c];

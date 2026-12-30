@@ -11,6 +11,7 @@ import {
   far,
   isEdge,
   isEnd,
+  straight,
   toward,
   turnTo,
   way,
@@ -18,65 +19,117 @@ import {
 } from './map.ts';
 import { shaken } from './morale.ts';
 import { DT, type World } from './world.ts';
-import type { Cell, Facing, Point, Squad } from './types.ts';
+import type { Cell, Facing, Point, Side, Squad } from './types.ts';
 
-/** Hexes a rider pulls back before it charges again, and seconds until a charge has worn off. */
-export const RUNUP = 5,
+/** Hexes a rider pulls back before it charges again, at the least and at the most, and seconds until a charge has worn off. */
+const RUNUP = [3, 5],
   FADES = 8;
 const RUNNING = 1.25; // how much faster frightened squads are, and those who charge
 
-/** What it takes this squad to enter a hex. */
-function toll(w: World, s: Squad, target = 0) {
-  const watched = new Uint8Array(GROUND.length);
-  // Better not to walk past the enemy, if there is another way.
-  for (const q of w.squads)
-    if (q.side !== s.side && q.mode !== 'rout' && q.id !== target)
-      for (const c of q.cells) for (const n of NEAR[c]) if (n >= 0) watched[n] = 1;
-  return (c: Cell) => {
-    if (!w.free(c, s.side)) return Infinity;
-    const g = GROUND[c],
-      ground = g === 'woods' ? (s.type === 'rider' ? 2.2 : 1.25) : g === 'hill' ? 1.12 : 1;
-    return ground + (watched[c] ? 1.4 : 0) + (w.on[c].length ? 0.15 : 0);
-  };
+/** The way to a hex that will do: straight there. Only what nobody can walk through, cliffs and enemies, makes it bend, and it is
+ * straight in between. Woods, hills and enemies nearby are the player's business. */
+function course(w: World, s: Squad, goal: (c: Cell) => boolean, extra?: (c: Cell) => number) {
+  const here = s.into ?? s.cell,
+    ok = (c: Cell) => w.free(c, s.side),
+    p = way(here, (c) => (ok(c) ? 1 : Infinity), goal, extra, s.side);
+  if (!p) return null;
+  const all = [here, ...p],
+    out: Cell[] = [];
+  for (let i = 0; i < all.length - 1;) {
+    let j = all.length - 1,
+      leg = straight(all[i], all[j], ok, s.side);
+    while (!leg && --j > i) leg = straight(all[i], all[j], ok, s.side);
+    out.push(...(leg ?? [all[++j]]));
+    i = j;
+  }
+  return out;
 }
 /** To a hex, or as near to it as one can get. */
 export const route = (w: World, s: Squad, cell: Cell) =>
-  way(
-    s.into ?? s.cell,
-    toll(w, s),
+  course(
+    w,
+    s,
     (c) => c === cell || w.room(c, s),
     (c) => far(c, cell) * 6,
-    s.side,
   ) ?? [];
+/** The hexes of that squad to go for. Somebody who runs is met where it is going. */
+const aims = (t: Squad) => (t.mode === 'rout' && t.into !== null ? [t.into] : t.cells);
+/** Whether this squad can fight or shoot that one from a hex, and stay there. */
+function meets(w: World, s: Squad, t: Squad) {
+  const gun = s.u.shoots,
+    at = aims(t),
+    near = (c: Cell) => Math.min(...at.map((e) => far(c, e)));
+  return (c: Cell) =>
+    (gun ? near(c) <= gun.range && near(c) >= gun.least : near(c) === 1) &&
+    (c === (s.into ?? s.cell) || w.room(c, s));
+}
 /** To where this squad can fight or shoot that one. Empty if it is there already, null if there is no way. */
 export function reach(w: World, s: Squad, t: Squad): Cell[] | null {
-  const gun = s.u.shoots,
-    here = s.into ?? s.cell,
-    // Of two places that are as near, the one more straight ahead.
-    ahead = (c: Cell) =>
-      0.01 * Math.hypot(MIDDLE[c][0] - MIDDLE[here][0], MIDDLE[c][1] - MIDDLE[here][1]);
-  if (gun) {
-    const d = (c: Cell) => Math.min(...t.cells.map((e) => far(c, e)));
-    return way(
-      here,
-      toll(w, s, t.id),
-      (c) => d(c) <= gun.range && d(c) >= gun.least && (c === here || w.room(c, s)),
-      ahead,
-      s.side,
-    );
-  }
-  return way(
+  const here = s.into ?? s.cell,
+    there = meets(w, s, t);
+  if (there(here)) return [];
+  const ok = (c: Cell) => w.free(c, s.side);
+  // Straight at them, as far as it has to go.
+  let end: Cell | undefined;
+  straight(
     here,
-    toll(w, s, t.id),
-    // Somebody who runs is met where it is going.
-    (c) =>
-      NEAR[c].some((n) =>
-        t.mode === 'rout' && t.into !== null ? n === t.into : t.cells.includes(n),
-      ) &&
-      (c === here || w.room(c, s)),
-    ahead,
+    aims(t)[0],
+    (c) => {
+      if (end === undefined && ok(c) && there(c)) end = c;
+      return end === undefined && ok(c);
+    },
     s.side,
   );
+  const direct = end === undefined ? null : straight(here, end, ok, s.side);
+  if (direct) return direct;
+  return course(
+    w,
+    s,
+    there,
+    (c) => 0.01 * Math.hypot(MIDDLE[c][0] - MIDDLE[here][0], MIDDLE[c][1] - MIDDLE[here][1]),
+  );
+}
+/** Where in this hex the squad walks. */
+export const place = (s: Squad, c: Cell): Point => s.line.get(c) ?? MIDDLE[c];
+/** A way, laid out on the snow: where it bends, and where in each hex it runs. */
+export function lay(s: Squad, path: Cell[]) {
+  const line = new Map<Cell, Point>(),
+    bends: Cell[] = [];
+  let from = s.into ?? s.cell,
+    a = place(s, from);
+  for (let i = 0; i < path.length;) {
+    let j = path.length - 1;
+    for (; j > i; j--)
+      if (far(from, path[j]) === j - i + 1) {
+        const leg = path.slice(i, j + 1);
+        if (
+          [s.side, 1 - s.side].some((q) =>
+            straight(from, path[j], (c) => leg.includes(c), q as Side),
+          )
+        )
+          break;
+      }
+    const b = MIDDLE[path[j]],
+      n = j - i + 1;
+    for (let k = i; k < j; k++) {
+      const f = (k - i + 1) / n;
+      line.set(path[k], [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+    }
+    if (j < path.length - 1) bends.push(path[j]);
+    from = path[j];
+    a = b;
+    i = j + 1;
+  }
+  return { line, bends };
+}
+/** Sets out on this way. */
+export function follow(s: Squad, path: Cell[]) {
+  const { line, bends } = lay(s, path);
+  for (const c of [...s.trail, s.cell, ...(s.into === null ? [] : [s.into])])
+    if (s.line.has(c) && !line.has(c)) line.set(c, place(s, c));
+  s.path = path;
+  s.line = line;
+  s.bends = bends;
 }
 
 /** One step of the battle for one squad on its feet. */
@@ -162,7 +215,7 @@ export function turning(s: Squad) {
   if (s.into !== null || !s.path.length || s.mode === 'rout' || arriving(s)) return false;
   if (s.form === 'scattered' || s.backs || s.leaving || s.slipped.size || s.phase === 'out')
     return false;
-  const off = Math.abs(turnTo(s.face, toward(s.cell, s.path[0])));
+  const off = Math.abs(turnTo(s.face, heading(s, s.path[0])));
   // Who is walking already takes a bend in its stride.
   return off > (s.still < 0 && s.trail.length ? 1.6 : 0.8);
 }
@@ -224,7 +277,7 @@ function decide(w: World, s: Squad) {
         s.goal = w.spot(s, o.cell, o.dir ?? s.dir);
         o.cell = s.goal[0];
       }
-      s.path = route(w, s, o.cell);
+      follow(s, route(w, s, o.cell));
       if (!s.path.length && s.cell !== o.cell && w.room(s.cell, s)) {
         // As near as it gets.
         s.order = null;
@@ -251,8 +304,12 @@ function decide(w: World, s: Squad) {
       s.goal = s.cells;
       return;
     }
-    const p = reach(w, s, t);
-    s.path = p ?? [];
+    // It keeps to its line as long as that leads there: a new one from every hex would drift to the side.
+    const there = meets(w, s, t),
+      first = there(s.into ?? s.cell) ? -1 : s.path.findIndex(there);
+    if (first >= 0 && !s.bends.length && s.path.every((c) => w.free(c, s.side)))
+      s.path = s.path.slice(0, first + 1);
+    else follow(s, reach(w, s, t) ?? []);
     s.goal = [s.path.at(-1) ?? s.cell];
     if (!s.path.length) reshape(w, s);
     return;
@@ -288,9 +345,10 @@ function back(w: World, s: Squad) {
     .sort((a, b) => far(b, t.cell) - far(a, t.cell) || far(a, s.cell) - far(b, s.cell))[0];
   if (spot === undefined) return;
   s.stepped = w.time + 12;
-  w.go(s, spot, facing(toward(spot, t.cell)));
+  w.go(s, spot, looking(s, toward(spot, t.cell)));
 }
-/** Charge, fight until it has worn off, pull back, turn, charge again. True if there is nothing else to decide now. */
+/** Charge, fight until it has worn off, pull back in a straight line, turn, charge again. Without the room for that they stay and
+ * fight. True if there is nothing else to decide now. */
 function ride(w: World, s: Squad, t: Squad) {
   if (s.phase === 'out') {
     if (s.path.length) return true;
@@ -303,26 +361,38 @@ function ride(w: World, s: Squad, t: Squad) {
     return false;
   }
   if (s.foe !== t.id || w.time - Math.max(s.met, s.chargeAt) < FADES) return false;
-  const p = way(
-    s.cell,
-    toll(w, s),
-    (c) => far(c, t.cell) === RUNUP && w.room(c, s),
-    (c) => far(c, s.from) * 1.5,
-    s.side,
-  );
-  if (!p?.length || !w.free(p[0], s.side)) return false; // no way out
+  const p = runup(w, s, t);
+  if (!p) return false;
   leave(w, s);
   s.phase = 'out';
-  s.path = p;
+  follow(s, p);
   s.goal = [p.at(-1)!];
   return true;
+}
+/** Straight back from the enemy, as far as there is room, but far enough for a charge that is worth it. Null if there isn't. */
+function runup(w: World, s: Squad, t: Squad): Cell[] | null {
+  // Of the sides where it touches them, the one it looks at most.
+  const rank = (k: number) => (s.side ? (8 - k) % 6 : k),
+    side = [0, 1, 2, 3, 4, 5]
+      .filter((k) => t.cells.includes(NEAR[s.cell][k]))
+      .map((k) => ({ k, off: Math.abs(turnTo(s.face, toward(s.cell, NEAR[s.cell][k]))) }))
+      .sort((a, b) => a.off - b.off || rank(a.k) - rank(b.k))[0],
+    out: Cell[] = [];
+  if (!side) return null;
+  for (let c = s.cell; out.length < RUNUP[1]; out.push(c)) {
+    c = NEAR[c][(side.k + 3) % 6];
+    if (c < 0 || !w.free(c, s.side)) break;
+  }
+  while (out.length && !w.room(out.at(-1)!, s)) out.pop();
+  return out.length < RUNUP[0] ? null : out;
 }
 /** Away from the enemy, to an edge that is near. */
 function flee(w: World, s: Squad) {
   if (s.path.length && w.time < s.look) return;
   s.look = w.time + 1.5;
   const foes = w.squads.filter((q) => q.side !== s.side && q.mode !== 'rout');
-  s.path =
+  follow(
+    s,
     way(
       s.cell,
       (c) => {
@@ -334,7 +404,8 @@ function flee(w: World, s: Squad) {
       isEdge,
       (c) => (isEnd(c, 1 - s.side) ? 12 : 0),
       s.side,
-    ) ?? [];
+    ) ?? [],
+  );
 }
 
 // ---------- which way to face ----------
@@ -347,31 +418,36 @@ export const swing = (s: Squad) => {
 };
 export function turn(w: World, s: Squad) {
   s.want = aim(w, s);
-  const d = turnTo(s.face, angleOf(s.want));
+  let d = turnTo(s.face, angleOf(s.want));
   if (!d) return;
+  // Right round: the two armies turn mirrored ways.
+  if (Math.abs(d) > Math.PI - 1e-6) d = s.side ? -Math.PI : Math.PI;
   const most = swing(s) * DT;
   s.face = Math.abs(d) <= most ? angleOf(s.want) : s.face + Math.sign(d) * most;
-  const dir = facing(s.face);
+  // Right between two facings it already has the one it turns to, whichever way that is.
+  const dir = facing(s.face + Math.sign(d) * 1e-6);
   if (dir === s.dir) return;
   s.dir = dir;
   if (s.form === 'line' && s.mode !== 'rout') reshape(w, s);
 }
-/** The direction of the next step. Every step goes exactly between two facings. Which of them is meant depends on where the way goes
- * on, or else on how it looks now, and never on rounding: that would favour one of the armies. */
-function off(s: Squad, next: Cell) {
-  const a = toward(s.cell, next),
-    on = turnTo(a, toward(s.cell, s.path[2] ?? s.path.at(-1) ?? next)),
-    by = Math.abs(on) > 1e-6 ? on : turnTo(a, s.face);
-  return a + Math.max(-0.2, Math.min(0.2, by));
+/** The direction it walks in, to this hex ahead. */
+function heading(s: Squad, to: Cell) {
+  const [ax, az] = place(s, s.cell),
+    [bx, bz] = place(s, to);
+  return Math.atan2(bx - ax, bz - az);
 }
-/** The facing nearest to this direction. It only changes its mind for a good reason. */
+/** The facing nearest to this direction. One right between two facings, and between hexes many are, depends on how it looks now, and
+ * never on rounding: that would favour one of the armies. */
+export const looking = (s: Squad, a: number) =>
+  facing(a + Math.max(-0.02, Math.min(0.02, turnTo(a, s.face))));
+/** The same, but it only changes its mind for a good reason. */
 const lean = (s: Squad, a: number): Facing =>
-  Math.abs(turnTo(angleOf(s.want), a)) < 0.72 ? s.want : facing(a);
+  Math.abs(turnTo(angleOf(s.want), a)) < 0.72 ? s.want : looking(s, a);
 function aim(w: World, s: Squad): Facing {
   const moving = s.into !== null || s.path.length;
   if (s.mode === 'rout')
-    return s.into === null ? s.dir : facing(toward(s.cell, s.path[0] ?? s.into));
-  if (w.time < s.leaving) return s.path.length ? lean(s, toward(s.cell, s.path[0])) : s.want;
+    return s.into === null ? s.dir : looking(s, toward(s.cell, s.path[0] ?? s.into));
+  if (w.time < s.leaving) return s.path.length ? lean(s, heading(s, s.path[0])) : s.want;
   if (s.into === null) {
     // Told to strike at somebody next to it, it turns there, whoever else is fighting it.
     const t = s.order?.kind === 'attack' && !s.u.shoots ? w.byId.get(s.order.target) : null;
@@ -392,11 +468,11 @@ function aim(w: World, s: Squad): Facing {
     }
     const there = arriving(s);
     if (there) return there.dir;
-    if (s.into === null) return lean(s, off(s, s.path[0]));
+    if (s.into === null) return lean(s, heading(s, s.path[0]));
     // It looks a little ahead. But a step it has begun it ends before it turns round for a new order.
-    const step = off(s, s.into),
+    const step = heading(s, s.into),
       ahead = s.path[2] ?? end,
-      a = ahead === s.cell || ahead === s.into ? step : toward(s.cell, ahead);
+      a = ahead === s.cell || ahead === s.into ? step : heading(s, ahead);
     return lean(s, Math.abs(turnTo(step, a)) > 1 ? step : a);
   }
   const t =
@@ -409,29 +485,30 @@ function meet(s: Squad, t: Squad): Facing {
   let best = s.want,
     bd = 99;
   for (const c of s.cells)
-    NEAR[c].forEach((n, k) => {
-      if (!t.cells.includes(n)) return;
-      for (const dir of [k, (k + 1) % 6]) {
+    for (let i = 0; i < 6; i++) {
+      const k = s.side ? (8 - i) % 6 : i;
+      if (!t.cells.includes(NEAR[c][k])) continue;
+      for (const dir of s.side ? [(k + 1) % 6, k] : [k, (k + 1) % 6]) {
         const d = Math.abs(turnTo(s.face, angleOf(dir)));
         if (d < bd - 1e-6) {
           bd = d;
           best = dir;
         }
       }
-    });
+    }
   return best;
 }
 
 // ---------- where it is drawn, and what it is doing ----------
-/** From hex to hex would be a zigzag. The way it really walks is that line, smoothed over a hex to each side. */
+/** It walks on straight lines, and round the bends between them: those are smoothed over a hex to each side. */
 export function settle(w: World, s: Squad) {
   const way = [...s.trail, s.cell, ...(s.into === null ? [] : [s.into, ...s.path.slice(0, 2)])],
     at = s.trail.length + s.step,
     h = Math.min(1, at, way.length - 1 - at);
   const point = (t: number): Point => {
     const i = Math.min(way.length - 1, Math.max(0, Math.floor(t))),
-      a = MIDDLE[way[i]],
-      b = MIDDLE[way[Math.min(way.length - 1, i + 1)]],
+      a = place(s, way[i]),
+      b = place(s, way[Math.min(way.length - 1, i + 1)]),
       f = t - i;
     return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
   };
@@ -448,7 +525,18 @@ export function settle(w: World, s: Squad) {
     x += (p[0] * k) / 8;
     z += (p[1] * k) / 8;
   }
-  if (s.into === null && !s.path.length) s.trail = [];
+  if (s.into === null && !s.path.length) {
+    s.trail = [];
+    // Stopped on its way, it takes up the middle of its hex.
+    const p = s.line.get(s.cell);
+    if (p) {
+      const [mx, mz] = MIDDLE[s.cell],
+        d = Math.hypot(mx - p[0], mz - p[1]),
+        k = Math.min(1, (s.u.speed * W * 0.5 * DT) / d);
+      if (k < 1) s.line.set(s.cell, [p[0] + (mx - p[0]) * k, p[1] + (mz - p[1]) * k]);
+      else s.line.delete(s.cell);
+    }
+  }
   // While it changes formation, its middle goes over slowly, as its figures do.
   const to = w.offset(s, s.forming ? w.takes(s, s.next, s.want) : s.cells),
     ease = 1 - Math.exp(-DT * (s.forming ? 1.5 : 5));

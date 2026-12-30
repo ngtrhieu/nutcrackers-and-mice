@@ -89,8 +89,11 @@ export interface Squad extends Spot {
   order: Order | null;
   /** The hexes it will stand on when it gets where it is going. Friends keep out of them. */
   goal: Cell[];
-  /** The hexes ahead. */
+  /** The hexes ahead, the ones among them where it bends, and where in a hex it walks: on the straight line, not from middle to
+   * middle. In a hex that isn't listed it is the middle. */
   path: Cell[];
+  bends: Cell[];
+  line: Map<Cell, Point>;
   /** The hex it is stepping into, and how far it is. */
   into: Cell | null;
   step: number;
@@ -128,8 +131,6 @@ export interface Squad extends Spot {
   /** Riders only: charge, pull back and charge again. */
   cycle: boolean;
   phase: 'in' | 'out';
-  /** Where the charge began. */
-  from: Cell;
 
   /** When it can shoot again, and when it last did. */
   loaded: number;

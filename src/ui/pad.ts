@@ -237,7 +237,7 @@ export class Pad {
       icon: again ? 'cycle' : 'guard',
       name: again ? 'Charge again' : 'Stay in',
       text: again
-        ? 'After a charge they pull back by themselves, turn and charge again.'
+        ? 'After a charge they pull back in a straight line and charge again, if there is room for it.'
         : 'After a charge they stay and fight on where they are.',
       at: again ? 150 : 210,
       on: s.cycle === again,

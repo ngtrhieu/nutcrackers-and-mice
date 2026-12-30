@@ -196,6 +196,26 @@ export function height(x: number, z: number) {
 }
 
 // ---------- the way ----------
+/** The hexes on the straight line from one to another, without the first. Null if one of them won't do. A line that runs right between
+ * two rows of hexes may use either of them. */
+export function straight(from: Cell, to: Cell, ok: (c: Cell) => boolean, side: Side = 0) {
+  const n = far(from, to),
+    [ax, az] = MIDDLE[from],
+    [bx, bz] = MIDDLE[to];
+  for (const by of [1e-3, -1e-3]) {
+    const out: Cell[] = [];
+    for (let i = 1; i <= n; i++) {
+      const c = cellAt(
+        ax + ((bx - ax) * i) / n + by,
+        az + ((bz - az) * i) / n + (side ? by : -by) * 0.7,
+      );
+      if (c < 0 || !ok(c)) break;
+      out.push(c);
+    }
+    if (out.length === n) return out;
+  }
+  return null;
+}
 const best = new Float64Array(COUNT);
 /** The cheapest way from a hex to one that will do, without the hex it starts in. Null if there is none.
  * `cost` is what it takes to enter a hex; Infinity if it can't be entered. `extra` is added at the end of the way. Of all the ways

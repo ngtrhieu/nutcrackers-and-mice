@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { advance, demoBattle, newBattle } from '../src/sim/battle.ts';
-import { cellOf, colOf, FRONT, GROUND, HOME, isHome } from '../src/sim/map.ts';
+import { across, cellOf, colOf, far, FRONT, GROUND, HOME, isHome, rng } from '../src/sim/map.ts';
 import { World } from '../src/sim/world.ts';
 
 const play = (seed, each = () => {}) => {
@@ -82,5 +82,38 @@ test('the home rows hold a whole army in one front, or in three lines', () => {
       for (const c of s.cells) assert.ok(isHome(c, 0));
     });
     assert.equal(new Set(mine.flatMap((s) => s.cells)).size, 24);
+  }
+});
+test('a fight and its mirror image go the same way, to the last step', () => {
+  // Compact squads only: a line has its second hex on its own right, on both sides of the table.
+  const rand = rng(11),
+    some = (n) => Math.floor(rand() * n),
+    types = ['guard', 'pike', 'rider', 'hero'];
+  for (let n = 0; n < 40; n++) {
+    const pieces = [];
+    for (const side of [0, 1, 0, 1]) {
+      let cell;
+      do cell = cellOf(20 + some(12), 20 + some(12));
+      while (pieces.some((p) => far(p.cell, cell) < 3));
+      pieces.push({ side, type: types[some(4)], cell, dir: some(6), form: 'compact' });
+    }
+    const flip = (p) => ({ ...p, side: 1 - p.side, cell: across(p.cell), dir: (9 - p.dir) % 6 }),
+      a = new World({ pieces }),
+      b = new World({ pieces: pieces.map(flip) });
+    for (const w of [a, b])
+      w.squads.forEach((s, i) => w.attack(s, w.squads[(i + 1) % w.squads.length].id));
+    for (let i = 0; i < 1000 && !a.over; i++) {
+      a.step();
+      b.step();
+      a.squads.forEach((s, k) => {
+        const q = b.squads[k];
+        assert.ok(
+          Math.hypot(s.x - q.x, s.z + q.z) < 0.01 &&
+            Math.abs(s.health - q.health) < 0.01 &&
+            q.dir === (9 - s.dir) % 6,
+          `fight ${n}, ${a.time.toFixed(2)} s: ${s.type} ${s.mode}`,
+        );
+      });
+    }
   }
 });

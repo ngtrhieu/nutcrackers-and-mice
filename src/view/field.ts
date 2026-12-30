@@ -4,7 +4,7 @@ import type { Vec3 } from '../gfx/kit.ts';
 import type { Renderer } from '../gfx/renderer.ts';
 import { COUNT, MIDDLE, NEAR, R, W, angleOf, forward, height, isHome } from '../sim/map.ts';
 import { beside } from '../sim/forms.ts';
-import { reach } from '../sim/march.ts';
+import { lay, reach } from '../sim/march.ts';
 import { blind, cover, rise, targets } from '../sim/volley.ts';
 import type { Cell, Point, Side, Squad } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
@@ -48,6 +48,10 @@ const TEAM: Vec3[] = [
   clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v)),
   far = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
+/** What to draw of a way: where it bends, and its end. In between it is straight. */
+const corners = (path: Cell[], bends: Cell[]) =>
+    path.filter((c, i) => i === path.length - 1 || bends.includes(c)).map((c) => MIDDLE[c]),
+  seen = (q: Squad, path: Cell[]) => corners(path, lay(q, path).bends);
 /** Rounds the corners off a path. The ends stay where they are. */
 export function soften(pts: Point[]): Point[] {
   for (let n = 0; n < 3 && pts.length > 2; n++) {
@@ -400,7 +404,7 @@ export class Field {
     if (!q.order || q.mode === 'rout') return;
     const [mesh, k]: ['chevron' | 'dash', number] = on ? ['chevron', 0.95] : ['dash', 0.5],
       from = this.from(q),
-      steps = q.path.map((c) => MIDDLE[c]);
+      steps = corners(q.path, q.bends);
     if (q.order.kind === 'attack') {
       const foe = this.s.world.byId.get(q.order.target);
       if (!foe) return;
@@ -418,7 +422,8 @@ export class Field {
     const from = this.from(q);
     k = Math.max(k, 0.75);
     if (!q.u.shoots) {
-      if (far(from, at) > 2.4) this.trail(soften([from, ...steps, at]), mesh, WAR, k, 1.2);
+      if (far(from, at) > 2.4)
+        this.trail(soften([from, ...steps.slice(0, -1), at]), mesh, WAR, k, 1.2);
       return;
     }
     if (steps.length) this.trail(soften([from, ...steps]), mesh, WAR, k);
@@ -433,20 +438,14 @@ export class Field {
       beat = 0.85 + 0.15 * Math.sin(this.s.time * 6);
     if (!q) return;
     if (foe) {
-      const steps = w.started ? (reach(w, q, foe) ?? []).map((c) => MIDDLE[c]) : [];
+      const steps = w.started ? seen(q, reach(w, q, foe) ?? []) : [];
       this.strike(q, steps, this.from(foe), 'chevron', 0.95, true);
       for (const c of foe.cells) this.hex(c, RED, beat, 1, 0.02);
       return;
     }
     if (!plan) return;
     if (plan.path.length)
-      this.trail(
-        soften([this.from(q), ...plan.path.map((c) => MIDDLE[c])]),
-        'chevron',
-        GOLD,
-        0.95,
-        0.7,
-      );
+      this.trail(soften([this.from(q), ...seen(q, plan.path)]), 'chevron', GOLD, 0.95, 0.7);
     let x = 0,
       z = 0;
     for (const c of plan.cells) {

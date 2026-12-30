@@ -13,14 +13,13 @@ import {
   ROWS,
   angleOf,
   cellOf,
-  facing,
   far,
   isHome,
   rng,
   toward,
   within,
 } from './map.ts';
-import { march, reach, retreats, route, settle, turn } from './march.ts';
+import { follow, looking, march, reach, retreats, route, settle, turn } from './march.ts';
 import { BREAKS, EFFECT, PEACE, RUNS, WORN, affect, feel, shaken } from './morale.ts';
 import { ARMY, UNITS } from './units.ts';
 import { land, volleys } from './volley.ts';
@@ -129,6 +128,8 @@ export class World {
       order: null,
       goal: [],
       path: [],
+      bends: [],
+      line: new Map(),
       into: null,
       step: 0,
       trail: [],
@@ -153,7 +154,6 @@ export class World {
       still: -99,
       cycle: type === 'rider',
       phase: 'in',
-      from: cell,
       loaded: this.rand() * (u.shoots?.every ?? 0),
       shotAt: -99,
       hurt: -99,
@@ -285,10 +285,10 @@ export class World {
     const to =
         dir ??
         (threat && threat.cell !== cell
-          ? facing(toward(cell, threat.cell))
+          ? looking(s, toward(cell, threat.cell))
           : cell === s.cell
             ? s.dir
-            : facing(toward(s.cell, cell))),
+            : looking(s, toward(s.cell, cell))),
       cells = this.spot(s, cell, to),
       path = route(this, s, cells[0]);
     return { cell: cells[0], cells, dir: to, path };
@@ -319,7 +319,7 @@ export class World {
     this.begin(s);
     s.order = { kind: 'go', cell: p.cell, dir: p.dir };
     s.goal = p.cells;
-    s.path = p.path;
+    follow(s, p.path);
     s.backs = retreats(this, s, p.cell);
     return null;
   }
@@ -336,7 +336,6 @@ export class World {
     this.begin(s);
     // Whoever is sent after somebody who runs goes on until it is dead or gone. Otherwise the job is done once the target breaks.
     s.order = { kind: 'attack', target, hunts: t.mode === 'rout' };
-    s.from = s.cell;
     return null;
   }
   /** A new order: forget the old one. */
@@ -371,11 +370,12 @@ export class World {
   }
   /** Before the battle. */
   place(s: Squad, cells: Cell[], dir: Facing) {
-    s.cell = s.from = cells[0];
+    s.cell = cells[0];
     s.dir = s.want = dir;
     s.face = angleOf(dir);
     this.stand(s, cells);
     s.goal = s.cells;
+    s.line.clear();
     s.off = this.offset(s);
     s.x = MIDDLE[s.cell][0] + s.off[0];
     s.z = MIDDLE[s.cell][1] + s.off[1];
