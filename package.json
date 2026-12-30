@@ -12,11 +12,9 @@
     "format": "prettier --write .",
     "lint": "prettier --check . && eslint .",
     "duel": "node tools/duel.mjs",
-    "hands": "npm run build && node tools/hands.mjs",
-    "chapters": "node tools/chapters.mjs",
-    "lessons": "npm run build && node tools/lessons.mjs"
+    "hands": "npm run build && node tools/hands.mjs"
   },
-  "description": "A real-time war game on a Christmas board",
+  "description": "One line battle on a Christmas table",
   "license": "MIT",
   "engines": {
     "node": ">=22.18"

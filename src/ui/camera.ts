@@ -1,9 +1,13 @@
 // The camera on its invisible stalk. Far away it looks down on a board; come close and it stoops to the figures' height.
 import { lens, rayOf, project, type Lens } from '../gfx/renderer.ts';
-import type { Point, ScreenPoint } from '../sim/types.ts';
-import { HALF_W, HALF_H, smooth } from '../sim/board.ts';
+import type { Point } from '../sim/types.ts';
+import { HALF_W, HALF_H, smooth } from '../sim/map.ts';
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)),
-  lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  lerp = (a: number, b: number, t: number) => a + (b - a) * t,
+  NEAREST = 6,
+  FURTHEST = 60;
+/** Where something is on the screen, and how far away it is. */
+export type ScreenPoint = [x: number, y: number, depth: number];
 type View = { x: number; z: number; yaw: number; tilt: number; dist: number };
 type Ground = (x: number, z: number) => number;
 
@@ -27,7 +31,7 @@ export class Camera {
     this.speed = 9;
   }
   pitch(c: View) {
-    return clamp(lerp(0.36, 1.02, smooth(4, 30, c.dist)) + c.tilt, 0.16, 1.45);
+    return clamp(lerp(0.4, 1.04, smooth(5, 32, c.dist)) + c.tilt, 0.16, 1.45);
   }
   go(o: Partial<View>, snap = false) {
     Object.assign(this.want, o);
@@ -36,7 +40,7 @@ export class Camera {
   }
   limit() {
     const w = this.want;
-    w.dist = clamp(w.dist, 4, 58);
+    w.dist = clamp(w.dist, NEAREST, FURTHEST);
     w.x = clamp(w.x, -HALF_W, HALF_W);
     w.z = clamp(w.z, -HALF_H, HALF_H + 4);
     w.tilt = clamp(w.tilt, -0.5, 0.45);
@@ -52,7 +56,7 @@ export class Camera {
   zoom(k: number, at?: Point | null) {
     const w = this.want,
       before = w.dist;
-    w.dist = clamp(w.dist * k, 4, 58);
+    w.dist = clamp(w.dist * k, NEAREST, FURTHEST);
     if (at) {
       const f = 1 - w.dist / before;
       w.x += (at[0] - w.x) * f;

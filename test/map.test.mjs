@@ -33,8 +33,12 @@ test('the map is the same for both sides', () => {
     assert.ok(Math.abs(height(...MIDDLE[c]) - height(...MIDDLE[across(c)])) < 0.02);
   }
   assert.deepEqual(
-    lineUp(1).map((p) => p.cell),
-    lineUp(0).map((p) => across(p.cell)),
+    lineUp(1)
+      .map((p) => `${p.type} ${p.cell}`)
+      .sort(),
+    lineUp(0)
+      .map((p) => `${p.type} ${across(p.cell)}`)
+      .sort(),
   );
   for (const side of [0, 1]) for (const p of lineUp(side)) assert.ok(isHome(p.cell, side));
 });

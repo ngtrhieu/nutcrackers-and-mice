@@ -1,7 +1,7 @@
 // The battle ticks twenty times a second, the picture as often as the screen allows.
 import { advance } from '../sim/battle.ts';
 import { DT } from '../sim/world.ts';
-import { TINT } from '../view/stage.ts';
+import { height } from '../sim/map.ts';
 import type { Game } from './game.ts';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -50,10 +50,7 @@ export class Loop {
     for (const e of w.events) {
       g.stage.on(e);
       g.hearing.hear(e);
-      if (g.state === 'play') {
-        g.hud.on(e);
-        if (e.k === 'taken' && e.side === g.you) g.orders.did('taken');
-      }
+      if (g.state === 'play') g.hud.on(e);
     }
     w.events.length = 0;
     if (w.over && g.state === 'play' && !w.told) {
@@ -65,12 +62,9 @@ export class Loop {
     const g = this.g;
     if (g.state === 'load') return;
     const w = g.world,
-      run = !g.paused && !(g.open && g.open !== 'over') && !(g.state === 'play' && g.stage.dealing),
+      run = !g.paused && !(g.open && g.open !== 'over'),
       rate = run ? g.rate * (g.state === 'play' ? g.tempo.update(dt) : 1) : 0;
-    if (g.open === 'brief') {
-      g.stage.start = g.stage.time;
-    }
-    if (rate) {
+    if (rate && w.started) {
       this.acc += dt * rate;
       let n = 0;
       while (this.acc >= DT && n++ < 14) {
@@ -88,35 +82,23 @@ export class Loop {
         g.cam.go({
           x: l.reduce((n, s) => n + s.x, 0) / l.length - (innerWidth > 900 ? 2.5 : 0),
           z: l.reduce((n, s) => n + s.z, 0) / l.length,
-          dist: 15 + 3 * Math.sin(g.stage.time * 0.09),
+          dist: 17 + 3 * Math.sin(g.stage.time * 0.09),
           yaw: -0.4 + g.stage.time * 0.022,
         });
       g.cam.speed = 0.5;
-      if ((w.over && g.stage.time - g.stage.done > 9) || w.time > 420) g.demo();
+      if ((w.over && g.stage.time - g.stage.done > 9) || w.time > 600) g.demo();
     } else g.controls.update(dt);
-    if (g.stage.start > g.stage.time - 2 && g.state === 'play' && g.open !== 'brief')
-      g.cam.speed = 1.5;
-    else if (g.state === 'play' && !w.over && !g.stage.dealing) g.cam.speed = 9;
-    g.stage.ring = g.controls.home
-      ? { x: g.controls.home.x, z: g.controls.home.z, r: 2.4, col: TINT[g.you] }
-      : g.state === 'play' && g.hud.sites.out
-        ? {
-            x: g.hud.site().x,
-            z: g.hud.site().z,
-            r: g.hud.site().castle ? 2.4 : 1.9,
-            col: TINT[g.you],
-          }
-        : null;
+    // The view glides to the lines at first. After that it follows the player's hand at once.
+    if (g.state === 'play' && g.cam.speed < 9 && g.stage.time - g.stage.start > 1.2)
+      g.cam.speed = Math.min(9, g.cam.speed + dt * 9);
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches,
-      slow = run && g.state === 'play' && !w.over && g.tempo.slow;
+      slow = run && g.state === 'play' && w.started && !w.over && g.tempo.slow;
     if (still) g.stage.shake = 0;
     this.trance += ((slow ? 1 : 0) - this.trance) * (1 - Math.exp(-dt * 9));
     if (this.trance < 0.004) this.trance = 0;
     g.cam.lean = still ? 0 : this.trance * 0.05; // short, or the hexes would slide away under the finger
     g.stage.update(dt, rate);
-    const view = g.cam.update(dt, innerWidth / innerHeight, g.stage.shake, (x, z) =>
-        w.board.tileAt(x, z) ? w.board.height(x, z) : 0,
-      ),
+    const view = g.cam.update(dt, innerWidth / innerHeight, g.stage.shake, height),
       scene = g.stage.fill(alpha),
       near = clamp((26 - g.cam.now.dist) / 20, 0, 1);
     g.gfx.draw(
@@ -128,10 +110,7 @@ export class Loop {
       },
       view,
     );
-    if (g.state === 'play') {
-      g.hud.frame(dt);
-      g.coach.update(dt);
-    }
+    if (g.state === 'play') g.hud.frame(dt);
     this.slowness += (real * 1000 - this.slowness) * 0.03;
     this.since = (this.since ?? 0) + dt;
     if (this.since > 3 && !document.hidden) {

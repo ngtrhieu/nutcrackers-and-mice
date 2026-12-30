@@ -3,6 +3,7 @@
 // the hand and they go down again. A tap beside the cards lets go of everybody. With a mouse, pointing is enough to bring them up.
 import { svg, type IconKey } from './icons.ts';
 import { $ } from './page.ts';
+import { shaken } from '../sim/morale.ts';
 import type { Game } from '../app/game.ts';
 import type { Squad } from '../sim/types.ts';
 
@@ -10,7 +11,6 @@ interface Card {
   b: HTMLButtonElement;
   bar: HTMLElement;
   n: HTMLElement;
-  stars: HTMLElement;
   mark: HTMLElement;
   said: string;
 }
@@ -133,8 +133,7 @@ export class SquadCards {
   letGo() {
     const { controls, audio } = this.g;
     if (controls.sel.size) audio.sound('card');
-    controls.sel.clear();
-    this.draw();
+    controls.letGo();
   }
 
   // ---------- where the cards lie ----------
@@ -201,25 +200,23 @@ export class SquadCards {
   }
   /** `now` is when the finger came up, not when the page got round to it. */
   pick(id: number, now = performance.now()) {
-    const { controls: C, orders, world } = this.g,
+    const { controls: C, audio, world } = this.g,
       s = world.byId.get(id),
       twice = this.last.id === id && now - this.last.t < TWICE;
     this.last = { id: twice ? 0 : id, t: now };
     if (!s || !this.g.playing) return;
-    C.home = null;
     if (twice) {
       C.choose(s);
       this.g.cam.go({ x: s.x, z: s.z });
-    } else if (C.sel.has(id)) C.sel.clear();
+    } else if (C.sel.has(id)) C.letGo();
     else C.choose(s);
-    orders.say('pick', s);
-    this.draw();
+    audio.sound('pick');
   }
   make(s: Squad): Card {
     const b = document.createElement('button');
     b.className = 'squad';
     b.dataset.squad = String(s.id);
-    b.innerHTML = `<canvas width="150" height="200"></canvas><span class="kind">${svg(s.type)}</span><span class="stars"></span><span class="mark"></span><i></i><span class="line"><b></b></span>`;
+    b.innerHTML = `<canvas width="150" height="200"></canvas><span class="kind">${svg(s.type)}</span><span class="mark"></span><i></i><span class="line"><b></b></span>`;
     // The figure stands beside its flag. Its backdrop goes on behind the flag.
     const f = this.g.faces[s.type + s.side],
       ctx = b.querySelector('canvas')!.getContext('2d')!;
@@ -229,7 +226,7 @@ export class SquadCards {
     b.addEventListener('click', (e) => e.detail === 0 && this.pick(s.id));
     this.box.insertBefore(b, this.clear);
     const q = (p: string) => b.querySelector<HTMLElement>(p)!;
-    return { b, bar: q('.line b'), n: q('i'), stars: q('.stars'), mark: q('.mark'), said: '' };
+    return { b, bar: q('.line b'), n: q('i'), mark: q('.mark'), said: '' };
   }
   /** Ten times a second, and at once when a card is tapped. */
   draw() {
@@ -245,37 +242,41 @@ export class SquadCards {
         this.cards.set(s.id, (c = this.make(s)));
         moved = true;
       }
-      const one = s.type === 'hero',
-        left = one ? s.figs[0].hp / s.u.hp : s.figs.length / s.u.n,
-        count = one ? `${Math.ceil(left * 100)}%` : String(s.figs.length),
-        fight = s.mode === 'fight' || s.mode === 'shoot',
+      const one = s.u.figures === 1,
+        left = s.health / s.u.health,
+        n = this.g.stage.troops.count(s),
+        count = one ? `${Math.ceil(left * 100)}%` : String(n),
+        fight = s.mode === 'fight' || s.mode === 'shoot' || s.mode === 'leave',
+        worried = shaken(s),
         [mark, doing]: [IconKey | '', string] =
           s.mode === 'rout'
-            ? ['flag', 'running away']
-            : fight
-              ? ['guard', 'fighting']
-              : s.mending
-                ? ['house', 'recovering']
-                : s.hold
-                  ? ['halt', 'holding']
-                  : s.order
-                    ? ['', 'on the way']
-                    : ['', 'waiting'],
+            ? ['flag', s.lost ? 'gone for good' : 'running away']
+            : worried
+              ? ['fear', 'losing heart']
+              : s.mode === 'shoot'
+                ? ['shot', 'shooting']
+                : fight
+                  ? ['guard', 'fighting']
+                  : s.mode === 'form'
+                    ? ['', 'changing formation']
+                    : s.order
+                      ? ['', 'on the way']
+                      : ['', 'waiting'],
         on = sel.has(s.id),
-        said = [this.box.clientWidth, count, left.toFixed(2), s.rank, mark, doing, on].join();
+        said = [this.box.clientWidth, count, left.toFixed(2), s.cap, mark, doing, on].join();
       if (said === c.said) continue;
       c.said = said;
       moved = true;
       c.bar.style.width = `${left * 100}%`;
+      c.bar.parentElement!.style.setProperty('--cap', `${s.cap * 100}%`);
       c.bar.className = left > 0.5 ? '' : left > 0.25 ? 'low' : 'last';
       c.n.textContent = one ? '' : count; // his bar says it all
-      c.stars.textContent = '★'.repeat(s.rank);
       c.mark.innerHTML = mark ? svg(mark) : '';
-      c.b.className = `squad ${on ? 'on' : ''} ${s.mode === 'rout' ? 'rout' : fight ? 'fight' : ''}`;
+      c.b.className = `squad ${on ? 'on' : ''} ${s.mode === 'rout' ? 'rout' : worried ? 'worried' : fight ? 'fight' : ''}`;
       c.b.setAttribute('aria-pressed', String(on));
       c.b.setAttribute(
         'aria-label',
-        `${s.u.name}, ${one ? count : `${count} of ${s.u.n}`}, ${doing}`,
+        `${s.u.name}, ${one ? count : `${count} of ${s.u.figures}`}, ${doing}`,
       );
     }
     for (const [id, c] of this.cards)

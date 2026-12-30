@@ -3,32 +3,26 @@
 import { Audio } from '../audio/audio.ts';
 import { Hearing } from '../audio/hearing.ts';
 import { Renderer } from '../gfx/renderer.ts';
-import { advance, demoBattle, quickBattle, storyBattle } from '../sim/battle.ts';
-import { ALL, CHAPTERS } from '../sim/chapters.ts';
+import { advance, demoBattle, newBattle } from '../sim/battle.ts';
+import { HALF_H } from '../sim/map.ts';
 import { Camera } from '../ui/camera.ts';
-import { LESSONS } from '../ui/lessons.ts';
-import { Orders } from '../ui/orders.ts';
 import { $ } from '../ui/page.ts';
 import { Stage } from '../view/stage.ts';
 import { Loop } from './loop.ts';
 import { readSave, writeSave, type Save } from './save.ts';
-import { toLink } from './share.ts';
 import { Tempo } from './tempo.ts';
-import type { Commander } from '../sim/commander.ts';
-import type { Chapter, Side, TableItem } from '../sim/types.ts';
+import type { Machine } from '../sim/machine.ts';
+import type { Side } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
-import type { Coach } from '../ui/coach.ts';
 import type { Controls } from '../ui/controls.ts';
 import type { Hud } from '../ui/hud.ts';
 import type { Menus } from '../ui/menus.ts';
 
 type State = 'load' | 'title' | 'play';
-/** Either a level of the story, or a quick battle with the other three. */
 export interface Start {
-  chapter?: number;
+  side: Side;
+  /** Decides what is left to chance: when each cannon is first loaded, and so on. */
   seed?: number;
-  foe?: number;
-  side?: Side;
 }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -47,25 +41,17 @@ export class Game {
   gfx: Renderer;
   stage: Stage;
   hearing: Hearing;
-  orders: Orders;
   loop: Loop;
   // These need the page's fonts and the figures, so `load` makes them.
   /** The pictures on the cards. */
   faces!: Record<string, HTMLCanvasElement>;
   hud!: Hud;
   controls!: Controls;
-  coach!: Coach;
   menus!: Menus;
   // And these belong to the battle that is on.
   world!: World;
-  minds!: Commander[];
-  chapter!: Chapter | null;
+  minds!: Machine[];
   last?: Start;
-  losses!: number;
-  table!: Set<TableItem>;
-  briefed?: boolean;
-  arrive!: () => void;
-  arriving?: number;
 
   constructor() {
     this.state = 'load';
@@ -81,11 +67,10 @@ export class Game {
     this.gfx = new Renderer(this.canvas);
     this.stage = new Stage(this.gfx);
     this.hearing = new Hearing(this);
-    this.orders = new Orders(this);
     this.loop = new Loop(this);
   }
   get playing() {
-    return this.state === 'play' && !this.stage.dealing && !this.open && !this.world.over;
+    return this.state === 'play' && !this.open && !this.world.over;
   }
   /** What is open over the table. The browser checks use this and `closeDialog` too. */
   get open() {
@@ -98,14 +83,6 @@ export class Game {
     this.audio.wake();
   }
 
-  /** How the squads of a new battle are led: on hexes, and nobody has spells. */
-  lead() {
-    const w = this.world;
-    w.spells = false;
-    w.hexes[this.you] = true;
-    for (const s of w.mine(this.you)) if (!s.order && s.mode === 'idle') w.stand(s);
-    this.hud.squads.open();
-  }
   holding() {
     return this.controls.press?.kind === 'piece' || this.hud.squads.held;
   }
@@ -116,153 +93,91 @@ export class Game {
   }
   title() {
     this.show('title');
-    this.menus.closeDialog();
-    this.chapter = null;
+    this.menus.closeDialog(true);
     this.paused = false;
-    document.body.classList.remove('paused');
+    document.body.classList.remove('paused', 'placing');
     this.you = 0;
     this.demo();
     this.audio.heat = 0;
     this.audio.play('plum', true);
-    this.coach.clear();
-    this.hud.tipEl.hidden = true;
-    this.menus.front();
+    this.hud.tip(null);
   }
   leave() {
     history.replaceState(null, '', location.pathname);
-    this.menus.open && (this.state = 'title');
-    this.menus.closeDialog(true);
     this.title();
   }
   demo() {
-    const { world: w, minds } = demoBattle(Math.floor(Math.random() * 9999));
-    this.world = w;
-    this.minds = minds;
-    this.stage.quiet = true;
-    this.stage.you = 0;
-    this.stage.open(w, { deal: false });
+    const { world, minds } = demoBattle(Math.floor(Math.random() * 9999));
+    this.take(world, minds, true);
     this.stage.night = 0.25;
-    this.loop.acc = 0;
-    this.rate = 1;
-    this.cam.go({ x: 0, z: 0, yaw: -0.5, tilt: -0.1, dist: 24 }, true);
-    for (let i = 0; i < 260; i++) {
+    this.cam.go({ x: 0, z: 0, yaw: -0.5, tilt: -0.12, dist: 24 }, true);
+    // The armies have met by the time anybody looks.
+    for (let i = 0; i < 900; i++) {
       advance(this);
-      w.events.length = 0;
+      world.events.length = 0;
     }
   }
-
-  // What is on the table. The first levels bring things out one by one.
-  has(what: TableItem) {
-    return this.table.has(what);
-  }
-  reveal(list = this.chapter?.show ?? ALL) {
-    for (const k of list) this.table.add(k);
-    document.body.dataset.table = [...this.table].join(' ');
-  }
-
-  start(o: Start) {
-    if (o.chapter === undefined || o.chapter !== this.last?.chapter) this.losses = 0;
-    this.last = o;
-    this.menus.closeDialog();
-    this.chapter = o.chapter === undefined ? null : CHAPTERS[o.chapter];
-    const C = this.chapter;
-    this.you = C ? 0 : o.side!;
-    const { world: w, minds } = C
-      ? storyBattle(C)
-      : quickBattle({ seed: o.seed!, foe: o.foe!, side: this.you });
-    this.world = w;
+  take(world: World, minds: Machine[], quiet: boolean) {
+    this.world = world;
     this.minds = minds;
-    this.table = new Set();
-    this.reveal(C?.first);
+    this.stage.quiet = quiet;
+    this.stage.you = this.you;
+    this.stage.open(world);
     this.loop.acc = 0;
     this.rate = 1;
+  }
+
+  /** A new battle. The player places the squads first. */
+  start({ side, seed = Math.floor(Math.random() * 1e6) }: Start) {
+    this.last = { side };
+    this.menus.closeDialog(true);
+    this.you = side;
+    this.save.side = side;
+    writeSave(this.save);
+    const { world, minds } = newBattle({ seed, side });
+    this.take(world, minds, false);
+    this.stage.night = 0;
     this.paused = false;
     document.body.classList.remove('paused');
-    this.stage.quiet = false;
-    this.stage.you = this.you;
-    this.stage.open(w);
-    this.stage.night = 0;
+    document.body.classList.add('placing');
     this.controls.sel.clear();
     this.tempo.reset();
-    this.lead();
-    this.controls.aim(null);
-    this.controls.home = null;
     this.hearing.heat = 0;
     this.audio.heat = 0;
     this.show('play');
     this.hud.open();
     this.hud.drawBar();
-    const c = w.castles[this.you],
-      yaw = this.you ? Math.PI : 0;
-    this.cam.go({ x: 0, z: 2, yaw: yaw - 0.35, tilt: 0, dist: 50 }, true);
-    this.cam.speed = 1.5;
-    const tall = innerWidth < innerHeight;
-    this.arrive = C?.look
-      ? () =>
-          this.cam.go({
-            x: C.look!.x - (tall ? 1.2 : 0),
-            z: C.look!.z,
-            yaw: tall ? -Math.PI / 2 : 0,
-            dist: C.look!.dist * (tall ? 1.4 : 1),
-          })
-      : () =>
-          this.cam.go({
-            x: c.x * 0.62,
-            z: c.z * 0.72 + (innerHeight < 500 ? 3 : 1) * (this.you ? -1 : 1),
-            yaw,
-            dist: innerWidth < innerHeight ? 26 : 23,
-          });
-    clearTimeout(this.arriving);
-    this.arriving = setTimeout(() => {
-      this.arrive();
-    }, 2300);
-    setTimeout(() => {
-      this.cam.speed = 9;
-    }, 5200);
+    const yaw = side ? Math.PI : 0;
+    this.cam.go({ x: 0, z: 0, yaw, tilt: 0, dist: 52 }, true);
+    this.cam.speed = 2;
+    this.cam.go(this.lines());
     this.audio.play('march', true);
-    if (C?.lesson) this.coach.start(LESSONS[C.lesson](this));
-    else this.coach.clear();
-    if (C) {
-      this.briefed = false;
-      this.menus.brief(C, o.chapter!);
-    } else history.replaceState(null, '', toLink(o));
   }
-  /** The player has read what the level is about. */
-  briefingRead() {
-    this.stage.start = this.stage.time;
-    this.briefed = true;
-    clearTimeout(this.arriving);
-    this.arriving = setTimeout(() => this.arrive(), 2300);
+  /** Where the player's own line is, and a bit of the snow in front of it. */
+  lines() {
+    return { x: 0, z: (HALF_H - 5.5) * (this.you ? -1 : 1), dist: 26 };
+  }
+  /** The squads are where the player wants them. */
+  begin() {
+    if (!this.playing || this.world.started) return;
+    this.world.started = true;
+    document.body.classList.remove('placing');
+    this.controls.letGo();
+    this.audio.sound('taken');
+    this.cam.speed = 2.5;
+    this.cam.go({ x: 0, z: (HALF_H - 6.5) * (this.you ? -1 : 1), dist: 33 });
   }
   finish() {
-    const { winner, why } = this.world.over!,
-      won = winner === this.you,
-      i = this.last!.chapter!;
+    const won = this.world.over!.winner === this.you;
     this.audio.play(null, true);
     this.audio.sound(won ? 'win' : 'lose');
-    this.controls.sel.clear();
-    this.controls.aim(null);
+    this.controls.letGo();
     this.hud.tip(null);
-    this.hud.closeTown();
     $('#alert').hidden = true;
-    this.coach.clear();
-    const c = this.world.castles[1 - winner];
-    if (why === 'castle') {
-      this.cam.speed = 2.5;
-      this.cam.go({ x: c.x, z: c.z, dist: 13 });
-    }
-    if (won && this.chapter && this.save.chapter <= i) {
-      this.save.chapter = i + 1;
-      writeSave(this.save);
-    }
-    if (!won) this.losses++;
     this.menus.over();
-    setTimeout(
-      () => {
-        if (this.state === 'play' && this.world.over) this.menus.dialog('over');
-      },
-      why === 'castle' ? 3400 : 2400,
-    );
+    setTimeout(() => {
+      if (this.state === 'play' && this.world.over) this.menus.dialog('over');
+    }, 2600);
   }
 
   // ---------- the clock, the sound and the view ----------
@@ -272,7 +187,6 @@ export class Game {
     document.body.classList.toggle('paused', v);
     this.hud.drawBar();
     this.audio.sound('pick');
-    if (v) this.orders.did('pause');
   }
   pace(d: number) {
     const all = [0.5, 1, 2, 3];
@@ -292,7 +206,6 @@ export class Game {
     this.stage.quiet = document.body.classList.contains('bare');
   }
   home() {
-    const c = this.world.castles[this.you];
-    this.cam.go({ x: c.x * 0.7, z: c.z * 0.75 });
+    this.cam.go(this.lines());
   }
 }

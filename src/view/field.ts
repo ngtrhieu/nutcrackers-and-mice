@@ -1,14 +1,12 @@
-// The marks on the snow: the hexes squads are sent to, the paths and where they end
-// and a ring under
-// the squad that is selected. Like the rest of the view, it never changes the battle.
-import { forward } from '../sim/arrange.ts';
-import { FACES, turnTo } from '../sim/hexes.ts';
+// The marks on the snow: the hexes squads stand on, where they may be placed before the battle, the paths and where they end.
+// Like the rest of the view, it never changes the battle.
 import type { Vec3 } from '../gfx/kit.ts';
 import type { Renderer } from '../gfx/renderer.ts';
-import { TW } from '../sim/board.ts';
-import type { Point, Side, Squad } from '../sim/types.ts';
+import { COUNT, MIDDLE, R, W, angleOf, forward, height, isHome } from '../sim/map.ts';
+import type { Cell, Point, Side, Squad } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
-import type { Plan } from '../ui/plan.ts';
+import type { Aim } from './stage.ts';
+import type { Troops } from './troops.ts';
 
 /** What it needs to know, each frame. */
 export interface Sight {
@@ -16,24 +14,22 @@ export interface Sight {
   world: World;
   you: Side;
   select: Set<number>;
-  plan: Plan | null;
+  aim: Aim | null;
   time: number;
-  /** How far between the last step of the battle and the next, 0 to 1. */
-  alpha: number;
-}
-interface Seen {
-  x: number;
-  z: number;
-  dir: number;
+  troops: Troops;
+  seen: (s: Squad) => boolean;
 }
 
-const GOLD: Vec3 = [1, 0.72, 0.25],
-  PALE: Vec3 = [1, 0.93, 0.75],
-  RED: Vec3 = [1, 0.26, 0.16],
-  DARK: Vec3 = [0.05, 0.02, 0.06],
-  LIFT = 0.05,
-  // The mesh has a side straight ahead; the tiles have one to the east.
-  FLAT = [0, Math.SQRT1_2, 0, Math.SQRT1_2] as const,
+export const GOLD: Vec3 = [1, 0.72, 0.25],
+  RED: Vec3 = [1, 0.26, 0.16];
+const TEAM: Vec3[] = [
+    [0.95, 0.2, 0.12],
+    [0.36, 0.24, 0.95],
+  ],
+  LIFT = 0.035,
+  HOME = [...Array(COUNT).keys()],
+  // The mesh has a side straight ahead; the hexes of the map have a corner there.
+  FLAT = Math.PI / 2,
   clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v)),
   far = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
@@ -43,7 +39,6 @@ export function soften(pts: Point[]): Point[] {
     const out: Point[] = [pts[0]];
     for (let i = 0; i < pts.length - 1; i++) {
       const [a, b] = [pts[i], pts[i + 1]],
-        // On a long stretch, only the last bit before the corner bends.
         k = Math.min(0.25, 0.7 / (n + 1) / (far(a, b) || 1)),
         mix = (t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
       if (i) out.push(mix(k));
@@ -56,47 +51,71 @@ export function soften(pts: Point[]): Point[] {
 }
 
 export class Field {
-  seen: Map<number, Seen>;
-  /** Paths that the battle doesn't have to hand, because the squad is busy on the way. */
-  found: Map<number, { to: string; t: number; pts: Point[] }>;
-  /** The tiles marked in this picture. */
-  marked: Set<string>;
+  /** How strong each hex is marked under a squad, so that marks fade over and don't jump. */
+  glow: Map<string, number>;
   last: number;
   s!: Sight;
 
   constructor() {
-    this.seen = new Map();
-    this.found = new Map();
-    this.marked = new Set();
+    this.glow = new Map();
     this.last = 0;
   }
   open() {
-    this.seen.clear();
-    this.found.clear();
+    this.glow.clear();
   }
 
   draw(s: Sight) {
     this.s = s;
     const dt = clamp(s.time - this.last, 0, 0.1),
       { world: w } = s,
-      mine = w.mine(s.you),
-      chosen = mine.filter((q) => s.select.has(q.id));
+      ease = 1 - Math.exp(-dt * 11);
     this.last = s.time;
-    this.marked.clear();
-    for (const q of w.squads) this.see(q, dt);
-    for (const id of this.seen.keys()) if (!w.byId.has(id)) this.seen.delete(id);
-    for (const id of this.found.keys()) if (!w.byId.has(id)) this.found.delete(id);
+    if (!w.started) for (const c of HOME) if (isHome(c, s.you)) this.hex(c, TEAM[s.you], 0.2, 0.97);
 
-    for (const q of mine) this.path(q, s.select.has(q.id));
-    for (const q of chosen) this.ring(q);
-    if (s.plan) this.plan(s.plan);
+    // Under each squad, in its colour. The one that is chosen glows.
+    const now = new Map<string, number>();
+    for (const q of w.squads) {
+      if (!s.seen(q) || q.mode === 'rout') continue;
+      const on = s.select.has(q.id);
+      for (const c of q.cells) now.set(`${c} ${on ? 2 : q.side}`, on ? 0.95 : 0.36);
+    }
+    for (const k of new Set([...this.glow.keys(), ...now.keys()])) {
+      const v = this.glow.get(k) ?? 0,
+        n = v + ((now.get(k) ?? 0) - v) * (w.started ? ease : 1);
+      if (n < 0.01) this.glow.delete(k);
+      else {
+        this.glow.set(k, n);
+        const [c, who] = k.split(' ').map(Number);
+        this.hex(c, who === 2 ? GOLD : TEAM[who], n, who === 2 ? 0.95 : 0.9);
+      }
+    }
+    for (const q of w.squads) {
+      const t = s.troops.by.get(q.id);
+      if (!t || q.mode === 'rout' || q.form === 'scattered') continue;
+      const on = s.select.has(q.id);
+      if (on || !w.started) this.arrow(t.x, t.z, t.dir, on ? GOLD : TEAM[q.side], on ? 0.95 : 0.5);
+    }
+    for (const q of w.mine(s.you)) this.path(q, s.select.has(q.id));
+    for (const id of s.select) {
+      const q = w.byId.get(id),
+        t = s.troops.by.get(id);
+      if (q?.u.shoots && t)
+        s.gfx.stand(
+          'halo',
+          t.x,
+          height(t.x, t.z) + LIFT,
+          t.z,
+          0,
+          (q.u.shoots.range + 0.5) * W,
+          0,
+          [1, 0.85, 0.6],
+          0.22,
+        );
+    }
+    if (s.aim) this.plan(s.aim);
   }
 
   // ---------- laying things on the snow ----------
-  height(x: number, z: number) {
-    const b = this.s.world.board;
-    return b.tileAt(x, z) ? b.height(x, z) : 0;
-  }
   /** Something flat and about `size` across, leaning with the ground. */
   lay(
     mesh: string,
@@ -110,7 +129,7 @@ export class Field {
     up = 0,
     glow = 0.35,
   ) {
-    const h = (dx: number, dz: number) => this.height(x + dx * size, z + dz * size),
+    const h = (dx: number, dz: number) => height(x + dx * size, z + dz * size),
       sx = (h(1, 0) - h(-1, 0)) / (2 * size),
       sz = (h(0, 1) - h(0, -1)) / (2 * size);
     let y = h(0, 0);
@@ -125,7 +144,8 @@ export class Field {
       [0.7, -0.7],
       [-0.7, -0.7],
     ])
-      y = Math.max(y, base + h(i, j) - base - (sx * i + sz * j) * size);
+      y = Math.max(y, h(i, j) - (sx * i + sz * j) * size);
+    y = Math.max(y, base);
     const l = Math.hypot(sx, sz),
       lean = Math.atan(l) / 2,
       k = l ? Math.sin(lean) / l : 0,
@@ -150,6 +170,14 @@ export class Field {
       a,
     );
   }
+  hex(c: Cell, col: Vec3, a: number, scale: number, up = 0) {
+    this.lay('hex', ...MIDDLE[c], FLAT, scale, R * 0.8, col, a, up);
+  }
+  /** In front of a squad, the way it faces. */
+  arrow(x: number, z: number, dir: number, col: Vec3, a: number) {
+    const [fx, fz] = forward(dir);
+    this.lay('arrow', x + fx * 0.98, z + fz * 0.98, dir, 0.55, 0.25, col, a, 0.02, 0.8);
+  }
   /** Marks along a line, moving slowly the way it goes. */
   trail(pts: Point[], mesh: 'dash' | 'chevron', col: Vec3, a: number, stop = 0.5) {
     const G = this.s.gfx,
@@ -168,15 +196,15 @@ export class Field {
         const t = next - gone,
           x = p[0] + ux * t,
           z = p[1] + uz * t,
-          h0 = this.height(x - ux * 0.14, z - uz * 0.14),
-          h1 = this.height(x + ux * 0.14, z + uz * 0.14),
+          h0 = height(x - ux * 0.14, z - uz * 0.14),
+          h1 = height(x + ux * 0.14, z + uz * 0.14),
           // They fade in at the squad and out where it ends, so that nothing pops.
           k = a * clamp((next - 0.7) * 2.5) * clamp((long - stop - next) * 2.5);
         const [yaw, dip] = [Math.atan2(ux, uz) / 2, -Math.atan2(h1 - h0, 0.28) / 2];
         G.put(
           mesh,
           x,
-          (h0 + h1) / 2 + LIFT + 0.02,
+          (h0 + h1) / 2 + LIFT + 0.03,
           z,
           size,
           Math.cos(yaw) * Math.sin(dip),
@@ -195,110 +223,58 @@ export class Field {
     }
   }
 
-  // ---------- squads ----------
-  see(q: Squad, dt: number) {
-    // The battle moves in steps, and in slow motion they are far apart. Follow the figures, which are drawn in between.
-    const { alpha } = this.s,
-      n = q.figs.length || 1,
-      x = q.figs.reduce((a, f) => a + f.px + (f.x - f.px) * alpha, 0) / n,
-      z = q.figs.reduce((a, f) => a + f.pz + (f.z - f.pz) * alpha, 0) / n,
-      o = this.seen.get(q.id);
-    if (!o) this.seen.set(q.id, { x, z, dir: q.dir });
-    else {
-      const k = 1 - Math.exp(-dt * 12);
-      o.x += (x - o.x) * k;
-      o.z += (z - o.z) * k;
-      o.dir += turnTo(o.dir, q.dir) * k;
-    }
-  }
-  size(q: Squad) {
-    return q.type === 'hero' ? 1 : q.type === 'gun' ? 1.35 : 1.5;
-  }
-  ring(q: Squad) {
-    const o = this.seen.get(q.id)!,
-      r = this.size(q) * 0.92,
-      a = 0.85 + 0.15 * Math.sin(this.s.time * 4);
-    this.lay('ring', o.x, o.z, 0, r * 1.09, r, DARK, 0.5);
-    this.lay('ring', o.x, o.z, 0, r, r, GOLD, a, 0.01, 0.3);
-  }
   // ---------- paths ----------
+  from(q: Squad): Point {
+    const t = this.s.troops.by.get(q.id);
+    return t ? [t.x, t.z] : [q.x, q.z];
+  }
   path(q: Squad, on: boolean) {
-    const w = this.s.world,
-      o = q.order;
-    if (!o) return;
-    const here = this.seen.get(q.id)!,
-      from: Point = [here.x, here.z],
-      [mesh, k]: ['chevron' | 'dash', number] = on ? ['chevron', 0.95] : ['dash', 0.5];
-    if (o.kind === 'attack') {
-      const foe = o.castle ? w.castles[1 - q.side] : w.byId.get(o.target!);
+    if (!q.order || q.mode === 'rout') return;
+    const [mesh, k]: ['chevron' | 'dash', number] = on ? ['chevron', 0.95] : ['dash', 0.5],
+      from = this.from(q),
+      steps = q.path.map((c) => MIDDLE[c]);
+    if (q.order.kind === 'attack') {
+      const foe = this.s.world.byId.get(q.order.target);
       if (!foe) return;
-      const at = foe.castle ? foe : (this.seen.get(foe.id) ?? foe),
-        r = foe.castle ? 2.3 : 1.4;
-      if (far(from, [at.x, at.z]) > r + 0.9) {
-        const way = q.path?.length ? q.path.slice(0, -1) : [];
-        this.trail(soften([from, ...way, [at.x, at.z]]), mesh, RED, k, r);
-      }
-      this.lay('ring', at.x, at.z, 0, r, r, RED, on ? 0.9 : 0.4);
+      const at = this.from(foe);
+      if (far(from, at) > 2.4 && !q.u.shoots)
+        this.trail(soften([from, ...steps, at]), mesh, RED, k, 1.2);
+      else if (q.u.shoots && steps.length) this.trail(soften([from, ...steps]), mesh, GOLD, k);
+      for (const c of foe.cells) this.hex(c, RED, on ? 0.95 : 0.5, 0.95, 0.01);
       return;
     }
-    let pts: Point[] =
-      q.path && (q.mode === 'march' || q.mode === 'idle') ? q.path : this.find(q, o.x, o.z);
-    let end = o;
-    pts = [from, ...pts];
-    for (const n of q.next)
-      if (n.kind === 'go') {
-        pts.push([n.x, n.z]);
-        end = n;
-      }
-    this.trail(soften(pts), mesh, GOLD, k, 0.85);
-    this.end(end.x, end.z, end.face ?? here.dir, on ? GOLD : PALE, on ? 0.8 : 0.3);
+    if (!steps.length) return;
+    this.trail(soften([from, ...steps]), mesh, GOLD, k, 0.7);
+    for (const c of q.goal) this.hex(c, GOLD, on ? 0.75 : 0.28, 0.85, 0.005);
   }
-  find(q: Squad, x: number, z: number) {
-    const to = `${x} ${z}`,
-      was = this.found.get(q.id);
-    if (was && was.to === to && this.s.time - was.t < 1) return was.pts;
-    const pts = this.s.world.board.path(q.x, q.z, x, z) ?? [];
-    this.found.set(q.id, { to, t: this.s.time, pts });
-    return pts;
-  }
-  /** The tile that a squad is sent to. */
-  mark(x: number, z: number, col: Vec3, a: number) {
-    const t = this.s.world.board.tileAt(x, z);
-    // Once is enough for squads that share it.
-    if (!t) return;
-    const key = `${t.id} ${col}`;
-    if (this.marked.has(key)) return;
-    this.marked.add(key);
-    if (t.kind !== 'hill')
-      this.s.gfx.put('hex', t.x, LIFT, t.z, 0.97, ...FLAT, 0, 0, 0.35, 0, ...col, a);
-    // A hill is level only along its sides.
-    else
-      for (const f of FACES) {
-        const [fx, fz] = forward(f),
-          d = TW * 0.45;
-        // The stroke lies across the way out of the tile.
-        this.lay('edge', t.x + fx * d, t.z + fz * d, f + Math.PI / 2, 1, 0.1, col, a);
-      }
-  }
-  /** Where a squad will stand, and which way it will face. */
-  end(x: number, z: number, face: number, col: Vec3, a: number) {
-    this.mark(x, z, col, a);
-    const [fx, fz] = forward(face);
-    this.lay('arrow', x + fx * 0.42, z + fz * 0.42, face, 0.62, 0.3, col, a, 0.03, 0.8);
-  }
-  plan(p: Plan) {
+  /** What letting go would do. */
+  plan({ id, plan, target }: Aim) {
     const w = this.s.world,
-      beat = 0.8 + 0.2 * Math.sin(this.s.time * 6),
-      col = p.attack ? RED : GOLD;
-    for (const [id, way] of p.ways) {
-      const o = this.seen.get(id);
-      if (!o || !w.byId.has(id)) continue;
-      const pts: Point[] = [[o.x, o.z], ...way.slice(1)];
-      this.trail(soften(pts), 'chevron', col, 0.9, p.target?.r ?? 0.85);
+      q = w.byId.get(id),
+      foe = w.byId.get(target),
+      beat = 0.85 + 0.15 * Math.sin(this.s.time * 6);
+    if (!q) return;
+    if (foe) {
+      this.trail([this.from(q), this.from(foe)], 'chevron', RED, 0.95, 1.2);
+      for (const c of foe.cells) this.hex(c, RED, beat, 1, 0.02);
+      return;
     }
-    if (p.target) this.lay('ring', p.target.x, p.target.z, 0, p.target.r, p.target.r, RED, beat);
-    for (const q of p.places) {
-      this.end(q.x, q.z, q.face, GOLD, beat);
+    if (!plan) return;
+    if (plan.path.length)
+      this.trail(
+        soften([this.from(q), ...plan.path.map((c) => MIDDLE[c])]),
+        'chevron',
+        GOLD,
+        0.95,
+        0.7,
+      );
+    let x = 0,
+      z = 0;
+    for (const c of plan.cells) {
+      this.hex(c, GOLD, beat, 1, 0.02);
+      x += MIDDLE[c][0] / plan.cells.length;
+      z += MIDDLE[c][1] / plan.cells.length;
     }
+    if (q.form !== 'scattered') this.arrow(x, z, angleOf(plan.dir), GOLD, 1);
   }
 }

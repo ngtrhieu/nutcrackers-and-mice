@@ -58,23 +58,10 @@ export async function click(selector) {
     });
 }
 
-// The title screen, once the page has loaded and shows this button.
-export const titleShows = (button) =>
+// The title screen, once the page has loaded.
+export const titleShows = () =>
   until(
-    `window.ready === true && document.body.dataset.state === 'title' && document.querySelector('${button}').checkVisibility()`,
-  );
-
-// Presses "Deal the board" and hurries the dealing, until the battle is under way.
-export async function deal() {
-  await click('#s-play');
-  await until('game.stage.dealing');
-  await click('#view'); // a click on the board hurries the dealing
-  await until('game.playing && game.world.time > 0');
-}
-
-export const typeBoard = (number) =>
-  page.eval(
-    `(() => { const s = document.querySelector('#s-seed'); s.value = ${number}; s.dispatchEvent(new Event('change')); })()`,
+    `window.ready === true && document.body.dataset.state === 'title' && document.querySelector('#s-sides button').checkVisibility()`,
   );
 
 // Opens Chrome, runs the steps in `work`, reports, and ends the process.

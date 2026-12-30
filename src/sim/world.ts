@@ -66,7 +66,11 @@ export function lineUp(side: Side): Piece[] {
       list.map((type, i): Piece => ({
         side,
         type,
-        cell: cellOf(side ? ROWS - 1 - r : r, 15 + Math.round((i - (list.length - 1) / 2) * gap)),
+        // From its own left to its own right.
+        cell: cellOf(
+          side ? ROWS - 1 - r : r,
+          15 + Math.round((i - (list.length - 1) / 2) * gap) * (side ? -1 : 1),
+        ),
       }));
   return [...row(front, ROWS - 4, 2), ...row(rear, ROWS - 2, 3)];
 }

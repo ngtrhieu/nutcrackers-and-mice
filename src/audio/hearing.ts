@@ -1,6 +1,6 @@
 // What the battle sounds like from where the player is looking, and how the music follows the fighting.
 import type { Game } from '../app/game.ts';
-import type { Happening } from '../sim/types.ts';
+import type { Happening, Side } from '../sim/types.ts';
 import type { SoundName } from './audio.ts';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -26,41 +26,35 @@ export class Hearing {
     );
   }
   hear(e: Happening) {
-    const S = (n: SoundName, k?: number) => this.sound(n, e.x!, e.z!, k),
+    if (e.k === 'over') return;
+    const S = (n: SoundName, k?: number) => this.sound(n, e.x, e.z, k),
       A = (n: SoundName) => this.g.state === 'play' && this.g.audio.sound(n),
       mine = e.side === this.g.you;
-    if (e.k === 'hit') {
-      S('hit');
-      this.heat += 0.012;
-    } else if (e.k === 'die') {
-      S('die');
-      if (e.side === 1 && Math.random() < 0.5) S('squeak');
-      this.heat += 0.05;
-    } else if (e.k === 'shoot') {
+    if (e.k === 'hurt') {
+      if (e.shot) S('hit', 0.4);
+      else {
+        S('hit');
+        this.heat += 0.02;
+      }
+    } else if (e.k === 'volley') {
       S(e.type === 'gun' ? (e.side ? 'twang' : 'cannon') : e.side ? 'match' : 'shoot');
-      this.heat += 0.012;
-    } else if (e.k === 'boom') {
-      S('boom');
-      this.heat += 0.1;
-    } else if (e.k === 'crumble') S('boom', 0.5);
-    else if (e.k === 'taken') A(mine ? 'taken' : 'lost');
-    else if (e.k === 'lost' && mine) A('lost');
-    else if (e.k === 'trained' && mine) A('ready');
-    else if (e.k === 'built' && mine) A('built');
-    else if (e.k === 'siege' && mine) A('alarm');
-    else if (e.k === 'wave' || e.k === 'king') A('alarm');
-    else if (e.k === 'rout') S('rout');
-    else if (e.k === 'rank' && mine) A('rank');
-    else if (e.k === 'crash') {
-      S('crash');
-      if (e.side) S('glass');
-    } else if (e.k === 'cast') {
-      S(
-        (
-          { rush: 'rush', frost: 'frost', gift: e.side ? 'dig' : 'bells', drop: 'whistle' } as const
-        )[e.key],
-      );
-    }
+      this.heat += 0.02;
+    } else if (e.k === 'land') {
+      if (e.type === 'gun') S('boom', 0.7);
+    } else if (e.k === 'impact') {
+      S('boom', 0.35 + e.strength * 0.5);
+      this.heat += 0.12;
+    } else if (e.k === 'break') {
+      S('rout');
+      if (mine) A('lost');
+    } else if (e.k === 'calm' && mine) A('ready');
+    else if (e.k === 'dead' && mine) A('alarm');
+  }
+  /** A figure has fallen over. */
+  felled(side: Side, x: number, z: number) {
+    this.sound('die', x, z);
+    if (side === 1 && Math.random() < 0.5) this.sound('squeak', x, z);
+    this.heat += 0.05;
   }
   update(dt: number) {
     this.heat *= Math.exp(-dt / 5);

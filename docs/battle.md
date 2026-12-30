@@ -1,6 +1,6 @@
 # The line battle: design decisions
 
-What the next version of the game is, as agreed so far. Nothing here is built yet. Three kinds of entries:
+What the game is, as agreed so far. It is built. Where building it changed a number, the number here is the one in the code. Three kinds of entries:
 
 - **Locked**: the owner said so. Change it only when the owner does.
 - **Assumed**: proposed to the owner without an objection. Build it this way, and expect to adjust it.
@@ -16,7 +16,7 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 
 - One big battle. No base building, no economy, no training, no reserves, and little or no progression.
 - It replaces the old game. The story, castles, villages and sugar are removed.
-- Old board links and story progress stop working once this is merged. `main` keeps the old version until then.
+- Old boards and story progress stop working once this is merged. `main` keeps the old version until then. Old links still open the game, and saves keep the volume and the side.
 - It is built on the current branch, in pull request 20. No separate issue.
 
 ### Armies
@@ -52,7 +52,7 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 
 - Symmetrical, so that it is fair.
 - Not an open field. Terrain blocks parts of it and divides it into zones.
-- Big enough for fights in several places at once: about 31 hexes wide and 26 deep.
+- Big enough for fights in several places at once: 31 hexes wide and 25 deep.
 - Small hexes, and only one kind.
 - This layout. `^` cliffs, `f` woods, `h` hills; each line is two rows of hexes.
 
@@ -126,6 +126,7 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 - Orders go to hexes. Every squad's path is drawn.
 - The camera zooms and pans as it does now. It doesn't rotate.
 - Always sideways on a phone. Every screen fits, or scrolls. No phone keyboard.
+- Nothing on the screen says who is winning, and there is no help screen for now. The game itself comes first.
 - A finger hides much of the screen, so nothing that matters is shown only under it, and nothing has to be read during a hold.
 
 ### The enemy
@@ -195,10 +196,11 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 | A volley | Every 4 s | Every 8 s |
 | Flies | 10 hexes a second | 5 hexes a second |
 | Hits | 1 hex | 7: the one aimed at, and half as hard the 6 around it |
-| Damage to a compact squad | 3% | 3% in the middle, 1.5% around it |
+| Damage to a compact squad | 1.1 of its 70 to 140 health | The same in the middle, half of it around it |
 | Aims by itself at | The nearest enemy | The hex with the most enemies in and around it |
 | Aims ahead | Yes | No, so squads on the move walk out of it |
 
+- Damage is about a third of what was first planned, in close fights too. With the first numbers a battle was over in under two minutes; now most take about 4 to 6.
 - The ranges keep the proportions of Total War: Warhammer, where handgunners reach 145, crossbows 160, mortars 380 and great cannons 450 (from player wikis): artillery reaches about two and a half times as far as shooters.
 - A volley of shooters hits its target if that is still within a hex of where it was aimed, so in practice it can't be dodged.
 - So a cannon does at best half of what shooters do to a lone squad, but it can hit seven squads at once, and it shakes them all.
@@ -220,7 +222,8 @@ Maximum: hero 100, swords 60, pikes 55, riders 50, shooters 40, cannons 35.
 
 | Cause | Morale | For |
 | --- | --- | --- |
-| Health cap at 80% / 50% / 30% | -5 / -15 / -30 | good |
+| Health cap at 80% / 50% / 30% | -5 / -15 / -35 | good |
+| Clearly worse off than the enemy it fights, or struck by more squads than it has hexes | -5 | while it lasts |
 | Lost 10% / 20% of its health within 10 seconds | -10 / -20 | 10 s |
 | Attacked from the flank / from behind | -10 / -20 | while it lasts, and 10 s more |
 | Charged from the front / flank / behind | -8 / -15 / -25 | 10 s |
@@ -238,19 +241,18 @@ Maximum: hero 100, swords 60, pikes 55, riders 50, shooters 40, cannons 35.
 
 ### The enemy
 
+- It never comes for you: if nobody attacks, the battle doesn't end.
 - An enemy squad that is shot at and can't hit back goes for whoever is shooting.
 
 ### Screen
 
+- Before the start the player drags squads around the four rows of their own end. A button at the top starts the battle.
+- To choose which way a squad will face, hook the end of the drag round. Without a hook it faces the nearest enemy there, or the way it went.
 - The minimap, sugar and building panels go, and the cards get the full width.
 - Three formation buttons appear when a squad is chosen.
 - While a squad is dragged, its hexes are outlined brightly and its flag floats above the finger, coloured by what it would do there.
 
 ## Open
-
-### Waiting for a yes or no
-
-- One balance bar at the top instead of two bars.
 
 ### Later, if the battle is fun
 
@@ -258,6 +260,7 @@ Maximum: hero 100, swords 60, pikes 55, riders 50, shooters 40, cannons 35.
 
 ### To find out by playing
 
+- Is the enemy too easy? One order every eight seconds, always at the nearest enemy, beats it nearly every time.
 - Is 12 the right number of squads for one pair of hands?
 - Are three formations worth their buttons?
 - Is slowing time enough, or should orders be given in rounds?

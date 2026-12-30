@@ -1,4 +1,4 @@
-// Dragging what is taller than the screen: the title, the sheets and the shop. A browser does this by itself, but not reliably in a
+// Dragging what is taller than the screen: the title and the sheets. A browser does this by itself, but not reliably in a
 // frame that is turned on its side, as the game is on a phone (sideways.ts). So the page does it, the same way everywhere.
 const STILL = 9, // pixels a finger may slip and still be tapping
   FADE = 0.004; // how quickly it comes to rest, a millisecond
@@ -30,7 +30,7 @@ export function scrolling() {
     moved = false;
     if (e.pointerType === 'mouse' || !e.isPrimary || !(e.target instanceof Element)) return;
     if (e.target.closest('input[type=range]')) return; // the sliders are dragged themselves
-    box = e.target.closest('#title, .sheet, #town');
+    box = e.target.closest('#title, .sheet');
     pointer = e.pointerId;
     from = y = e.clientY;
     top = box?.scrollTop ?? 0;
@@ -59,8 +59,7 @@ export function scrolling() {
   addEventListener(
     'click',
     (e) => {
-      if (!moved || !(e.target instanceof Element) || !e.target.closest('#title, .sheet, #town'))
-        return;
+      if (!moved || !(e.target instanceof Element) || !e.target.closest('#title, .sheet')) return;
       moved = false;
       e.preventDefault();
       e.stopPropagation();

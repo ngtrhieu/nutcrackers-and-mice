@@ -1,98 +1,80 @@
 // Everything that is not a playing piece: the tiles, castles, villages, trees, and what else is lying on the table.
 import { MAT, mix, type Builder, type Colour, type Vec3 } from './kit.ts';
-import type { Kind, Point, Rand } from '../sim/types.ts';
-import { R, hexNorm, rng } from '../sim/board.ts';
-import { HALF_W, HALF_H } from '../sim/board.ts';
+import type { Point, Rand } from '../sim/types.ts';
+import { GROUND, HALF_H, HALF_W, MIDDLE, NEAR, R, height, rng, type Ground } from '../sim/map.ts';
 
 const TAU = Math.PI * 2,
   B = MAT.bare,
   M = MAT.metal,
-  T = MAT.team,
   W = '#ffffff';
 const GOLD = '#e9b44c',
   RED = '#c23a2e',
   GREEN = '#2f6b4f',
   SNOW = '#f7fbff',
   WOOD = '#7a4a2c',
-  DARK = '#33261f',
   CREAM = '#fff0da',
-  STEEL = '#c9d2dc',
   INK = '#1d1a20',
-  COOKIE = '#b06c34',
-  CHEESE = '#f2bd45',
-  RIND = '#d9922b';
+  CHEESE = '#f2bd45';
 const BULBS = ['#ff4b38', '#ffc24a', '#49d08a', '#58a8ff', '#ff8ad0'];
 const corner = (i: number, r: number) => [Math.sin((i / 6) * TAU) * r, Math.cos((i / 6) * TAU) * r];
 
-// ---------- the tiles ----------
-export const TILE_H = 0.22;
-const TONE: Record<Kind, string> = {
-  field: '#f1f5fb',
-  forest: '#dfe9ec',
-  hill: '#f3f5fa',
-  pond: '#9cc7dc',
-  peak: '#dfe5ee',
-  village: '#f5f0ea',
-  castle: '#efe7e2',
+// ---------- the ground ----------
+const TONE: Record<Ground, string> = {
+  snow: '#eef3fa',
+  woods: '#d3e2de',
+  hill: '#fbf3e2',
+  cliff: '#a9adbf',
 };
-export function tile(b: Builder, kind: Kind, height: (x: number, z: number) => number) {
-  const N = 14,
-    r = R * 0.992,
-    ice = kind === 'pond',
-    col = TONE[kind],
-    at = (i: number, j: number, k: number): Vec3 => {
-      // a sixth at a time
-      const a = corner(k, r),
-        c = corner(k + 1, r),
-        u = i / N,
-        v = j / N,
-        x = a[0] * u + c[0] * v,
-        z = a[1] * u + c[1] * v;
-      return [x, height(x, z), z];
-    };
-  const nor = (p: Vec3): Vec3 => {
-    const e = 0.06,
-      dx = height(p[0] + e, p[2]) - height(p[0] - e, p[2]),
-      dz = height(p[0], p[2] + e) - height(p[0], p[2] - e);
-    return [-dx, 2 * e, -dz];
-  };
-  const put = (q: [Vec3, Vec3, Vec3]) =>
-    b.tri(
-      ...q,
-      col,
-      ice ? MAT.ice : MAT.ground,
-      q.map((p) => hexNorm(p[0], p[2])),
-      q.map(nor),
-    );
-  for (let k = 0; k < 6; k++)
-    for (let i = 0; i < N; i++)
-      for (let j = 0; j < N - i; j++) {
-        put([at(i, j, k), at(i + 1, j, k), at(i, j + 1, k)]);
-        if (i + j < N - 1) put([at(i + 1, j, k), at(i + 1, j + 1, k), at(i, j + 1, k)]);
+/** All the hexes of the map in one piece. How near a corner is to the rim of its hex goes with it, for the line between them. */
+export function ground(b: Builder) {
+  const lift = (x: number, z: number): Vec3 => [x, height(x, z), z],
+    nor = ([x, , z]: Vec3): Vec3 => {
+      const e = 0.12;
+      return [height(x - e, z) - height(x + e, z), 2 * e, height(x, z - e) - height(x, z + e)];
+    },
+    THICK = 0.24;
+  MIDDLE.forEach(([mx, mz], c) => {
+    const col = TONE[GROUND[c]],
+      // Only slopes need many small pieces.
+      N = [0, 1, 2, 3, 4, 5].some((k) => height(mx + corner(k, R)[0], mz + corner(k, R)[1]) > 0.004)
+        ? 4
+        : 1;
+    for (let k = 0; k < 6; k++) {
+      const p = corner(k, R),
+        q = corner(k + 1, R),
+        at = (i: number, j: number) =>
+          lift(mx + (p[0] * i + q[0] * j) / N, mz + (p[1] * i + q[1] * j) / N),
+        put = (t: [number, number][]) => {
+          const v = t.map(([i, j]) => at(i, j)) as [Vec3, Vec3, Vec3];
+          b.tri(
+            ...v,
+            col,
+            MAT.ground,
+            t.map(([i, j]) => (i + j) / N),
+            v.map(nor),
+          );
+        };
+      for (let i = 0; i < N; i++)
+        for (let j = 0; j < N - i; j++) {
+          put([
+            [i, j],
+            [i + 1, j],
+            [i, j + 1],
+          ]);
+          if (i + j < N - 1)
+            put([
+              [i + 1, j],
+              [i + 1, j + 1],
+              [i, j + 1],
+            ]);
+        }
+      if (NEAR[c][k] < 0) {
+        // the rim of the board
+        const [x0, z0, x1, z1] = [mx + p[0], mz + p[1], mx + q[0], mz + q[1]];
+        b.quad([x0, -THICK, z0], [x1, -THICK, z1], [x1, 0, z1], [x0, 0, z0], '#a9784a', B);
       }
-  for (let k = 0; k < 6; k++) {
-    const a = corner(k, r),
-      c = corner(k + 1, r),
-      lip = 0.035;
-    b.quad([a[0], -lip, a[1]], [c[0], -lip, c[1]], [c[0], 0, c[1]], [a[0], 0, a[1]], SNOW, B);
-    b.quad(
-      [a[0], -TILE_H, a[1]],
-      [c[0], -TILE_H, c[1]],
-      [c[0], -lip, c[1]],
-      [a[0], -lip, a[1]],
-      '#a9784a',
-      B,
-    );
-  }
-  const back = [...Array(6)].map((_, i) => corner(i, r));
-  b.poly(back, -TILE_H, '#7c2f2a', B);
-  b.poly(
-    [...Array(6)].map((_, i) => corner(i, r * 0.82)),
-    -TILE_H - 0.002,
-    '#93392f',
-    B,
-  );
-  b.star(0, -TILE_H - 0.004, 0, 0.001, GOLD);
+    }
+  });
 }
 
 export function conifer(b: Builder, r: Rand, h: number, { lights = false } = {}) {
@@ -156,13 +138,14 @@ export function conifer(b: Builder, r: Rand, h: number, { lights = false } = {})
   }
   if (lights) b.star(0, h + 0.1, 0, h * 0.09, '#ffd98a', MAT.bulb, 0);
 }
-export function peak(b: Builder, r: Rand) {
+/** What stands on a hex that nobody can cross. */
+export function crag(b: Builder, r: Rand) {
   const list = [
-    [0, 0, 1.75, 2.5],
-    [-0.95, 0.55, 1.15, 1.35],
-    [0.95, -0.45, 1.25, 1.6],
-    [0.55, 0.95, 0.95, 1.0],
-    [-0.6, -0.95, 1.0, 1.15],
+    [0, 0, 0.78, 1.5],
+    [-0.42, 0.3, 0.58, 0.95],
+    [0.45, -0.24, 0.6, 1.15],
+    [0.3, 0.42, 0.5, 0.75],
+    [-0.3, -0.45, 0.52, 0.85],
   ];
   for (const [x, z, w, h] of list) {
     const seg = 9,
@@ -191,67 +174,6 @@ export function peak(b: Builder, r: Rand) {
   }
 }
 
-// ---------- bits of buildings ----------
-const win = (
-  b: Builder,
-  x: number,
-  y: number,
-  z: number,
-  w: number,
-  h: number,
-  ry = 0,
-  tint = '#ffc766',
-) =>
-  b.at(
-    x,
-    y,
-    z,
-    () => {
-      b.box(0, -h / 2 - 0.02, -0.01, w + 0.05, h + 0.05, 0.025, CREAM, B);
-      b.quad(
-        [-w / 2, -h / 2, 0.018],
-        [w / 2, -h / 2, 0.018],
-        [w / 2, h / 2, 0.018],
-        [-w / 2, h / 2, 0.018],
-        tint,
-        MAT.window,
-        0.2 + ((((x * 7 + y * 3) % 1) + 1) % 1) * 0.6,
-      );
-      b.box(0, -h / 2, 0.018, 0.014, h, 0.008, CREAM, B);
-      b.box(0, 0, 0.018, w, 0.014, 0.008, CREAM, B);
-    },
-    { ry },
-  );
-const swag = (b: Builder, a: Vec3, c: Vec3, sag: number, n = 10) => {
-  const p = (t: number): Vec3 => [
-    a[0] + (c[0] - a[0]) * t,
-    a[1] + (c[1] - a[1]) * t - Math.sin(t * Math.PI) * sag,
-    a[2] + (c[2] - a[2]) * t,
-  ];
-  for (let i = 0; i < n; i++) {
-    b.bar(p(i / n), p((i + 1) / n), 0.01, DARK, B);
-    const q = p((i + 0.5) / n);
-    b.gem(q[0], q[1] - 0.03, q[2], 0.03, BULBS[i % 5], MAT.bulb, 0.1 + ((i * 37) % 9) / 10);
-  }
-};
-const banner = (b: Builder, x: number, y: number, z: number, h = 0.5, l = 0.34) => {
-  b.cyl(x, y, z, 0.014, 0.012, h, 6, GOLD, M);
-  b.ball(x, y + h + 0.015, z, 0.026, GOLD, M, 0, 7);
-  const n = 5;
-  for (let i = 0; i < n; i++) {
-    const a = i / n,
-      c = (i + 1) / n;
-    b.quad(
-      [x, y + h - 0.2, z - a * l],
-      [x, y + h - 0.2 + c * 0.03, z - c * l],
-      [x, y + h - 0.02 - c * 0.03, z - c * l],
-      [x, y + h - 0.02, z - a * l],
-      W,
-      MAT.cloth,
-      [a, c, c, a],
-    );
-  }
-};
 const ring = (
   y: number,
   rad: number,
@@ -271,599 +193,7 @@ function stroke(b: Builder, long: number, half: number) {
   b.quad([-half, 0, -l], [0, 0, -l], [0, 0, l], [-half, 0, l], W, MAT.over, [0, 1, 1, 0]);
   b.quad([0, 0, -l], [half, 0, -l], [half, 0, l], [0, 0, l], W, MAT.over, [1, 0, 0, 1]);
 }
-/** A round band. `rim` is how strong it is at each distance. */
-function band(b: Builder, n: number, rim: [number, number][]) {
-  const q = (a: number, r: number): Vec3 => [Math.sin(a) * r, 0, Math.cos(a) * r];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU,
-      c = ((i + 1) / n) * TAU;
-    for (let j = 0; j < rim.length - 1; j++) {
-      const [r0, v0] = rim[j],
-        [r1, v1] = rim[j + 1];
-      b.quad(q(a, r0), q(c, r0), q(c, r1), q(a, r1), W, MAT.over, [v0, v0, v1, v1]);
-    }
-  }
-}
-
 export const SCENERY: Record<string, (b: Builder) => void> = {
-  castle0(b: Builder) {
-    // painted blocks, stacked by someone who has done this before
-    const wall = '#f0e2c8',
-      red = '#c9443a';
-    b.cyl(0, 0, 0, 1.52, 1.46, 0.14, 24, '#a99c94', MAT.matte);
-    b.lathe(
-      [
-        [1.12, 0.1],
-        [1.12, 0.85],
-      ],
-      8,
-      [wall],
-      B,
-      0,
-      { smooth: false, from: TAU / 16, to: (TAU * 17) / 16 },
-    );
-    b.lathe(
-      [
-        [1.16, 0.85],
-        [1.2, 0.95],
-        [0, 0.95],
-      ],
-      8,
-      red,
-      MAT.matte,
-      0,
-      { smooth: false, from: TAU / 16, to: (TAU * 17) / 16 },
-    );
-    ring(0.95, 1.1, 16, (x, y, z, a) => b.box(x, y, z, 0.2, 0.13, 0.12, wall, MAT.matte, 0, a));
-    const tower = (x: number, z: number, w: number, h: number, cone: number) => {
-      b.cyl(x, 0.1, z, w, w * 0.95, h, 14, wall, B);
-      for (const y of [0.3, 0.72]) b.cyl(x, 0.1 + h * y, z, w * 1.03, w * 1.03, 0.07, 14, red, B);
-      b.cyl(x, 0.1 + h, z, w * 1.22, w * 1.22, 0.08, 14, red, MAT.matte);
-      b.at(x, 0.18 + h, z, () => {
-        b.lathe(
-          [
-            [w * 1.3, 0],
-            [w * 0.62, cone * 0.5],
-            [0, cone],
-          ],
-          14,
-          W,
-          T,
-        );
-        b.lathe(
-          [
-            [w * 0.42, cone * 0.67],
-            [w * 0.2, cone * 0.86],
-            [0, cone + 0.02],
-          ],
-          10,
-          SNOW,
-          MAT.cap,
-          0.015,
-        );
-      });
-      b.ball(x, 0.2 + h + cone, z, 0.05, GOLD, M, 0, 8);
-      for (let i = 0; i < 3; i++) {
-        const a = Math.atan2(x, z) + (i - 1) * 0.9;
-        win(
-          b,
-          x + Math.sin(a) * w * 0.98,
-          0.1 + h * (0.5 + (i % 2) * 0.1),
-          z + Math.cos(a) * w * 0.98,
-          0.09,
-          0.16,
-          a,
-        );
-      }
-    };
-    for (const [x, z] of [
-      [-0.98, 0.98],
-      [0.98, 0.98],
-      [-0.98, -0.98],
-      [0.98, -0.98],
-    ]) {
-      tower(x * 0.86, z * 0.86, 0.29, 1.35, 0.72);
-      banner(b, x * 0.86, 2.24, z * 0.86, 0.34, 0.26);
-    }
-    b.box(0, 0.9, -0.12, 1.02, 1.1, 0.95, wall, B);
-    b.box(0, 1.95, -0.12, 1.12, 0.09, 1.05, red, MAT.matte);
-    ring(
-      2.04,
-      0.56,
-      4,
-      (x, y, z) => {
-        b.box(x > 0 ? 0.46 : -0.46, y, z > 0 ? 0.32 : -0.56, 0.14, 0.12, 0.14, wall, MAT.matte);
-      },
-      TAU / 8,
-    );
-    b.at(0, 2.02, -0.12, () => {
-      b.lathe(
-        [
-          [0.34, 0],
-          [0.34, 0.34],
-          [0.4, 0.36],
-          [0.4, 0.42],
-        ],
-        12,
-        [wall, red, red],
-        B,
-      );
-      b.lathe(
-        [
-          [0.46, 0.42],
-          [0.2, 0.86],
-          [0, 1.2],
-        ],
-        14,
-        W,
-        T,
-      );
-      b.lathe(
-        [
-          [0.13, 0.96],
-          [0, 1.22],
-        ],
-        10,
-        SNOW,
-        MAT.cap,
-        0.01,
-      );
-      b.star(0, 1.36, 0, 0.13, '#ffd98a', MAT.bulb, 0);
-      ring(0.18, 0.345, 6, (x, y, z, a) => win(b, x, y, z, 0.1, 0.16, a));
-    });
-    b.at(0, 1.55, 0.365, () => {
-      b.at(
-        0,
-        0,
-        0,
-        () => {
-          b.lathe(
-            [
-              [0.27, 0],
-              [0.27, 0.04],
-              [0, 0.04],
-            ],
-            20,
-            GOLD,
-            M,
-          );
-        },
-        { rx: Math.PI / 2 },
-      );
-      b.at(0, 0, 0.045, () =>
-        b.at(
-          0,
-          0,
-          0,
-          () =>
-            b.lathe(
-              [
-                [0.22, 0],
-                [0, 0.002],
-              ],
-              20,
-              '#fff3cf',
-              MAT.window,
-              0.5,
-            ),
-          { rx: Math.PI / 2 },
-        ),
-      );
-      b.bar([0, 0, 0.055], [0, 0.17, 0.055], 0.018, INK, B);
-      b.bar([0, 0, 0.055], [-0.05, 0.1, 0.055], 0.024, INK, B);
-    }); // nearly midnight
-    b.box(0, 0.1, 1.0, 0.72, 0.72, 0.2, red, B);
-    b.box(0, 0.1, 1.09, 0.46, 0.5, 0.04, '#5a3520', B);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI,
-        c = ((i + 1) / 6) * Math.PI;
-      b.tri(
-        [0, 0.6, 1.112],
-        [Math.cos(a) * 0.23, 0.6 + Math.sin(a) * 0.16, 1.112],
-        [Math.cos(c) * 0.23, 0.6 + Math.sin(c) * 0.16, 1.112],
-        '#5a3520',
-        B,
-      );
-    }
-    b.ball(0.08, 0.36, 1.12, 0.026, GOLD, M, 0, 6);
-    ring(0, 0.13, 9, (x, y, z, a, i) => b.gem(x, 0.56 + z, 1.13, 0.04, i % 3 ? GREEN : RED, B));
-    b.box(0, 0.05, 1.32, 0.6, 0.06, 0.36, '#a99c94', MAT.matte);
-    swag(b, [-0.84, 1.3, 1.12], [0, 1.2, 1.14], 0.12);
-    swag(b, [0, 1.2, 1.14], [0.84, 1.3, 1.12], 0.12);
-    for (const s of [-1, 1]) {
-      win(b, s * 0.36, 0.55, 1.115, 0.001, 0.001);
-      win(b, s * 0.33, 1.25, 0.37, 0.12, 0.18);
-    }
-  },
-  castle1(b: Builder) {
-    // two good cheeses, some sewing things, and no cat
-    b.cyl(0, 0, 0, 1.52, 1.46, 0.12, 24, '#8d7d70', MAT.matte);
-    b.lathe(
-      [
-        [1.3, 0.1],
-        [1.34, 0.2],
-        [1.34, 0.95],
-        [1.28, 1.06],
-        [0, 1.06],
-      ],
-      28,
-      [RIND, CHEESE, RIND, CHEESE],
-      B,
-    );
-    const holes = (rad: number, y0: number, y1: number, n: number, k: number) => {
-      for (let i = 0; i < n; i++) {
-        const a = i * 2.4 + k,
-          y = y0 + ((i * 0.618) % 1) * (y1 - y0),
-          s = 0.07 + ((i * 37) % 10) * 0.009;
-        b.at(
-          Math.sin(a) * rad,
-          y,
-          Math.cos(a) * rad,
-          () =>
-            b.at(
-              0,
-              0,
-              0,
-              () =>
-                b.lathe(
-                  [
-                    [s, 0],
-                    [s * 0.8, 0.012],
-                    [0, 0.004],
-                  ],
-                  10,
-                  ['#c98a22', '#a86c14'],
-                  B,
-                ),
-              { rx: Math.PI / 2 },
-            ),
-          { ry: a },
-        );
-      }
-    };
-    holes(1.342, 0.28, 0.88, 20, 0.6);
-    b.lathe(
-      [
-        [0.88, 1.06],
-        [0.9, 1.12],
-        [0.9, 1.7],
-        [0.85, 1.78],
-        [0, 1.78],
-      ],
-      24,
-      [RIND, '#f6cd66', RIND, '#f6cd66'],
-      B,
-    );
-    holes(0.903, 1.2, 1.62, 11, 0.2);
-    const spool = (x: number, z: number, h: number, y = 0.1, k = 1) =>
-      b.at(
-        x,
-        y,
-        z,
-        () => {
-          b.cyl(0, 0, 0, 0.3, 0.3, 0.09, 14, '#c79a62', B);
-          b.lathe(
-            [...Array(13)].map((_, i) => [i % 2 ? 0.225 : 0.205, 0.09 + (i / 12) * (h - 0.18)]),
-            14,
-            W,
-            T,
-          );
-          b.cyl(0, h - 0.09, 0, 0.3, 0.3, 0.09, 14, '#c79a62', MAT.matte);
-          b.at(0, h, 0, () => {
-            b.lathe(
-              [
-                [0.235, 0],
-                [0.24, 0.03],
-                [0.2, 0.05],
-                [0.15, 0.3],
-                [0.07, 0.36],
-                [0, 0.36],
-              ],
-              14,
-              STEEL,
-              M,
-            );
-          });
-          const a = Math.atan2(x, z);
-          win(b, Math.sin(a) * 0.232, h * 0.55, Math.cos(a) * 0.232, 0.1, 0.17, a);
-        },
-        { s: k },
-      );
-    for (const [x, z] of [
-      [-0.92, 0.88],
-      [0.92, 0.88],
-      [-0.92, -0.88],
-      [0.92, -0.88],
-    ]) {
-      spool(x, z, 1.35);
-      banner(b, x, 1.78, z, 0.46, 0.28);
-    }
-    spool(0, 0, 0.9, 1.78, 1.05);
-    b.at(0, 3.06, 0, () => {
-      b.lathe(
-        [
-          [0.13, 0],
-          [0.15, 0.1],
-        ],
-        12,
-        GOLD,
-        M,
-      );
-      ring(0.1, 0.145, 7, (x, y, z, a, i) => {
-        b.gem(x, y + 0.05, z, 0.05, GOLD, M);
-        b.gem(x, y + 0.115, z, 0.022, i % 2 ? '#ff5a4a' : '#c48aff', MAT.bulb, 0);
-      });
-    });
-    b.at(0, 0.1, 1.31, () => {
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI,
-          c = ((i + 1) / 10) * Math.PI;
-        b.tri(
-          [0, 0.22, 0.045],
-          [Math.cos(a) * 0.25, 0.22 + Math.sin(a) * 0.27, 0.045],
-          [Math.cos(c) * 0.25, 0.22 + Math.sin(c) * 0.27, 0.045],
-          '#ff9c3a',
-          MAT.window,
-          0.4,
-        );
-        b.bar(
-          [Math.cos(a) * 0.28, 0.22 + Math.sin(a) * 0.3, 0.05],
-          [Math.cos(c) * 0.28, 0.22 + Math.sin(c) * 0.3, 0.05],
-          0.05,
-          WOOD,
-          B,
-        );
-      }
-      b.quad(
-        [-0.25, 0, 0.045],
-        [0.25, 0, 0.045],
-        [0.25, 0.22, 0.045],
-        [-0.25, 0.22, 0.045],
-        '#ff9c3a',
-        MAT.window,
-        0.4,
-      );
-      for (const s of [-1, 1]) b.bar([s * 0.28, 0, 0.05], [s * 0.28, 0.24, 0.05], 0.05, WOOD, B);
-    });
-    for (const s of [-1, 1])
-      b.at(s * 0.5, 1.06, 1.02, () => {
-        b.cyl(0, 0, 0, 0.075, 0.07, 0.24, 10, CREAM, B);
-        b.lathe(
-          [
-            [0.03, 0.24],
-            [0.042, 0.29],
-            [0, 0.4],
-          ],
-          7,
-          '#ffab45',
-          MAT.fire,
-          0.24,
-        );
-      });
-    swag(b, [-0.9, 1.25, 1.14], [0, 1.15, 1.42], 0.1);
-    swag(b, [0, 1.15, 1.42], [0.9, 1.25, 1.14], 0.1);
-    for (let i = 0; i < 26; i++) {
-      const a = i * 0.7,
-        s = 1.02;
-      b.gem(Math.sin(a) * s, 1.07, Math.cos(a) * s, 0.03, SNOW, B);
-    }
-  },
-  house(b: Builder) {
-    // gingerbread, with somebody in
-    b.cyl(0, 0, 0, 0.78, 0.74, 0.07, 18, '#e9e4e0', MAT.matte);
-    const w = 0.86,
-      d = 0.74,
-      h = 0.5;
-    b.box(0, 0.06, 0, w, h, d, COOKIE, B);
-    for (const z of [d / 2, -d / 2])
-      b.tri([-w / 2, 0.06 + h, z], [w / 2, 0.06 + h, z], [0, 1.08, z], COOKIE, B);
-    for (const s of [-1, 1]) {
-      const a: Vec3 = [s * (w / 2 + 0.09), 0.5, d / 2 + 0.09],
-        c: Vec3 = [s * (w / 2 + 0.09), 0.5, -d / 2 - 0.09],
-        e: Vec3 = [0, 1.13, -d / 2 - 0.09],
-        f: Vec3 = [0, 1.13, d / 2 + 0.09];
-      b.quad(a, c, e, f, '#8a4a26', B);
-      b.snow(
-        [a[0], a[1] + 0.03, a[2]],
-        [c[0], c[1] + 0.03, c[2]],
-        [e[0], e[1] + 0.03, e[2]],
-        [f[0], f[1] + 0.03, f[2]],
-        0.09,
-      );
-      for (let i = 0; i < 6; i++) {
-        const t = (i + 0.5) / 6;
-        b.ball(a[0], a[1] - 0.02 - (i % 2) * 0.025, a[2] + (c[2] - a[2]) * t, 0.045, W, B, 0, 6);
-      }
-      for (const z of [d / 2 + 0.1, -d / 2 - 0.1])
-        for (let i = 0; i <= 5; i++) {
-          const t = i / 5;
-          b.ball(
-            a[0] * (1 - t),
-            0.53 + t * 0.64,
-            z,
-            0.048,
-            BULBS[(i + (s > 0 ? 2 : 0)) % 5],
-            B,
-            0,
-            7,
-          );
-        }
-    }
-    b.box(0, 0.06, d / 2, 0.22, 0.34, 0.03, '#5a2f18', B);
-    for (const s of [-1, 1]) {
-      b.bar([s * 0.14, 0.06, d / 2 + 0.03], [s * 0.14, 0.42, d / 2 + 0.03], 0.035, W, B);
-      win(b, s * 0.29, 0.33, d / 2 + 0.012, 0.13, 0.15);
-      win(b, s * (w / 2 + 0.012), 0.33, 0, 0.16, 0.17, (s * Math.PI) / 2);
-      b.cyl(s * 0.37, 0.06, d / 2 + 0.06, 0.028, 0.028, 0.34, 7, W, B, 0, {
-        stripes: ['#e2332a', W],
-      });
-    }
-    b.bar([-0.14, 0.43, d / 2 + 0.03], [0.14, 0.43, d / 2 + 0.03], 0.035, W, B);
-    b.gem(0.06, 0.22, d / 2 + 0.035, 0.018, GOLD, M);
-    win(b, 0, 0.75, d / 2 + 0.012, 0.13, 0.13);
-    b.box(0.22, 0.85, -0.14, 0.15, 0.36, 0.15, '#8a4a26', B);
-    b.snow(
-      [0.13, 1.21, -0.23],
-      [0.31, 1.21, -0.23],
-      [0.31, 1.21, -0.05],
-      [0.13, 1.21, -0.05],
-      0.06,
-      { g: 3 },
-    );
-  },
-  market(b: Builder) {
-    // the big one in the middle
-    const r = rng(77);
-    b.cyl(0, 0, 0, 0.8, 0.76, 0.08, 20, '#e9e4e0', MAT.matte);
-    b.at(0, 0.06, 0, () => conifer(b, r, 2.7, { lights: true }));
-    ring(0.07, 0.62, 5, (x, y, z, a, i) =>
-      b.at(
-        x,
-        y,
-        z,
-        () => {
-          b.box(0, 0, 0, 0.34, 0.17, 0.2, WOOD, B);
-          for (const s of [-1, 1])
-            b.bar([s * 0.16, 0, 0.09], [s * 0.16, 0.36, 0.09], 0.022, CREAM, B);
-          for (let k = 0; k < 6; k++)
-            b.quad(
-              [-0.2 + k * 0.067, 0.34, 0.17],
-              [-0.133 + k * 0.067, 0.34, 0.17],
-              [-0.133 + k * 0.067, 0.44, -0.1],
-              [-0.2 + k * 0.067, 0.44, -0.1],
-              k % 2 ? W : [RED, GREEN, '#e2a13f', '#5f8bb0', '#c96a3b'][i],
-              MAT.matte,
-            );
-          for (let k = 0; k < 4; k++)
-            b.gem(-0.11 + k * 0.075, 0.2, 0.04, 0.032, BULBS[(k + i) % 5], B);
-          b.gem(0, 0.31, 0.1, 0.032, '#ffd48a', MAT.bulb, 0);
-        },
-        { ry: a },
-      ),
-    );
-  },
-  bakery(b: Builder) {
-    b.at(-0.95, 0, -0.35, () => {
-      b.lathe(
-        [
-          [0.3, 0],
-          [0.32, 0.1],
-          [0.29, 0.3],
-          [0.17, 0.44],
-          [0, 0.48],
-        ],
-        14,
-        '#b5533c',
-        MAT.matte,
-      );
-      b.at(0, 0.16, 0.26, () => {
-        b.box(0, -0.1, 0, 0.24, 0.2, 0.08, '#7b3a2c', B);
-        b.box(0, -0.07, 0.03, 0.17, 0.13, 0.03, '#ffa033', MAT.window, 0.4);
-      });
-      b.cyl(-0.06, 0.4, -0.08, 0.07, 0.06, 0.38, 8, '#8a4a3b', MAT.matte);
-      b.box(0.36, 0, 0.12, 0.26, 0.2, 0.18, WOOD, B);
-      for (let i = 0; i < 5; i++)
-        b.ball(0.27 + i * 0.045, 0.22, 0.1 + (i % 2) * 0.05, 0.035, '#d9984a', B, 0, 6, 0.7);
-      b.bar([0.34, 0, -0.1], [0.34, 0.62, -0.1], 0.03, WOOD, B);
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * TAU,
-          c = ((i + 1) / 12) * TAU,
-          p = (t: number): Vec3 => [
-            0.34 + Math.sin(t) * 0.12,
-            0.7 + Math.cos(t) * 0.085 + Math.abs(Math.sin(t)) * 0.03,
-            -0.06,
-          ];
-        b.bar(p(a), p(c), 0.032, '#a8602c', B);
-      }
-    });
-  },
-  tower(b: Builder) {
-    b.at(0.95, 0, -0.35, () => {
-      for (const [x, z] of [
-        [-1, -1],
-        [1, -1],
-        [-1, 1],
-        [1, 1],
-      ])
-        b.bar([x * 0.26, 0, z * 0.26], [x * 0.18, 1.35, z * 0.18], 0.05, WOOD, B);
-      for (const y of [0.3, 0.75]) {
-        const k = 0.25 - y * 0.05;
-        b.bar([-k, y, k], [k, y + 0.35, k], 0.03, WOOD, B);
-        b.bar([k, y, -k], [-k, y + 0.35, -k], 0.03, WOOD, B);
-        b.bar([k, y, k], [k, y + 0.35, -k], 0.03, WOOD, B);
-        b.bar([-k, y, -k], [-k, y + 0.35, k], 0.03, WOOD, B);
-      }
-      b.box(0, 1.33, 0, 0.56, 0.05, 0.56, '#8a5a36', MAT.matte);
-      for (const s of [-1, 1]) {
-        b.box(s * 0.26, 1.38, 0, 0.04, 0.16, 0.56, W, T);
-        b.box(0, 1.38, s * 0.26, 0.56, 0.16, 0.04, W, T);
-      }
-      for (const [x, z] of [
-        [-1, -1],
-        [1, -1],
-        [-1, 1],
-        [1, 1],
-      ])
-        b.bar([x * 0.24, 1.38, z * 0.24], [x * 0.24, 1.82, z * 0.24], 0.03, WOOD, B);
-      b.lathe(
-        [
-          [0.44, 1.8],
-          [0, 2.2],
-        ],
-        4,
-        W,
-        T,
-        0,
-        { smooth: false, from: TAU / 8, to: (TAU * 9) / 8 },
-      );
-      b.lathe(
-        [
-          [0.2, 2.04],
-          [0, 2.22],
-        ],
-        4,
-        SNOW,
-        MAT.cap,
-        0.01,
-        { smooth: false, from: TAU / 8, to: (TAU * 9) / 8 },
-      );
-      b.gem(0, 1.72, 0, 0.06, '#ffd48a', MAT.bulb, 0);
-    });
-  },
-  workshop(b: Builder) {
-    b.at(-0.1, 0, -1.05, () => {
-      b.box(0, 0, 0, 0.8, 0.42, 0.46, '#c9443a', B);
-      for (let i = 0; i < 4; i++) b.box(-0.3 + i * 0.2, 0, 0.235, 0.02, 0.42, 0.01, CREAM, B);
-      for (const s of [-1, 1]) {
-        const a: Vec3 = [-0.46, 0.38, s * 0.3],
-          c: Vec3 = [0.46, 0.38, s * 0.3];
-        b.quad(a, c, [0.46, 0.68, 0], [-0.46, 0.68, 0], '#4a3a34', B);
-        b.snow(
-          [a[0], a[1] + 0.03, a[2]],
-          [c[0], c[1] + 0.03, c[2]],
-          [0.46, 0.71, 0],
-          [-0.46, 0.71, 0],
-          0.07,
-        );
-      }
-      win(b, 0.41, 0.22, 0, 0.14, 0.16, Math.PI / 2);
-      win(b, -0.41, 0.22, 0, 0.14, 0.16, -Math.PI / 2);
-      b.at(0.2, 0.78, 0, () => {
-        b.at(
-          0,
-          0,
-          0,
-          () => {
-            b.cyl(0, -0.03, 0, 0.13, 0.13, 0.06, 12, GOLD, M);
-            ring(0, 0.14, 8, (x, y, z, a) =>
-              b.box(x, y - 0.03, z, 0.06, 0.06, 0.06, GOLD, M, 0, a),
-            );
-          },
-          { rx: Math.PI / 2 },
-        );
-      });
-    });
-  },
   pole(b: Builder) {
     b.cyl(0, 0, 0, 0.09, 0.07, 0.08, 10, '#a99c94', MAT.matte);
     b.cyl(0, 0.06, 0, 0.024, 0.018, 1.75, 7, W, B, 0, { stripes: ['#e2a13f', '#fff0da'] });
@@ -931,38 +261,6 @@ export const SCENERY: Record<string, (b: Builder) => void> = {
       for (let i = 0; i < 7; i++) b.tri(p[2][i], p[2][(i + 1) % 7], [x, s, z], '#7b7683', MAT.rock);
     }
   },
-  signpost(b: Builder) {
-    for (let i = 0; i < 8; i++)
-      b.cyl(0, i * 0.1, 0, 0.032, 0.032, 0.1, 8, i % 2 ? '#e2332a' : W, B);
-    let p: Vec3 = [0, 0.8, 0];
-    for (let i = 1; i <= 7; i++) {
-      const a = (i / 7) * Math.PI * 1.1,
-        n: Vec3 = [0.12 - Math.cos(a) * 0.12, 0.8 + Math.sin(a) * 0.13, 0];
-      b.bar(p, n, 0.06, i % 2 ? W : '#e2332a', B);
-      p = n;
-    }
-    b.gem(0, 0.62, 0.05, 0.06, GREEN, B);
-    b.gem(0.05, 0.63, 0.05, 0.03, RED, B);
-  },
-  parcel(b: Builder) {
-    for (const [x, z, s, c, k, ry] of [
-      [0, 0, 0.26, RED, GOLD, 0.2],
-      [0.3, 0.05, 0.19, GREEN, W, 0.8],
-      [0.12, 0.27, 0.15, '#e2a13f', RED, 1.4],
-    ] as [number, number, number, Colour, Colour, number][])
-      b.at(
-        x,
-        0,
-        z,
-        () => {
-          b.box(0, 0, 0, s, s * 0.8, s, c, B);
-          b.box(0, 0, 0, s * 0.18, s * 0.82, s * 1.03, k, B);
-          b.box(0, 0, 0, s * 1.03, s * 0.82, s * 0.18, k, B);
-          for (const q of [-1, 1]) b.gem(q * s * 0.14, s * 0.92, 0, s * 0.16, k, B);
-        },
-        { ry },
-      );
-  },
 
   // ---------- falling, flying and thrown ----------
   ball(b: Builder) {
@@ -980,191 +278,7 @@ export const SCENERY: Record<string, (b: Builder) => void> = {
     b.bar([0, 0, -0.1], [0, 0, 0.08], 0.016, '#e8d3a0', B);
     b.ball(0, 0, 0.09, 0.026, '#ff8a2c', MAT.bulb, 0, 6);
   },
-  slipper(b: Builder) {
-    const P = '#e67f9d',
-      L = '#fbe3e8';
-    const prof = [
-      [-1.0, 0.36, 0.02],
-      [-0.8, 0.44, 0.02],
-      [-0.3, 0.38, 0.03],
-      [0.25, 0.42, 0.03],
-      [0.75, 0.46, 0.02],
-      [1.15, 0.36, 0.05],
-      [1.35, 0.12, 0.1],
-    ];
-    const top = [0.62, 0.62, 0.45, 0.42, 0.42, 0.32, 0.2];
-    for (let i = 0; i < prof.length - 1; i++) {
-      const [z0, w0, y0] = prof[i],
-        [z1, w1, y1] = prof[i + 1];
-      b.quad([-w0, y0, z0], [w0, y0, z0], [w1, y1, z1], [-w1, y1, z1], '#8a5a3a', B);
-      for (const s of [-1, 1])
-        b.quad(
-          [s * w0, y0, z0],
-          [s * w1, y1, z1],
-          [s * w1 * 0.86, top[i + 1], z1],
-          [s * w0 * 0.86, top[i], z0],
-          P,
-          MAT.felt,
-        );
-      if (i > 2)
-        b.quad(
-          [-w0 * 0.86, top[i], z0],
-          [w0 * 0.86, top[i], z0],
-          [w1 * 0.86, top[i + 1], z1],
-          [-w1 * 0.86, top[i + 1], z1],
-          P,
-          MAT.felt,
-        );
-      else
-        b.quad(
-          [-w0 * 0.84, 0.12, z0],
-          [w0 * 0.84, 0.12, z0],
-          [w1 * 0.84, 0.12, z1],
-          [-w1 * 0.84, 0.12, z1],
-          L,
-          MAT.felt,
-        );
-    }
-    b.quad([-0.36, 0.02, -1], [0.36, 0.02, -1], [0.31, 0.62, -1], [-0.31, 0.62, -1], P, MAT.felt);
-    b.ball(0, 0.56, 0.42, 0.2, L, MAT.felt, 0, 10);
-    for (const s of [-1, 1]) b.ball(s * 0.28, 0.52, 0.42, 0.13, '#ffffff', MAT.felt, 0, 8, 0.7);
-  },
-  bauble(b: Builder) {
-    b.ball(0, 1, 0, 1, '#d8322c', M, 0, 26);
-    b.lathe(
-      [
-        [1.004, 0.93],
-        [1.006, 1],
-        [1.004, 1.07],
-      ],
-      26,
-      GOLD,
-      M,
-    );
-    ring(1, 0.96, 10, (x, y, z, a) => b.star(x * 1.03, y + 0.28, z * 1.03, 0.1, GOLD, M, 0, a));
-    b.cyl(0, 1.95, 0, 0.2, 0.18, 0.18, 12, GOLD, M);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * TAU,
-        c = ((i + 1) / 8) * TAU;
-      b.bar(
-        [Math.cos(a) * 0.12, 2.25 + Math.sin(a) * 0.12, 0],
-        [Math.cos(c) * 0.12, 2.25 + Math.sin(c) * 0.12, 0],
-        0.03,
-        GOLD,
-        M,
-      );
-    }
-  },
-  shard(b: Builder) {
-    b.tri([-0.12, 0, 0], [0.1, 0.02, 0.05], [0, 0.03, 0.16], '#d8322c', M);
-    b.tri([-0.12, -0.012, 0], [0.1, 0.008, 0.05], [0, 0.018, 0.16], '#f6e6c8', M);
-  },
-  sleigh(b: Builder) {
-    const S = '#c23a2e';
-    b.box(0, 0.12, 0, 0.62, 0.28, 1.0, S, B);
-    b.box(0, 0.4, -0.46, 0.62, 0.34, 0.08, S, B);
-    b.box(0, 0.38, 0, 0.68, 0.04, 1.06, GOLD, M);
-    for (const s of [-1, 1]) {
-      b.bar([s * 0.26, 0, -0.6], [s * 0.26, 0, 0.62], 0.04, GOLD, M);
-      b.bar([s * 0.26, 0, 0.62], [s * 0.26, 0.28, 0.84], 0.04, GOLD, M);
-      for (const z of [-0.36, 0.36]) b.bar([s * 0.26, 0, z], [s * 0.24, 0.14, z], 0.03, GOLD, M);
-    }
-    b.ball(0, 0.62, -0.28, 0.3, '#6b4a36', B, 0, 10, 1.1);
-    b.at(0, 0.3, 0.14, () => {
-      b.lathe(
-        [
-          [0.2, 0],
-          [0.22, 0.16],
-          [0.13, 0.36],
-        ],
-        12,
-        '#d63a30',
-        B,
-      );
-      b.lathe(
-        [
-          [0.225, 0.14],
-          [0.225, 0.19],
-        ],
-        12,
-        INK,
-        B,
-      );
-      b.ball(0, 0.47, 0, 0.13, '#f0c6a0', B, 0, 10);
-      b.ball(0, 0.4, 0.07, 0.12, W, B, 0, 9);
-      b.lathe(
-        [
-          [0.14, 0.52],
-          [0.14, 0.57],
-          [0.11, 0.6],
-          [0.02, 0.8],
-        ],
-        10,
-        [W, '#d63a30', '#d63a30'],
-        B,
-      );
-      b.ball(0.02, 0.82, 0, 0.045, W, B, 0, 7);
-    });
-    for (let k = 0; k < 3; k++)
-      for (const s of [-1, 1])
-        b.at(s * 0.24, 0.05 + k * 0.05, 1.5 + k * 0.85, () => {
-          const D = '#8a5f3e';
-          b.at(0, 0.36, 0, () => b.ball(0, 0, 0, 1, D, B, 0, 9), { s: [0.11, 0.12, 0.25] });
-          b.bar([0, 0.42, 0.18], [0, 0.6, 0.3], 0.09, D, B);
-          b.at(0, 0.65, 0.38, () => b.ball(0, 0, 0, 1, D, B, 0, 8), { s: [0.055, 0.06, 0.11] });
-          if (k === 2) b.gem(0, 0.65, 0.5, 0.045, '#ff4030', MAT.bulb, 0);
-          for (const q of [-1, 1]) {
-            b.bar([q * 0.03, 0.7, 0.34], [q * 0.14, 0.9, 0.3], 0.02, CREAM, B);
-            b.bar([q * 0.1, 0.82, 0.32], [q * 0.08, 0.95, 0.38], 0.016, CREAM, B);
-            b.bar([q * 0.06, 0.3, 0.16], [q * 0.06, 0.1, 0.36], 0.035, D, B);
-            b.bar([q * 0.06, 0.3, -0.16], [q * 0.06, 0.1, -0.36], 0.035, D, B);
-          }
-          b.bar([0, 0.4, -0.2], [-s * 0.24, 0.36, -0.9], 0.012, GOLD, B);
-        });
-  },
-  hole(b: Builder) {
-    b.poly(
-      [...Array(18)].map((_, i) => {
-        const a = (i / 18) * TAU,
-          k = 0.85 + 0.1 * Math.sin(i * 2.6);
-        return [Math.sin(a) * k, Math.cos(a) * k];
-      }),
-      0.02,
-      '#160e0a',
-      B,
-    );
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * TAU;
-      b.box(
-        Math.sin(a) * 0.92,
-        0,
-        Math.cos(a) * 0.92,
-        0.2,
-        0.05 + (i % 3) * 0.05,
-        0.13,
-        i % 2 ? '#a9784a' : '#8d6038',
-        B,
-        0,
-        a + 0.3,
-      );
-    }
-  },
   // ---------- drawn on top ----------
-  disc(b: Builder) {
-    const n = 28;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU,
-        c = ((i + 1) / n) * TAU;
-      b.tri(
-        [0, 0, 0],
-        [Math.cos(a), 0, Math.sin(a)],
-        [Math.cos(c), 0, Math.sin(c)],
-        W,
-        MAT.over,
-        [0.35, 1, 1],
-      );
-    }
-  },
   halo(b: Builder) {
     const n = 40;
     for (let i = 0; i < n; i++) {
@@ -1179,24 +293,7 @@ export const SCENERY: Record<string, (b: Builder) => void> = {
     b.quad([-0.5, 0, -0.35], [0, 0, 0.1], [0, 0, 0.45], [-0.5, 0, 0], W, MAT.over, 1);
     b.quad([0.5, 0, -0.35], [0, 0, 0.1], [0, 0, 0.45], [0.5, 0, 0], W, MAT.over, 1);
   },
-  beam(b: Builder) {
-    const n = 16;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU,
-        c = ((i + 1) / n) * TAU;
-      b.quad(
-        [Math.cos(a), 0, Math.sin(a)],
-        [Math.cos(c), 0, Math.sin(c)],
-        [Math.cos(c), 2.4, Math.sin(c)],
-        [Math.cos(a), 2.4, Math.sin(a)],
-        W,
-        MAT.over,
-        [0.6, 0.6, 0, 0],
-      );
-    }
-  },
-  // The marks on the snow. `edge` is a side of a tile, a little inside it.
-  edge: (b: Builder) => stroke(b, R * 0.9, 0.16),
+  // The marks on the snow.
   dash: (b: Builder) => stroke(b, 0.24, 0.07),
   chevron(b: Builder) {
     b.quad([-0.5, 0, -0.4], [0, 0, 0.12], [0, 0, 0.45], [-0.5, 0, -0.07], W, MAT.over, 1);
@@ -1214,13 +311,6 @@ export const SCENERY: Record<string, (b: Builder) => void> = {
       b.quad(q(k, 0.9), q(k + 1, 0.9), q(k + 1, 0.96), q(k, 0.96), W, MAT.over, 1);
     }
   },
-  ring: (b: Builder) =>
-    band(b, 48, [
-      [0.8, 0],
-      [0.88, 1],
-      [0.96, 1],
-      [1, 0],
-    ]),
 };
 
 // ---------- the table ----------
@@ -1290,10 +380,25 @@ export function table(b: Builder) {
     b.ball(x * (w + 0.4), top + 0.05, z * (h + 0.4), 0.15, RED, M, 0, 12, 0.7);
   }
 }
+/** Things on the table are placed as around a tray of 21 by 15. The tray is bigger than that, so they lie further out. */
+const out = (x: number, z: number): Point => [
+  x + (Math.abs(x) > 22 ? Math.sign(x) * (HALF_W - 21.2) : 0),
+  z + (Math.abs(z) > 16 ? Math.sign(z) * (HALF_H - 15) : 0),
+];
 export function clutter(b: Builder) {
   // set down at the start of the evening and forgotten
   const y = -0.95,
-    r = rng(12);
+    r = rng(12),
+    keep = b.at;
+  // Only the outermost things are moved; what they are made of goes with them.
+  let deep = 0;
+  b.at = function (x, h, z, fn, o) {
+    const [ox, oz] = deep ? [x, z] : out(x, z);
+    deep++;
+    keep.call(b, ox, h, oz, fn, o);
+    deep--;
+    return b;
+  };
   const candle = (x: number, z: number, rad: number, h: number, col: Colour) =>
     b.at(x, y, z, () => {
       b.lathe(
@@ -1605,8 +710,8 @@ export function clutter(b: Builder) {
     [23, -19.2, 0.9, GOLD],
     [-28, -14, 1.2, RED],
   ] as [number, number, number, Colour][]) {
-    b.ball(x, y + s, z, s, c, M, 0, 20);
     b.at(x, y + s, z, () => {
+      b.ball(0, 0, 0, s, c, M, 0, 20);
       b.at(
         0,
         0,
@@ -1636,13 +741,14 @@ function paper(b: Builder, p: Vec3[], u: Point[]) {
   tri(0, 1, 2);
   tri(0, 2, 3);
 }
+/** Where the candles are, and how bright. */
 export const LAMPS = [
   [-27.6, 7.5, 3],
   [-29.4, 4.6, 2],
   [28.4, -9, 3],
   [27.4, -12.4, 2],
   [-13, -20.6, 3],
-]; // where the candles are
+].map(([x, z, k]) => [...out(x, z), k]);
 
 export function print(cv: HTMLCanvasElement) {
   // the printed things: the box lid along the top, four cards along the bottom
@@ -1693,8 +799,8 @@ export function print(cv: HTMLCanvasElement) {
     g.font = '600 54px Alegreya, Georgia, serif';
     g.fillText(name, x + 256, 940, 400);
   };
-  card(0, '#8e2a24', '♛', 'Sugar Rush');
-  card(1, '#2b5d73', '❄', 'Snow Flurry');
+  card(0, '#8e2a24', '♛', 'Charge');
+  card(1, '#2b5d73', '❄', 'Hold Fast');
   card(2, '#4c3a8e', '★', 'The Mouse King');
   card(3, '#1f5a43', '❄', 'N & M');
   return cv;

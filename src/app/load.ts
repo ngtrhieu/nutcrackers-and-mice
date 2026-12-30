@@ -1,6 +1,5 @@
 // Everything between opening the page and the title screen, while the veil shows how far along it is.
 import { stock } from '../gfx/library.ts';
-import { Coach } from '../ui/coach.ts';
 import { Controls } from '../ui/controls.ts';
 import { Hud } from '../ui/hud.ts';
 import { Menus } from '../ui/menus.ts';
@@ -35,10 +34,9 @@ export async function load(game: Game) {
   game.loop.size();
   game.faces = portraits(game.gfx, game.canvas);
   bar.style.width = '100%';
-  game.stage.landed = () => game.hearing.sound('tile', 0, 0, 0.8);
+  game.stage.felled = (s, x, z) => game.hearing.felled(s, x, z);
   game.hud = new Hud(game);
   game.controls = new Controls(game, game.canvas);
-  game.coach = new Coach(game);
   game.menus = new Menus(game);
   scrolling();
   game.title();

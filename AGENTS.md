@@ -2,52 +2,50 @@
 
 Read this before changing anything. The [README](README.md) says what the game is; this says how to change it safely.
 
-**The game is about to change** into one line battle without bases. What is decided is in [docs/battle.md](docs/battle.md); none of it is built yet, so the rest of this guide describes the game as it is now.
+The game is one battle between two lines of toys. What was decided about it, and by whom, is in [docs/battle.md](docs/battle.md). Read that before you change a rule, a number or the screen, and keep it up to date.
 
 ## What must never break
 
-1. **A board number always deals the same board.** Links look like `?board=27&foe=1&side=0` and have already been sent to people. Links are written and read in `src/app/share.ts`. Dealing happens in `src/sim/board.ts`; one extra call to its random numbers changes every board. `npm test` can miss this and `npm run share` only looks at one old board, so if you touch that file, run this before and after. The two lines must match:
-
-   ```
-   node --input-type=module -e "import { Board } from './src/sim/board.ts'; import { createHash } from 'node:crypto'; const h = createHash('sha1'); for (let n = 1; n <= 300; n++) h.update(JSON.stringify(new Board(n).tiles)); console.log(h.digest('hex'))"
-   ```
-
-   Keep the meaning of `foe` (0 to 2) and `side` (0 toys, 1 mice) too. Battles on an old board may play out differently after a balance change; the board may not.
-2. **Saves keep loading.** They sit in the browser under `nutcrackers.save`, read and written in `src/app/save.ts`. Don't rename the key or its fields, and give any new field a default. `chapter` counts the levels won, so adding or reordering levels moves players' stars.
-3. **A newcomer can finish the story with one pair of hands**, about one order every eight seconds, for one squad. `test/story.test.mjs` plays every level that way. If it fails, make the level easier; don't loosen the test.
+1. **Old links open the game.** People were sent links like `?board=27&foe=1&side=0` when the game had numbered boards. The boards are gone, but the page must still open, with the side marked that the link names (0 toys, 1 mice). `src/app/share.ts` reads them.
+2. **Saves keep loading.** They sit in the browser under `nutcrackers.save`, read and written in `src/app/save.ts`. Don't rename the key or its fields, and give any new field a default. `chapter` and `foe` are from the old game and are only kept.
+3. **A newcomer can win with one pair of hands**: about one order every eight seconds, for one squad. `test/player.test.mjs` plays that way. If it fails, make the enemy easier; don't loosen the test.
+4. **The map is a mirror, and so is every choice made on it.** Where two hexes are equally good, the rules must take the mirrored one for the other side (`within` and `way` in `src/sim/map.ts` do), or one army wins more often. `npm run duel` shows it: about half of the battles for each side.
 
 ## Where things go
 
 | Folder | What belongs there |
 | --- | --- |
-| `src/sim` | The rules, the board, the opponent, the story levels, and how a battle is set up and stepped (`battle.ts`). No drawing, no browser, no clock, no `Math.random`: the same seed and orders must give the same battle. Imports nothing from the other folders. The shapes of everything in a battle are in `types.ts`. |
+| `src/sim` | The rules, the map, the enemy, and how a battle is set up and stepped (`battle.ts`). No drawing, no browser, no clock, no `Math.random`: the same seed and orders must give the same battle. Imports nothing from the other folders. The shapes of everything in a battle are in `types.ts`. |
 | `src/gfx` | Shapes and the WebGL 2 renderer. |
-| `src/view` | Turns the state of the battle into things on the table. Never changes who wins. |
-| `src/ui` | Controls, camera, cards, map, menus, lessons. `orders.ts` passes on what the player asks of the battle. |
+| `src/view` | Turns the state of the battle into things on the table. Figures live only here (`troops.ts`): the rules know squads. Never changes who wins. |
+| `src/ui` | Controls, camera, cards, flags, menus. |
 | `src/audio` | Music and sounds. |
-| `src/app` | What holds the rest together: loading (`load.ts`), starting and ending battles (`game.ts`), the clock (`loop.ts`), saves (`save.ts`), links (`share.ts`). |
+| `src/app` | What holds the rest together: loading (`load.ts`), starting and ending battles (`game.ts`), the clock (`loop.ts`), saves (`save.ts`), old links (`share.ts`). |
 | `src/main.ts` | Starts the game. Nothing else goes here; put new code in one of the folders above. |
 | `test` | Fast checks without a browser. A new rule gets a test here. |
 | `tools` | The build, the local server, the browser checks and the balance runs. |
 
 The game has no libraries, and no image or sound files. Don't add any unless the issue asks for it. TypeScript, Prettier and ESLint are developer tools only; nothing in `src` may import a package.
 
-## How the player leads the squads
+## How the rules are split
 
-This is being tried out ([issue 19](https://github.com/ngtrhieu/nutcrackers-and-mice/issues/19)). There are no switches: it is how the game plays.
+- `map.ts`: the hexes, the terrain (drawn as letters at the top), directions, height and finding a way.
+- `units.ts`: every number of every kind of squad, and the army. `forms.ts`: the three formations. `morale.ts`: what frightens and what steadies.
+- `world.ts`: the state, what a player can ask for (`plan`, `go`, `attack`, `change`) and one step of the battle. `march.ts`, `fight.ts` and `volley.ts` do the parts of a step.
+- `machine.ts`: the enemy. It is simple on purpose, and gives the same orders a player can.
+
+## How the player leads the squads
 
 - **One squad at a time.** Nothing selects several: no box, no groups, no key or button for all. No order to hold ground either.
 - **Time runs at a tenth of the speed while a squad or its card is held** (`src/app/tempo.ts`). That only decides how much time passes between two steps. It never reaches the rules. No sign says so: the edges of the picture darken a little and waver like hot air (`trance` in `src/app/loop.ts`, drawn by the last shader in `src/gfx/renderer.ts`). The middle isn't bent, so that everything stays where it is touched.
-- **A finger on the screen hides much of it.** A held finger, and the hand behind it, cover what is under and below them, and nobody reads while aiming. So whatever a hold has to tell goes above the finger or around the edges, as light, colour or movement. No signs, no sentences, and nothing that matters only under the finger. Look at a new hold or drag on a real phone, not only in a screenshot, which has no hand in it.
-- **Orders go to the tiles of the board**, up to three squads of a side to each (`ROOM` in `src/sim/hexes.ts`). `World.hexes` turns it on for a side; the game does so for the player's, not for the machine's.
-- **Every place that trains has a queue of its own**: the castle, and each village with a workshop. Each can loop one kind of squad (`loop` on the site). `src/ui/sites.ts` draws the sign above each place (what it is making, how far, and how many more) and, for the chosen one, the panel that takes the place of the squad cards. A squad or a building is chosen, never both. The machine doesn't choose: `train` without a place takes the shortest queue.
-- **No spells.** `World.spells` is off in every battle of the game (`lead()` in `src/app/game.ts`), and the style sheet hides the candles. The rules for them are still there.
-- Both flags leave the rules as they were by default. A test or a tool that should play as the game does has to set them, like `play()` in `tools/chapters.mjs`.
+- **A finger on the screen hides much of it.** A held finger, and the hand behind it, cover what is under and below them, and nobody reads while aiming. So whatever a hold has to tell goes above the finger or around the edges, as light, colour or movement. No signs, no sentences, and nothing that matters only under the finger. That is why the flag of a dragged squad flies above it. Look at a new hold or drag on a real phone, not only in a screenshot, which has no hand in it.
+- **A picture may be late.** On a slow phone one frame brings many moves of a finger, or a quick drag ends before its first move is heard of. `src/ui/controls.ts` reads them all (`getCoalescedEvents`). Don't count on a move for every few pixels.
+- **The view slides and zooms. It never turns.** The mice's player simply sits on the other side of the table.
+- **The enemy is hidden until the start** (`seen` in `src/view/stage.ts`). Whatever draws or names squads has to ask it first.
 - **Always sideways on a phone.** `src/app/sideways.ts` puts the game in a frame that lies on its side when the phone is held upright. `window.game` is then in the frame. A browser check that wants the game itself on a touch screen sets `self.name='sideways'` before the page loads.
 - **Every screen has to fit a low one.** Safari's bars leave a phone about 708 by 393 pixels, a small one 553 by 340. Lay things out again in the style sheet's landscape blocks first. What still doesn't fit is dragged by `src/ui/scroll.ts`, as a browser may not scroll in a turned frame.
-- **No keyboard on a phone.** It would come up across a turned game. The one field there is, the board number, opens a pad of digits instead (`pad()` in `src/ui/menus.ts`).
-- The cards are a hand along the bottom edge. Its whole strip listens, so that no touch in it reaches the board.
-- The cards are in `src/ui/squadcards.ts`, what is drawn on the snow in `src/view/field.ts`, and the preview while aiming in `src/ui/plan.ts`.
+- **No keyboard on a phone.** It would come up across a turned game, so the game has no field to type in.
+- The cards are a hand along the bottom edge. Its whole strip listens, so that no touch in it reaches the board. They are in `src/ui/squadcards.ts`; the flags and buttons in `src/ui/hud.ts`; the marks on the snow in `src/view/field.ts`.
 
 ## TypeScript and the build
 
@@ -58,26 +56,22 @@ This is being tried out ([issue 19](https://github.com/ngtrhieu/nutcrackers-and-
 
 ## Run the checks
 
-You need Node 22.18 or newer. Run `npm install` once; only `test`, `chapters` and `duel` work without it. Run these from the top of the repo:
+You need Node 22.18 or newer. Run `npm install` once; only `test` and `duel` work without it. Run these from the top of the repo:
 
 | Command | What it checks | When |
 | --- | --- | --- |
-| `npm test` | Boards, battles, story, score, saves, links, and how squads share a tile. About a minute. | Always |
-| `npm run smoke` | The game opens in a real browser and a quick battle runs, with no errors in the console. About a minute. | Always |
-| `npm run share` | A copied link, and one from the past, open the same battle: board, opponent and side. About a minute. | Always |
+| `npm test` | The map, marching, fighting, shooting, morale, whole battles, a newcomer's battle, saves and old links. A few seconds. | Always |
+| `npm run smoke` | The game opens in a real browser, and a battle runs from placing the squads to its end, with no errors in the console. Under a minute. | Always |
+| `npm run share` | An old link and an old save still work. Under a minute. | Always |
 | `npm run typecheck` | Wrong names, mismatched arguments and forgotten empty cases, in all of `src`. A few seconds. | Always |
 | `npm run format` | Nothing; it rewrites the files in the shared style (not Markdown) | Before every commit |
 | `npm run lint` | The style (Prettier) and common mistakes (ESLint) | Always |
-| `npm run hands` | Mouse, keys and touch in a real browser | Anything a player sees or touches |
-| `npm run lessons` | Levels 1 to 3, doing only what the notes say | Lessons, story, controls, cards |
-| `npm run chapters` | How often simulated players win each level (a report, it doesn't fail) | Story or balance |
-| `npm run duel` | The machine against itself (a report, it doesn't fail) | Balance |
+| `npm run hands` | Mouse, keys and touch in a real browser, and a phone held upright. A few minutes. | Anything a player sees or touches |
+| `npm run duel -- 40` | The machine against itself (a report, it doesn't fail): who wins, and how long it takes | Rules and balance |
 
-`npm start` builds the game and serves it at http://localhost:4242. After a change, run `npm run build` and reload. `smoke`, `share`, `hands` and `lessons` build it first by themselves.
+`npm start` builds the game and serves it at http://localhost:4242. After a change, run `npm run build` and reload. `smoke`, `share` and `hands` build it first by themselves.
 
-`hands` and `lessons` need Chrome with WebGL 2, and in practice a graphics card. If Chrome isn't found, put its path in `CHROME`. "did not load" often means there is no WebGL 2, as in most cloud containers. Chrome's software drawing (`--use-angle=swiftshader --enable-unsafe-swiftshader`, added in a small wrapper script that `CHROME` points to) gets the game open, but it is slow enough to fail checks that depend on timing. `npm run hands -- fingers` is the lightest one to try. `npm run hands -- cards` (squad cards, one squad at a time, and slowing while one is held) and `npm run hands -- sideways` are the exceptions: they wait for things to happen and draw few pixels, so they pass without a graphics card too. Pictures land in `.shots/`. A run that fails can leave Chrome open; close it before trying again.
-
-`smoke` and `share` need Chrome too, but no graphics card: they always use software drawing, and wait for things to happen instead of counting on speed. What they have in common is in `tools/browser.mjs`. When one fails, it names the step and prints what the console said.
+`smoke`, `share` and `hands` need Chrome, but no graphics card: they always use software drawing, and wait for things to happen instead of counting on speed. If Chrome isn't found, put its path in `CHROME`. In a cloud container that runs as root, let `CHROME` point to a small script that adds `--no-sandbox`. When one fails, it names the step and prints what the console said. `npm run hands -- mouse`, `fingers` or `sideways` runs one part of it. Pictures land in `.shots/`. A run that is cut short can leave Chrome open; close it before trying again.
 
 CI (`.github/workflows/ci.yml`) runs `npm test`, `npm run smoke`, `npm run share`, `npm run typecheck` and `npm run lint`, on every pull request and again on `main`, where a pass of `npm test` builds the game and puts it live on GitHub Pages. The other checks are yours to run.
 

@@ -4,7 +4,7 @@
 // A trail map remembers every footprint until the snow has covered it.
 import { STRIDE, type Vec3 } from './kit.ts';
 
-export const FIELD = [72, 54]; // what the height map, the light field and the trail map cover
+export const FIELD = [84, 63]; // what the height map, the light field and the trail map cover
 export const FLOATS = 16; // per instance: place+size, turn, anim, tint
 
 const HEAD = `#version 300 es
@@ -38,7 +38,6 @@ void main(){
 const SOLID_FS = `${HEAD}${COMMON}
 in vec3 vP, vN, vC; flat in float vM; in float vA; flat in vec4 vI, vT; out vec4 o;
 uniform sampler2DShadow uShadow; uniform sampler2D uHeight, uGlow, uPaper, uTrail; uniform mat4 uSunVP; uniform float uSoft, uPortrait;
-uniform vec4 uTown[7]; uniform vec3 uTownBy[7]; uniform float uPlay;
 float shade(vec3 p, vec3 n){
   vec4 s=uSunVP*vec4(p+n*.035,1.); vec3 c=s.xyz*.5+.5; if (any(greaterThan(abs(s.xy),vec2(.99)))) return 1.;
   float a=hash(gl_FragCoord.xy)*6.283, sum=0.; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a));
@@ -68,12 +67,7 @@ void main(){
       vec4 tr=texture(uTrail,uv); vec2 px=1.4/vec2(textureSize(uTrail,0)); float tx=texture(uTrail,uv+vec2(px.x,0.)).r-texture(uTrail,uv-vec2(px.x,0.)).r, tz=texture(uTrail,uv+vec2(0.,px.y)).r-texture(uTrail,uv-vec2(0.,px.y)).r;
       bump+=vec3(tx,0.,tz)*1.5; N=normalize(N+bump);
       alb*=.95+.08*noise(vP.xz*9.); alb=mix(alb,vec3(.60,.68,.84),tr.r*.42); alb=mix(alb,vec3(.30,.20,.16),clamp(tr.g*.85*(.6+.7*noise(vP.xz*7.)),0.,.8));
-      float seam=smoothstep(.945,.985,vA); alb=mix(alb,vec3(.42,.33,.27),seam*.75);                   // the edge of the card the tile is cut from
-      for (int i=0;i<7;i++) { vec2 d=vP.xz-uTown[i].xy; float r=length(d); if (r>3.1) continue;          // whose village is it, painted in the snow
-        float a=atan(d.x,-d.y)/6.2832+.5, w=fwidth(r)*.8+.012, line=smoothstep(w+.035,.035,abs(r-2.3)), dash=step(.36,fract(a*30.));
-        float got=step(a,uTown[i].w); vec3 col=uTownBy[i]; float mine=uTown[i].z;
-        alb=mix(alb,mix(vec3(.36,.42,.55),col,got),line*mix(dash,1.,got)*uPlay*.9); emit+=col*line*got*uPlay*(.25+.35*uNight); alb=mix(alb,col,smoothstep(2.3,.3,r)*.13*mine*uPlay); }
-    }
+      float w=fwidth(vA), seam=smoothstep(.97-w*1.5,1.-w*.4,vA); alb=mix(alb,vec3(.40,.48,.66),seam*.42); }     // the line between two hexes
     vec2 g=floor(vP.xz*34.+vP.y*11.); float tw=hash(g); if (tw>.985) emit+=(uSunCol*.5+.12)*pow(max(0.,sin(tw*900.+dot(V,vec3(31.,17.,23.))*6.)),24.)*1.1;
   }
   if (m==5) { vec2 q=vP.xz; float cr=smoothstep(.05,.0,abs(noise(q*1.9)-.5))*.4+smoothstep(.02,.0,abs(noise(q.yx*4.+3.)-.5))*.25; vec4 tr=texture(uTrail,uv); alb=mix(alb,vec3(.93,.97,1.),clamp(cr+tr.r*.35,0.,1.)); refl=.30; spec=.9; shine=90.; float snow=smoothstep(.80,.99,vA+(noise(q*3.)-.5)*.3); alb=mix(alb,vec3(.93,.95,.985),snow); refl*=1.-snow; }
@@ -310,9 +304,6 @@ export interface Mood {
 export interface Scene {
   light: Mood;
   time: number;
-  towns?: Float32Array;
-  townBy?: Float32Array;
-  play?: number;
   snowfall?: number;
   focus?: number;
   lensing?: number;
@@ -906,9 +897,6 @@ export class Renderer {
       uTrail: 4,
       uPaper: 5,
       uSoft: Math.max(1.2 / SZ, 0.055 / reach / 2),
-      uTown: scene.towns ?? new Float32Array(28).fill(-999),
-      uTownBy: scene.townBy ?? new Float32Array(21),
-      uPlay: scene.play ?? 0,
     });
     this.sheets((m) => !m.clear);
     gl.depthMask(false);
