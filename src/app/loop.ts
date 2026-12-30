@@ -34,6 +34,8 @@ export class Loop {
     };
     requestAnimationFrame(loop);
   }
+  /** Makes the canvas as big as the screen needs. That wipes it, so it is only done right before something is drawn: wiped after
+   * that, the screen would show one black frame. */
   size() {
     const k = Math.min(devicePixelRatio || 1, 2) * this.scale,
       w = Math.max(320, Math.round(innerWidth * k)),
@@ -101,6 +103,7 @@ export class Loop {
     const view = g.cam.update(dt, innerWidth / innerHeight, g.stage.shake, height),
       scene = g.stage.fill(alpha),
       near = clamp((26 - g.cam.now.dist) / 20, 0, 1);
+    this.size();
     g.gfx.draw(
       {
         ...scene,
@@ -117,7 +120,6 @@ export class Loop {
       if (this.slowness > 27 && this.scale > 0.5) {
         this.scale = Math.max(0.5, this.scale * 0.84);
         this.since = 0;
-        this.size();
       } else if (this.scale <= 0.6 && this.slowness > 30 && g.gfx.dofOn) {
         g.gfx.dofOn = false;
         this.since = 0;

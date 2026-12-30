@@ -40,7 +40,6 @@ export async function load(game: Game) {
   game.menus = new Menus(game);
   scrolling();
   game.title();
-  addEventListener('resize', () => game.loop.size());
   game.canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     location.reload();

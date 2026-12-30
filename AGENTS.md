@@ -43,6 +43,7 @@ The game has no libraries, and no image or sound files. Don't add any unless the
 - **A picture may be late.** On a slow phone one frame brings many moves of a finger, or a quick drag ends before its first move is heard of. `src/ui/controls.ts` reads them all (`getCoalescedEvents`). Don't count on a move for every few pixels.
 - **The view slides and zooms. It never turns.** The mice's player simply sits on the other side of the table.
 - **The enemy is hidden until the start** (`seen` in `src/view/stage.ts`). Whatever draws or names squads has to ask it first.
+- **The picture gets coarser when a screen can't keep up**, most likely when zoomed out. Only `size` in `src/app/loop.ts` changes the canvas, right before a frame is drawn: a new size wipes it, and after drawing that would show as a black flash.
 - **Always sideways on a phone.** `src/app/sideways.ts` puts the game in a frame that lies on its side when the phone is held upright. `window.game` is then in the frame. A browser check that wants the game itself on a touch screen sets `self.name='sideways'` before the page loads.
 - **Every screen has to fit a low one.** Safari's bars leave a phone about 708 by 393 pixels, a small one 553 by 340. Lay things out again in the style sheet's landscape blocks first. What still doesn't fit is dragged by `src/ui/scroll.ts`, as a browser may not scroll in a turned frame.
 - **No keyboard on a phone.** It would come up across a turned game, so the game has no field to type in.
@@ -62,7 +63,7 @@ You need Node 22.18 or newer. Run `npm install` once; only `test` and `duel` wor
 | Command | What it checks | When |
 | --- | --- | --- |
 | `npm test` | The map, marching, fighting, shooting, morale, whole battles, a newcomer's battle, saves and old links. A few seconds. | Always |
-| `npm run smoke` | The game opens in a real browser, and a battle runs from placing the squads to its end, with no errors in the console. Under a minute. | Always |
+| `npm run smoke` | The game opens in a real browser, and a battle runs from placing the squads to its end, with no errors in the console and no black frame when the picture is made coarser. Under a minute. | Always |
 | `npm run share` | An old link and an old save still work. Under a minute. | Always |
 | `npm run typecheck` | Wrong names, mismatched arguments and forgotten empty cases, in all of `src`. A few seconds. | Always |
 | `npm run format` | Nothing; it rewrites the files in the shared style (not Markdown) | Before every commit |
