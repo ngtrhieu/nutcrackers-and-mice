@@ -7,6 +7,9 @@ import { HALF_W, HALF_H, smooth, turnTo } from '../sim/map.ts';
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)),
   lerp = (a: number, b: number, t: number) => a + (b - a) * t,
   NEAREST = 6,
+  /** How flat and how steep it can look, in radians: almost level, and almost straight down. */
+  LOW = 0.2,
+  HIGH = 1.45,
   /** How much of the width of the board can be seen at most. */
   WIDEST = 2 / 3,
   /** How far it swings round when it is near: an eighth of a turn. */
@@ -63,7 +66,11 @@ export class Camera {
     return this.furthest * 0.57;
   }
   pitch(c: View) {
-    return clamp(lerp(0.4, 1.2, smooth(5, this.furthest, c.dist)) + c.tilt, 0.16, 1.45);
+    return clamp(this.usually(c) + c.tilt, LOW, HIGH);
+  }
+  /** How steeply it looks down from there if nobody tilts it. */
+  usually(c: View) {
+    return lerp(0.4, 1.2, smooth(5, this.furthest, c.dist));
   }
   /** Which way it looks. */
   turn(c: View) {
@@ -100,7 +107,7 @@ export class Camera {
     w.dist = clamp(w.dist, NEAREST, this.furthest);
     w.x = clamp(w.x, -HALF_W, HALF_W);
     w.z = clamp(w.z, -HALF_H, HALF_H + 4);
-    w.tilt = clamp(w.tilt, -0.5, 0.45);
+    w.tilt = clamp(w.tilt, LOW - HIGH, HIGH - LOW);
   }
   slide(dx: number, dz: number) {
     const w = this.want,
@@ -141,9 +148,15 @@ export class Camera {
     }
     want.yaw += by;
   }
-  /** Back to the player's side of the table, the shorter way round. */
+  /** The player tilts the view: down to the figures, or up until it looks straight down on them. */
+  lower(by: number) {
+    const w = this.want;
+    w.tilt = clamp(this.pitch(w) - by, LOW, HIGH) - this.usually(w);
+  }
+  /** Back to the player's side of the table, the shorter way round, and to the usual slant. */
   back() {
     const { now, want } = this;
+    want.tilt = 0;
     if (!want.own) return;
     want.yaw = this.side;
     want.own = 0;

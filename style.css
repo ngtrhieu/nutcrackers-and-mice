@@ -298,31 +298,58 @@ body.paused #b-pause {
   background: var(--gold) !important;
 }
 #north {
-  left: 14px;
-  top: 12px;
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
+  left: 22px;
+  top: 18px;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
   background: var(--cream);
   color: var(--side);
   box-shadow: 0 3px 12px rgba(20, 5, 5, 0.35);
-  animation: open 0.2s;
+  touch-action: none;
 }
-#north[hidden] {
-  display: none;
-}
-/* The finger may miss it a little. */
+/* The finger may miss it a little. Held, it is as wide as the stick goes. */
 #north::after {
   content: '';
   position: absolute;
-  inset: -8px;
+  inset: -16px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+#north.held::after {
+  border-color: var(--gold);
+  background: rgba(42, 20, 19, 0.35);
+}
+#north i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transform: rotate(var(--turn, 0rad));
 }
 #north svg {
   width: 32px;
   height: 32px;
-  transform: rotate(var(--turn, 0rad));
+}
+#north b {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  margin: -13px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 2px 6px rgba(20, 5, 5, 0.5);
+  opacity: 0;
+  transform: translate(var(--x, 0), var(--y, 0));
+}
+#north.held b {
+  opacity: 1;
 }
 #alert {
   left: 50%;

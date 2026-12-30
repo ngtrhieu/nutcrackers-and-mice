@@ -276,10 +276,7 @@ async function battle(touch) {
       ]);
     await T('touchEnd', []);
     await is('two fingers zoom', 'game.cam.want.dist < 24');
-    check(
-      'and don’t turn the view by accident',
-      await E('!game.cam.want.own && document.querySelector("#north").hidden'),
-    );
+    check('and don’t turn the view by accident', await E('!game.cam.want.own'));
     await T('touchStart', [[cx - 150, cy]]);
     await T('touchStart', [
       [cx - 150, cy],
@@ -313,7 +310,24 @@ async function battle(touch) {
     await tap(await E('middle("#north")'));
     await is(
       'and the needle turns it back',
-      'Math.abs(game.cam.turn(game.cam.now)) < .02 && document.querySelector("#north").hidden',
+      '!game.cam.want.own && Math.abs(game.cam.turn(game.cam.now)) < .02',
+    );
+    // Held, the needle is a joystick.
+    const [nx, ny] = await E('middle("#north")'),
+      flat = await E('game.cam.pitch(game.cam.now)');
+    await down([nx, ny]);
+    await to([nx + 40, ny + 3]);
+    await is('pushed to the right it turns the view', 'game.cam.turn(game.cam.now) < -.4');
+    check(`${who} and only that`, await E('game.cam.want.tilt === 0'));
+    await to([nx, ny - 40]);
+    await is('pushed up it tilts the view', `game.cam.pitch(game.cam.now) < ${flat} - .2`);
+    await up([nx, ny - 40]);
+    await is('let go it stops', '!game.hud.compass.hold');
+    check(`${who} and nobody was sent`, !(await E('W().mine(0).some((s) => s.order)')));
+    await tap([nx, ny]);
+    await is(
+      'a tap puts everything back',
+      `Math.abs(game.cam.turn(game.cam.now)) < .02 && Math.abs(game.cam.pitch(game.cam.now) - ${flat}) < .02`,
     );
   } else {
     await p.send('Input.dispatchMouseEvent', {

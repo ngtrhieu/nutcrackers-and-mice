@@ -56,8 +56,8 @@ export interface Shooting {
 // ---------- on the map ----------
 export type Order =
   | { kind: 'go'; cell: Cell; dir: Facing | null }
-  /** Given by the machine or the player: `target` is a squad. */
-  | { kind: 'attack'; target: number };
+  /** Given by the machine or the player: `target` is a squad. `hunts` if it was running already when it was given. */
+  | { kind: 'attack'; target: number; hunts: boolean };
 export type Mode = 'idle' | 'march' | 'fight' | 'shoot' | 'leave' | 'form' | 'rout';
 
 export interface Squad extends Spot {
@@ -112,6 +112,8 @@ export interface Squad extends Spot {
   forming: number;
   next: Form;
 
+  /** It goes back a step or two and keeps its face to the enemy. */
+  backs: boolean;
   /** How many hexes it has run. */
   run: number;
   /** How strong its charge was, 0 to 1, and when it hit. */

@@ -92,6 +92,22 @@ test('the player can turn the view all the way round, and gets the old one back'
     assert.equal(c.want.own, 0);
   }
 });
+test('the player can tilt the view from almost level to almost straight down, near and far', () => {
+  for (const dist of [6, 30, 999]) {
+    const c = camera({ x: 0, z: 0, yaw: 0, dist }),
+      usual = c.pitch(c.now);
+    c.lower(9);
+    near(c.pitch(c.want), 0.2, 1e-9, 'level');
+    // No slack: it comes back as soon as the stick does.
+    c.lower(-0.1);
+    near(c.pitch(c.want), 0.3, 1e-9, 'and up at once');
+    c.lower(-9);
+    near(c.pitch(c.want), 1.45, 1e-9, 'straight down');
+    assert.equal(c.want.own, 0, 'that doesn’t turn it');
+    c.back();
+    near(c.pitch(c.want), usual, 1e-9, 'and back');
+  }
+});
 test('what two fingers took hold of stays under them, however they slide, spread and twist', () => {
   const c = camera({ x: 2, z: 3, yaw: 0, dist: 999 }),
     seen = (x, z) => {

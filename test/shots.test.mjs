@@ -136,3 +136,42 @@ test('what a squad covers is counted in hexes, from each of its own', () => {
   GROUND[s.cell] = 'snow';
   assert.deepEqual(cover(world([0, 'guard', at(0, 0)]).squads[0]), []);
 });
+test('a squad only shoots at what is in front of it, and that is what it says it covers', () => {
+  const w = world([0, 'shot', at(0, 0), { dir: 3 }]),
+    [s] = w.squads,
+    front = cover(s, s.cells, s.face),
+    all = cover(s);
+  assert.ok(front.length > all.length * 0.4 && front.length < all.length * 0.55);
+  assert.ok(front.includes(at(-5, 0)) && !front.includes(at(5, 0)));
+  // Somebody behind it, before it has turned.
+  for (const [row, shoots] of [
+    [-4, true],
+    [4, false],
+  ]) {
+    const v = world([0, 'shot', at(0, 0), { dir: 3, form: 'line' }], [1, 'gun', at(row, 0)]);
+    v.squads[0].loaded = 0;
+    v.squads[1].loaded = Infinity;
+    assert.equal(
+      run(v, 0.5).some((e) => e.k === 'volley'),
+      shoots,
+      `at ${row}`,
+    );
+  }
+});
+test('shooters shoot at those who run only if nobody else is there', () => {
+  // The others are far away: when most of an army runs, the battle is over.
+  const crowd = [-9, -6, -3].map((col) => [1, 'guard', at(-20, col)]),
+    w = world([0, 'shot', FROM, { dir: 3 }], [1, 'guard', at(-1, 15)], [1, 'gun', TO], ...crowd),
+    [s, runs, stands] = w.squads;
+  stands.loaded = Infinity;
+  w.scare(runs);
+  runs.u = { ...runs.u, speed: 0 };
+  s.loaded = 0;
+  run(w, 1.5);
+  assert.ok(lost(stands) > 0 && !lost(runs), 'at the one that stands, though it is further away');
+  w.remove(stands);
+  s.loaded = 0;
+  run(w, 1.5);
+  assert.ok(lost(runs) > 0);
+  assert.ok(runs.causes.has('flanked'), 'and that keeps it frightened');
+});

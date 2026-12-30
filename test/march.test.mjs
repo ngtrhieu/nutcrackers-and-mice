@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { far, GROUND, isHome, MIDDLE, NEAR } from '../src/sim/map.ts';
+import { far, GROUND, isHome, MIDDLE, NEAR, toward, turnTo, W } from '../src/sim/map.ts';
 import { World } from '../src/sim/world.ts';
 import { at, run, world } from './help.mjs';
 
@@ -85,4 +85,61 @@ test('a held-back squad keeps its face to the enemy', () => {
   w.go(s, at(4, 15));
   run(w, 3);
   assert.ok([2, 3, 4].includes(s.dir));
+});
+test('nobody walks sideways: a squad turns first, and ends a step before it turns round', () => {
+  for (const form of ['compact', 'line'])
+    for (const [row, col] of [
+      [4, 22],
+      [4, 8],
+      [10, 15],
+    ]) {
+      const w = world([0, 'guard', at(4, 15), { form, dir: 3 }], FOE),
+        s = w.squads[0];
+      const watch = (secs) =>
+        run(w, secs, () => {
+          if (s.into === null) return false;
+          const off = Math.abs(turnTo(s.face, toward(s.cell, s.into)));
+          assert.ok(off < 1.3, `${form} to ${row} ${col}: ${off}`);
+          return false;
+        });
+      w.go(s, at(row, col));
+      watch(8);
+      assert.notEqual(s.cell, at(4, 15), 'it did set off');
+      // A change of mind in the middle of a step.
+      w.go(s, at(4, 15), 3);
+      watch(30);
+      assert.equal(s.cell, at(4, 15));
+      assert.equal(s.dir, 3);
+    }
+});
+test('nobody is ever thrown across the snow, whatever they are told', () => {
+  const w = world([0, 'guard', at(4, 15), { form: 'line' }], [0, 'pike', at(4, 18)], FOE),
+    s = w.squads[0],
+    most = s.u.speed * W * 1.6 * 0.05;
+  for (let i = 0; i < 60; i++) {
+    w.go(s, at(4 + ((i * 7) % 5), 12 + ((i * 5) % 9)), i % 3 ? null : i % 6);
+    if (i % 10 === 5) w.change(s, ['compact', 'scattered', 'line'][((i / 5) % 3) | 0]);
+    for (let k = 0; k < 14; k++) {
+      w.step();
+      const d = Math.hypot(s.x - s.px, s.z - s.pz);
+      assert.ok(d <= most, `${d} in one step`);
+    }
+  }
+});
+test('a place that is taken on the way there is given up at once, not on arrival', () => {
+  const w = world([0, 'guard', at(4, 4)], [0, 'pike', at(4, 16)], FOE),
+    [s, q] = w.squads;
+  w.go(s, at(4, 14));
+  run(w, 4);
+  // Somebody else stands there now.
+  w.place(q, [at(4, 14)], 3);
+  run(w, 2.5);
+  assert.ok(far(s.cell, at(4, 14)) > 4, 'it is still far away');
+  assert.notEqual(s.order.cell, at(4, 14));
+  const to = s.order.cell;
+  run(w, 40, () => {
+    assert.ok(s.into !== at(4, 14) || s.path.length, 'it never means to stop there');
+    return !s.order;
+  });
+  assert.equal(s.cell, to);
 });

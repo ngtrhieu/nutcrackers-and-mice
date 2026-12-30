@@ -54,9 +54,16 @@ export class Controls {
   mouse: Pixel | null;
   press: Press | null;
   touches: Map<number, Pixel>;
-  /** Two fingers: how far apart, which way the line between them lies, the place on the snow they took hold of, how far they
+  /** Two fingers: how far apart, which way the line between them lies, the point between them, the place on the snow they took hold of, how far they
    * have twisted, and whether that turns the view by now. */
-  pinch?: { d: number; a: number; at: Point | null; twist: number; turns: boolean } | null;
+  pinch?: {
+    d: number;
+    a: number;
+    m: Pixel;
+    at: Point | null;
+    twist: number;
+    turns: boolean;
+  } | null;
   touch: boolean;
   /** Where the flag of the squad in the player's hand flies, and what it would do there. */
   carried: { s: Squad; at: Pixel; does: 'go' | 'attack' | 'no' } | null;
@@ -167,7 +174,11 @@ export class Controls {
       if (this.touches.size === 2) {
         this.press = null;
         const { d, a, m } = this.between();
-        this.pinch = { d, a, at: this.spot(m), twist: 0, turns: false };
+        // When the view is almost level, the snow between them may be miles away. Then they hold nothing.
+        const spot = this.spot(m),
+          { now } = this.g.cam,
+          at = spot && far(spot, [now.x, now.z]) < now.dist * 1.6 ? spot : null;
+        this.pinch = { d, a, m, at, twist: 0, turns: false };
         return;
       }
       if (this.touches.size > 2) return;
@@ -219,6 +230,11 @@ export class Controls {
           (m[0] / innerWidth) * 2 - 1,
           1 - (m[1] / innerHeight) * 2,
         );
+      else {
+        const k = this.scale();
+        c.slide((P.m[0] - m[0]) * k, (P.m[1] - m[1]) * k * c.steep);
+      }
+      P.m = m;
       return;
     }
     const P = this.press;
@@ -232,8 +248,12 @@ export class Controls {
     }
     P.moved = true;
     P.last = at;
-    if (P.right) c.rotate((-dx / innerWidth) * 3.5);
-    else if (P.kind === 'pan') {
+    if (P.right) {
+      c.rotate((-dx / innerWidth) * 3.5);
+      c.lower((-dy / innerHeight) * 1.6);
+      return;
+    }
+    if (P.kind === 'pan') {
       const k = this.scale();
       c.slide(-dx * k, -dy * k * c.steep);
       c.now.x = c.want.x;
@@ -305,7 +325,7 @@ export class Controls {
 
   // ---------- what would happen here? ----------
   meaning(hit: Squad | null, spot: Point | null, dir: Facing | null = null): Aim | null {
-    if (hit && hit.side !== this.you && hit.mode !== 'rout')
+    if (hit && hit.side !== this.you)
       return { verb: 'attack', target: hit.id, cell: hit.cell, dir: null };
     if (!spot) return null;
     // A little beside the map is still meant for the hex at its edge.

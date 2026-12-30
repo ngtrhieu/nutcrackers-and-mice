@@ -82,3 +82,32 @@ test('an army is beaten when two thirds are dead, gone or running', () => {
   run(w, 1);
   assert.deepEqual(w.over, { winner: 1, why: 'broken' });
 });
+/** Others, far away: when most of an army runs, all of it does, and the battle is over. */
+const CROWD = [-9, -6, -3].map((col) => [1, 'guard', at(-20, col)]);
+test('who runs can be hunted: riders catch it, and it doesn’t calm down while it is struck', () => {
+  const go = (hunt) => {
+    const w = world([0, 'rider', at(4, 0), { dir: 3 }], [1, 'guard', at(0, 0)], ...CROWD),
+      [s, q] = w.squads;
+    // Hard enough to frighten, too weak to kill it.
+    s.u = { ...s.u, strike: 0.02 };
+    w.scare(q);
+    if (hunt) assert.equal(w.attack(s, q.id), null);
+    run(w, 14);
+    return { s, q };
+  };
+  assert.notEqual(go(false).q.mode, 'rout', 'left alone it calms down');
+  const { s, q } = go(true);
+  assert.ok(q.health < q.u.health);
+  assert.equal(q.mode, 'rout');
+  assert.ok(q.causes.has('flanked'));
+  assert.equal(s.order.target, q.id, 'and they go on');
+});
+test('a squad that was told to attack stops when its target breaks', () => {
+  const w = world([0, 'guard', at(2, 0), { dir: 3 }], [1, 'guard', at(-2, 0)], ...CROWD),
+    [s, q] = w.squads;
+  w.attack(s, q.id);
+  run(w, 1);
+  w.scare(q);
+  run(w, 3);
+  assert.equal(s.order, null);
+});

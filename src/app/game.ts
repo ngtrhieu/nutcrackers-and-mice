@@ -213,8 +213,9 @@ export class Game {
     document.body.classList.toggle('bare');
     this.stage.quiet = document.body.classList.contains('bare');
   }
-  home() {
+  /** The view as it was at first: over the player's lines, or only turned and tilted back. */
+  home(all = true) {
     this.cam.back();
-    this.cam.go(this.lines());
+    if (all) this.cam.go(this.lines());
   }
 }

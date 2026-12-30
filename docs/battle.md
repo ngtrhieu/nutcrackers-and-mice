@@ -45,7 +45,9 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 - It works like health but is more elastic: quickly lost, quickly recovered. Every kind of squad has its own maximum, and can't go above it.
 - Bad things put a debuff on it and good things a buff. Each has a size (such as +5 or -5) and a time (such as 10 seconds, 30 seconds, or for good).
 - At 0 the squad breaks. It runs away from the enemy to a nearby edge of the map, and is lost if it gets there.
-- It runs for at least 10 seconds, so that it doesn't break and recover in a flash. After that, if its morale is above 0, it calms down and takes orders again.
+- It runs for at least 10 seconds, so that it doesn't break and recover in a flash. After that, if its morale is above 0 and nobody has struck or shot at it for 4 seconds, it calms down and takes orders again.
+- A squad that runs can be hunted: order an attack on it. Every blow and every shot frightens it again, as if from behind (-20 for 10 seconds). Riders catch infantry, infantry doesn't: it is as fast as those who run. The hunters strike while they ride. They go on until their prey is dead or gone. A squad that was sent against somebody who still stood stops when that one breaks, so that nobody is drawn away from the line without being told.
+- Shooters shoot at those who run by themselves too, but only if nobody else is in reach.
 - How often it can break is a hidden number of each squad, 2 for all of them now. The second time, it can't be recovered.
 
 ### Map
@@ -127,6 +129,7 @@ fff....^........fff.........^^...hhh..........^^.
 - Everything flies in an arc, over friends and enemies, like bows in Total War. Nothing shoots straight, so nobody needs a clear line.
 - Range is counted in hexes.
 - The range of the chosen squad is shown as the edge around the hexes it can really hit, not as a circle: from each of its own hexes, a hex further from a hill, and without the blind spot of a cannon (shooters have none). The bright edge is only ever the end of the range. The blind spot has none, as it was taken for the end: it is dark and striped. While a squad is dragged or a formation is being chosen, it shows the range from there.
+- A squad can only shoot at what is in front of it, up to 80 degrees to each side. The bright edge goes around that part. The rest of the range has a faint edge: the squad has to turn there first, which it does by itself.
 - A shot is aimed at a hex, not at a figure. Its damage is spread evenly over the enemies in that hex.
 - When a squad or its target is on several hexes, each hex picks a hex to shoot at.
 - Up to two thirds of the range a shot does its full damage. From there it falls off, to about 70% at the edge.
@@ -145,7 +148,8 @@ fff....^........fff.........^^...hhh..........^^.
 - Every squad has a flag that can be tapped, and a card in the fan along the bottom, with its portrait and its icon.
 - Orders go to hexes. Every squad's path is drawn.
 - The camera pans, zooms and rotates, all with two fingers at once, like a map. (At first it didn't rotate; after playing, it turned out to be needed.) With a mouse, drag with the right button.
-- A pinch that is a little crooked doesn't rotate it. Once rotated, it keeps its direction at every distance, and a needle at the top left shows where the enemy's side is. A tap on it goes back.
+- A pinch that is a little crooked doesn't rotate it. Once rotated, it keeps its direction at every distance.
+- A compass at the top left is always there and shows where the enemy's side is. Held, it is a joystick: to the sides it rotates the view, up and down it tilts it, from almost level to almost straight down. A tap puts both back.
 - Until the player rotates it, it turns by itself. Close up it looks from where the half past four is on a clock, low, like in a film. Zooming out, it slowly goes back to six and higher up, but never looks straight down. At most about two thirds of the board can be seen.
 - Zoomed out it is an overview: no lines between the hexes on flat snow, no grain, simpler figures, round shadows. It has to be cheap to draw, and the change hard to notice.
 - Always sideways on a phone. Every screen fits, or scrolls. No phone keyboard.
@@ -275,6 +279,9 @@ Maximum: hero 100, swords 60, pikes 55, riders 50, shooters 40, cannons 35.
 - To choose which way a squad faces, hold the button with the arrow and swipe that way. Its six slices are equally wide, like a map from above, so that a thumb finds each of them; the big arrow on the snow shows the way as it is seen on the board. The hexes in front of the squad show too: open, orange, with arrows in them, so that nobody takes them for the filled gold ones it stands on. A squad on its way will look there when it arrives. Hooking the end of a drag round works too. Without a hook it faces the nearest enemy there, or the way it went.
 - The minimap, sugar and building panels go, and the cards get the full width.
 - Three formation buttons appear when a squad is chosen.
+- The way to an attack is red, any other way is gold. For shooters the way ends where they reach, and a dashed line goes on from there to the target.
+- Squads turn before they set off, and finish a step before they turn round, so that nobody walks sideways. Only a squad that is pulled back a step or two from the enemy walks backwards. (A squad that gets out of a fight or runs doesn't wait.)
+- A squad looks at every hex whether the place it is going to is still free, and otherwise goes to another one from there. A figure is never drawn moving much faster than it can run.
 - While a squad is dragged, its hexes are outlined brightly and its flag floats above the finger, coloured by what it would do there.
 
 ## Open

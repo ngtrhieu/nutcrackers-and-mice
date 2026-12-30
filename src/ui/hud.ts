@@ -4,6 +4,7 @@ import { shaken } from '../sim/morale.ts';
 import { SIDES, UNITS } from '../sim/units.ts';
 import { ICON, svg, type IconKey } from './icons.ts';
 import { $ } from './page.ts';
+import { Compass } from './compass.ts';
 import { Pad } from './pad.ts';
 import { SquadCards } from './squadcards.ts';
 import type { ScreenPoint } from './camera.ts';
@@ -31,6 +32,7 @@ export class Hud {
   /** Half the width of a flag. */
   flagSize: number;
   pad: Pad;
+  compass: Compass;
 
   constructor(game: Game) {
     this.g = game;
@@ -43,6 +45,7 @@ export class Hud {
     this.tipEl = $('#tip');
     this.squads = new SquadCards(game);
     this.pad = new Pad(game);
+    this.compass = new Compass(game);
     for (const el of document.querySelectorAll<HTMLElement>('[data-icon]'))
       el.insertAdjacentHTML('afterbegin', svg(el.dataset.icon as IconKey));
     const on = (q: string | HTMLElement, fn: () => void) =>
@@ -55,7 +58,6 @@ export class Hud {
     on('#b-sound', () => game.mute());
     on('#b-menu', () => game.menus.menu());
     on('#b-start', () => game.begin());
-    on('#north', () => game.cam.back());
     on('#alert', () => this.visit());
   }
 
@@ -163,11 +165,7 @@ export class Hud {
     }
     c.setTransform(k, 0, 0, k, 0, 0);
     c.clearRect(0, 0, W, H);
-    // Only there while the player has turned the view. It points away from the player's side of the table.
-    const north = $('#north');
-    north.hidden = !g.cam.want.own;
-    if (!north.hidden)
-      north.style.setProperty('--turn', `${(g.cam.turn(g.cam.now) - g.cam.side).toFixed(3)}rad`);
+    this.compass.update(dt);
     // Smaller from far away, or they would cover each other.
     this.flagSize = clamp(300 / g.cam.now.dist, 7.5, 11.5) * (H < 500 ? 0.92 : 1);
     this.badges.clear();

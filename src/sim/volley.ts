@@ -8,6 +8,8 @@ import type { Cell, Squad, Volley } from './types.ts';
 /** Up to this share of the range a shot does its full damage. From there it falls off to `EDGE`. */
 const SURE = 2 / 3,
   EDGE = 0.7,
+  /** How far to each side of straight ahead a squad can shoot: 80 degrees. */
+  ARC = 1.4,
   /** What friends get of a shot that lands next to them. */
   SPILL = 0.25,
   /** How far a target may have moved and still be hit, in hexes. */
@@ -27,13 +29,15 @@ const reaches = (s: Squad, from: Cell, to: Cell) => {
   const d = far(from, to);
   return d <= range(s, from, to) && d >= s.u.shoots!.least;
 };
-/** That hex is in front of it, more or less. It has to turn to anything else first. */
-const faces = (s: Squad, from: Cell, to: Cell) => Math.abs(turnTo(s.face, toward(from, to))) <= 1.4;
-/** Every hex the squad can hit from these ones. One of its hexes has to reach it. */
-export function cover(s: Squad, from = s.cells): Cell[] {
+/** From there it sees this hex in front of it, more or less, when it looks that way. It has to turn to anything else first. */
+export const inArc = (from: Cell, to: Cell, look: number) =>
+  from === to || Math.abs(turnTo(look, toward(from, to))) <= ARC;
+/** Every hex the squad can hit from these ones, all around or only while it looks that way. One of its hexes has to reach it. */
+export function cover(s: Squad, from = s.cells, look: number | null = null): Cell[] {
   const all: Cell[] = [];
   if (s.u.shoots)
-    for (let c = 0; c < COUNT; c++) if (from.some((f) => reaches(s, f, c))) all.push(c);
+    for (let c = 0; c < COUNT; c++)
+      if (from.some((f) => reaches(s, f, c) && (look === null || inArc(f, c, look)))) all.push(c);
   return all;
 }
 /** The hexes around these ones that are too near for the squad to hit. Shooters have none. */
@@ -75,11 +79,12 @@ function choose(w: World, s: Squad, from: Cell): Aim | null {
   let best: Aim | null = null,
     worth = -Infinity;
   for (const q of w.squads) {
-    if (q.side === s.side || q.mode === 'rout') continue;
+    if (q.side === s.side) continue;
     for (const c of q.cells) {
-      if (!reaches(s, from, c) || (q.id !== want && !faces(s, from, c))) continue;
+      if (!reaches(s, from, c) || (q.id !== want && !inArc(from, c, s.face))) continue;
       const d = far(from, c);
-      let v = q.id === want ? 1000 : 0;
+      // At those who run only if there is nobody else, or if told to.
+      let v = q.id === want ? 1000 : q.mode === 'rout' ? -100 : 0;
       if (gun.wide) {
         // The more of them in and around the hex, the better. Those who move will be gone.
         v += q.into === null ? 1 : 0.2;
@@ -108,7 +113,7 @@ export function volleys(w: World, s: Squad) {
   let shot = false;
   for (const from of s.cells) {
     const a = choose(w, s, from);
-    if (!a || !faces(s, from, a.cell)) continue;
+    if (!a || !inArc(from, a.cell, s.face)) continue;
     const t = a.target,
       d = far(from, a.cell);
     let to = a.cell;
@@ -146,6 +151,8 @@ export function land(w: World, v: Volley) {
     w.hit(q, (v.damage * k * (GROUND[c] === 'woods' ? COVER : 1)) / q.cells.length);
   const enemy = (q: Squad) => {
     if (gun) q.shotBy = v.squad;
+    // They were shot in the back, and run on.
+    if (q.mode === 'rout') affect(q, 'flanked', EFFECT.rear, w.time);
     w.say({ k: 'hurt', side: q.side, x: q.x, z: q.z, id: q.id, shot: true });
   };
   w.say({ k: 'land', side: v.side, type: v.type, x: MIDDLE[v.to][0], z: MIDDLE[v.to][1] });

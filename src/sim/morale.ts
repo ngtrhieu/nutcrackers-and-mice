@@ -52,7 +52,9 @@ export const FIT: Record<number, number> = { 1: 1, 0.8: 0.9, 0.5: 0.7, 0.3: 0.5 
 export const SHAKEN = 0.4;
 /** Seconds it runs at the least, and how often it may break. */
 export const RUNS = 10,
-  BREAKS = 2;
+  BREAKS = 2,
+  /** And seconds without a blow or a shot before it can calm down. */
+  PEACE = 4;
 
 /** The same cause doesn't add up: it starts its time again, and the worst of it counts. */
 export function affect(s: Squad, cause: Cause, [by, secs]: readonly [number, number], now: number) {

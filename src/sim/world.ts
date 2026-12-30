@@ -20,8 +20,8 @@ import {
   toward,
   within,
 } from './map.ts';
-import { march, reach, route, settle, turn } from './march.ts';
-import { BREAKS, EFFECT, RUNS, WORN, affect, feel, shaken } from './morale.ts';
+import { march, reach, retreats, route, settle, turn } from './march.ts';
+import { BREAKS, EFFECT, PEACE, RUNS, WORN, affect, feel, shaken } from './morale.ts';
 import { ARMY, UNITS } from './units.ts';
 import { land, volleys } from './volley.ts';
 import type {
@@ -145,6 +145,7 @@ export class World {
       slipped: new Set(),
       forming: 0,
       next: form,
+      backs: false,
       run: 0,
       charge: 0,
       chargeAt: -99,
@@ -317,12 +318,13 @@ export class World {
     s.order = { kind: 'go', cell: p.cell, dir: p.dir };
     s.goal = p.cells;
     s.path = p.path;
+    s.backs = retreats(this, s, p.cell);
     return null;
   }
   attack(s: Squad, target: number): string | null {
     const t = this.byId.get(target);
     if (s.mode === 'rout') return 'They are running away';
-    if (!t || t.mode === 'rout' || !this.started) return 'Nobody to attack there';
+    if (!t || !this.started) return 'Nobody to attack there';
     if (s.order?.kind === 'attack' && s.order.target === target) return null;
     if (locked(this, s) && !joined(s, t)) {
       if (s.u.leave === null) return 'They can’t get their cannon out of a fight';
@@ -330,7 +332,8 @@ export class World {
       leave(this, s);
     }
     this.begin(s);
-    s.order = { kind: 'attack', target };
+    // Whoever is sent after somebody who runs goes on until it is dead or gone. Otherwise the job is done once the target breaks.
+    s.order = { kind: 'attack', target, hunts: t.mode === 'rout' };
     s.from = s.cell;
     return null;
   }
@@ -341,6 +344,7 @@ export class World {
     s.goal = s.cells;
     s.phase = 'in';
     s.look = 0;
+    s.backs = false;
   }
   change(s: Squad, form: Form): string | null {
     if (s.type === 'hero' || (s.type === 'gun' && form === 'scattered'))
@@ -469,7 +473,15 @@ export class World {
       feel(s, now);
       if (s.mode !== 'rout') {
         if (s.morale <= 0) this.scare(s);
-      } else if (!s.lost && now - s.routed >= RUNS && s.morale > 0) this.calm(s);
+      } else if (
+        !s.lost &&
+        s.morale > 0 &&
+        now - s.routed >= RUNS &&
+        // Not while somebody is after it, nor on top of an enemy.
+        now - s.hurt >= PEACE &&
+        !this.enemy(s.cell, s.side)
+      )
+        this.calm(s);
     }
   }
   /** It breaks and runs. */

@@ -1,6 +1,6 @@
 // The figures. The rules only know squads: how many figures stand for one, where each of them is and what it does with its arms
 // is decided here, and changes nothing.
-import { swing } from '../sim/march.ts';
+import { swing, turning } from '../sim/march.ts';
 import { MIDDLE, W, angleOf, forward, rightOf, turnTo } from '../sim/map.ts';
 import type { Cell, Form, Point, Squad } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
@@ -170,7 +170,8 @@ export class Troops {
       }
       // A squad that stands has its places where it will stand once it has changed and turned. One on its way has them around it.
       const changing = s.forming > w.time,
-        stands = s.mode !== 'rout' && (changing || (s.into === null && !s.path.length)),
+        stands =
+          s.mode !== 'rout' && (changing || (s.into === null && (!s.path.length || turning(s)))),
         form = changing ? s.next : s.form,
         done = form === s.form && (form !== 'line' || s.want === s.dir),
         cells = !stands || done ? s.cells : w.takes(s, form, s.want),

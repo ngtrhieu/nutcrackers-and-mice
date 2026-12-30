@@ -51,6 +51,14 @@ const armour = (t: Squad) => (t.mode === 'rout' ? 1 : FORM[t.form].hurt);
 
 export function fights(w: World, s: Squad) {
   if (s.leaving && w.time >= s.leaving) s.leaving = 0;
+  // Whoever hunts somebody who runs strikes on the way, as soon as it has caught up.
+  const prey = s.order?.kind === 'attack' && s.order.hunts ? w.byId.get(s.order.target) : null;
+  if (prey?.mode === 'rout' && !s.u.shoots && !s.leaving && !s.forming && !struck(w, s).length)
+    if (w.apart(s, prey) <= 1) {
+      s.foe = 0;
+      blow(w, s, prey, 1);
+      return;
+    }
   if (s.mode === 'rout' || s.into !== null || s.leaving || s.forming) {
     s.foe = 0;
     return;
@@ -101,18 +109,20 @@ export function fights(w: World, s: Squad) {
     s.foe = t.id;
     collide(w, s, t);
   }
-  const high = (q: Squad) => (GROUND[q.cell] === 'hill' ? 1 : 0),
-    f = force(w, s);
-  for (const q of blows) {
-    const a = from(s, q),
-      slope = 1 + 0.12 * (high(s) - high(q)),
-      woods = s.type === 'rider' && GROUND[q.cell] === 'woods' ? 0.7 : 1;
-    w.hit(q, f * share * DT * HARDER[a] * slope * woods * armour(q) * (BONUS[s.type][q.type] ?? 1));
-    q.by.set(s.id, w.time);
-    if (a === 'flank' || a === 'rear') affect(q, 'flanked', EFFECT[a], w.time);
-    if (w.tick % 12 === s.id % 12)
-      w.say({ k: 'hurt', side: q.side, x: q.x, z: q.z, id: q.id, shot: false });
-  }
+  for (const q of blows) blow(w, s, q, share);
+}
+/** One step of striking at `q`, with this share of the squad. */
+function blow(w: World, s: Squad, q: Squad, share: number) {
+  const high = (o: Squad) => (GROUND[o.cell] === 'hill' ? 1 : 0),
+    a = from(s, q),
+    slope = 1 + 0.12 * (high(s) - high(q)),
+    woods = s.type === 'rider' && GROUND[q.cell] === 'woods' ? 0.7 : 1,
+    good = BONUS[s.type][q.type] ?? 1;
+  w.hit(q, force(w, s) * share * DT * HARDER[a] * slope * woods * armour(q) * good);
+  q.by.set(s.id, w.time);
+  if (a === 'flank' || a === 'rear') affect(q, 'flanked', EFFECT[a], w.time);
+  if (w.tick % 12 === s.id % 12)
+    w.say({ k: 'hurt', side: q.side, x: q.x, z: q.z, id: q.id, shot: false });
 }
 /** The moment two squads meet, if one of them was running. */
 function collide(w: World, s: Squad, t: Squad) {
