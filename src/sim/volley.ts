@@ -1,0 +1,160 @@
+// Shooting. Everything flies in an arc, over everybody's heads, and is aimed at a hex.
+import { struck } from './fight.ts';
+import { GROUND, MIDDLE, NEAR, far, toward, turnTo } from './map.ts';
+import { EFFECT, FIT, affect } from './morale.ts';
+import type { World } from './world.ts';
+import type { Cell, Squad, Volley } from './types.ts';
+
+/** Up to this share of the range a shot does its full damage. From there it falls off to `EDGE`. */
+const SURE = 2 / 3,
+  EDGE = 0.7,
+  /** What friends get of a shot that lands next to them. */
+  SPILL = 0.25,
+  /** How far a target may have moved and still be hit, in hexes. */
+  SPREAD = 1,
+  COVER = 0.6;
+
+export function falloff(distance: number, range: number) {
+  const k = (distance / range - SURE) / (1 - SURE);
+  return k <= 0 ? 1 : 1 - (1 - EDGE) * Math.min(1, k);
+}
+/** How far this squad shoots at somebody in that hex: one hex further from a hill. */
+export const range = (s: Squad, from: Cell, to: Cell) =>
+  s.u.shoots!.range + (GROUND[from] === 'hill' && GROUND[to] !== 'hill' ? 1 : 0);
+
+/** The hexes just before and just behind the one that is shot at, on the line of the shot. */
+export function line(from: Cell, to: Cell): Cell[] {
+  const a = toward(from, to);
+  let best = 0,
+    bd = 9;
+  for (let k = 0; k < 6; k++) {
+    const d = Math.abs(turnTo(a, ((k + 0.5) * Math.PI) / 3));
+    if (d < bd) {
+      bd = d;
+      best = k;
+    }
+  }
+  return [NEAR[to][best], NEAR[to][(best + 3) % 6]].filter((c) => c >= 0);
+}
+const friends = (w: World, c: Cell, side: number, not = 0) =>
+  w.on[c].filter(
+    (q) => q.side === side && q.mode !== 'rout' && q.id !== not && q.cells.includes(c),
+  );
+
+interface Aim {
+  target: Squad;
+  cell: Cell;
+}
+function choose(w: World, s: Squad, from: Cell): Aim | null {
+  const gun = s.u.shoots!,
+    want = s.order?.kind === 'attack' ? s.order.target : 0;
+  let best: Aim | null = null,
+    worth = -Infinity;
+  for (const q of w.squads) {
+    if (q.side === s.side || q.mode === 'rout') continue;
+    for (const c of q.cells) {
+      const d = far(from, c);
+      if (d > range(s, from, c) || d <= gun.least) continue;
+      let v = q.id === want ? 1000 : 0;
+      if (gun.wide) {
+        // The more of them in and around the hex, the better. Those who move will be gone.
+        v += q.into === null ? 1 : 0.2;
+        for (const n of NEAR[c])
+          if (n >= 0)
+            for (const o of w.on[n])
+              if (o.side !== s.side && o.mode !== 'rout') v += o === q ? 0.1 : 0.5;
+        v -= d * 0.01;
+      } else v -= d;
+      // Of two that are as good, the one where no friend is in the way of it.
+      if (line(from, c).some((n) => friends(w, n, s.side, s.id).length)) v -= 0.4;
+      if (v > worth) {
+        worth = v;
+        best = { target: q, cell: c };
+      }
+    }
+  }
+  return best;
+}
+
+export function volleys(w: World, s: Squad) {
+  const gun = s.u.shoots;
+  if (!gun || w.time < s.loaded) return;
+  if (s.mode === 'rout' || s.into !== null || s.path.length || s.leaving || s.forming) return;
+  if (s.foe || struck(w, s).length) return;
+  let shot = false;
+  for (const from of s.cells) {
+    const a = choose(w, s, from);
+    if (!a || Math.abs(turnTo(s.face, toward(from, a.cell))) > 1.4) continue;
+    const t = a.target,
+      d = far(from, a.cell);
+    let to = a.cell;
+    if (!gun.wide && t.into !== null) {
+      // Aim ahead, to where it will be.
+      const steps = Math.round((d / gun.flies) * t.u.speed + t.step);
+      if (steps) to = [t.into, ...t.path][steps - 1] ?? t.path.at(-1) ?? t.into;
+    }
+    const v: Volley = {
+      id: ++w.ids,
+      side: s.side,
+      squad: s.id,
+      type: s.type,
+      from,
+      to,
+      target: t.id,
+      t0: w.time,
+      t1: w.time + Math.max(0.35, d / gun.flies),
+      damage: (gun.damage * FIT[s.cap] * falloff(d, range(s, from, a.cell))) / s.cells.length,
+    };
+    w.volleys.push(v);
+    w.say({ k: 'volley', side: s.side, x: s.x, z: s.z, id: s.id, type: s.type, volley: v });
+    shot = true;
+  }
+  if (!shot) return;
+  s.loaded = w.time + gun.every * (0.95 + w.rand() * 0.1);
+  s.shotAt = w.time;
+}
+
+export function land(w: World, v: Volley) {
+  const gun = w.byId.get(v.squad)?.u.shoots,
+    wide = v.type === 'gun';
+  // A squad on several hexes only gets what falls on one of them.
+  const strike = (q: Squad, c: Cell, k: number) =>
+    w.hit(q, (v.damage * k * (GROUND[c] === 'woods' ? COVER : 1)) / q.cells.length);
+  const enemy = (q: Squad) => {
+    if (gun) q.shotBy = v.squad;
+    w.say({ k: 'hurt', side: q.side, x: q.x, z: q.z, id: q.id, shot: true });
+  };
+  w.say({ k: 'land', side: v.side, type: v.type, x: MIDDLE[v.to][0], z: MIDDLE[v.to][1] });
+  if (wide) {
+    for (const [i, c] of [v.to, ...NEAR[v.to]].entries()) {
+      if (c < 0) continue;
+      const k = i ? 0.5 : 1;
+      for (const q of w.on[c]) {
+        if (!q.cells.includes(c)) continue;
+        if (q.side === v.side) {
+          if (q.mode !== 'rout') strike(q, c, k * SPILL);
+          continue;
+        }
+        strike(q, c, k);
+        enemy(q);
+        if (q.mode !== 'rout') affect(q, 'shelled', EFFECT.shelled, w.time);
+      }
+    }
+    return;
+  }
+  const t = w.byId.get(v.target);
+  let hit = t?.cells
+    .filter((c) => far(c, v.to) <= SPREAD)
+    .sort((a, b) => far(a, v.to) - far(b, v.to))[0];
+  let who = t;
+  if (hit === undefined) {
+    who = w.on[v.to].find((q) => q.side !== v.side && q.cells.includes(v.to));
+    if (who) hit = v.to;
+  }
+  if (who && hit !== undefined) {
+    strike(who, hit, 1);
+    enemy(who);
+  }
+  for (const c of line(v.from, v.to))
+    for (const q of friends(w, c, v.side, v.squad)) strike(q, c, SPILL);
+}

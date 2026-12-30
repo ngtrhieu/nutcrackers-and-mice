@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { NEAR } from '../src/sim/map.ts';
+import { falloff, line } from '../src/sim/volley.ts';
+import { at, run, world } from './help.mjs';
+
+const FROM = at(14, 24),
+  TO = at(9, 24);
+const lost = (s) => s.u.health - s.health;
+/** One volley at somebody who can't come closer. */
+const volley = (type, form = 'compact', more = [], to = TO) => {
+  const w = world([0, type, FROM], [1, 'gun', to, { form }], ...more);
+  // Only this one volley counts, not a fight between neighbours.
+  for (const s of w.squads) {
+    s.loaded = Infinity;
+    s.u = { ...s.u, strike: 0 };
+  }
+  w.squads[0].loaded = 0;
+  run(w, 0.2);
+  w.squads[0].loaded = Infinity;
+  run(w, 6);
+  return w;
+};
+
+test('full damage up to two thirds of the range, 70% at the edge', () => {
+  assert.equal(falloff(4, 6), 1);
+  assert.ok(Math.abs(falloff(6, 6) - 0.7) < 1e-9);
+  assert.ok(falloff(5, 6) < 1 && falloff(5, 6) > 0.7);
+});
+test('shooters shoot by themselves, as far as they reach', () => {
+  assert.ok(lost(volley('shot').squads[1]) > 0);
+  assert.equal(lost(volley('shot', 'compact', [], at(6, 24)).squads[1]), 0);
+  assert.ok(lost(volley('gun', 'compact', [], at(3, 24)).squads[1]) > 0);
+  assert.equal(lost(volley('gun', 'compact', [], at(12, 24)).squads[1]), 0, 'not so near');
+});
+test('one volley does a third to a scattered squad', () => {
+  const one = lost(volley('shot').squads[1]),
+    third = lost(volley('shot', 'scattered').squads[1]);
+  assert.ok(Math.abs(one / third - 3) < 0.4, `${one} and ${third}`);
+});
+test('friends don’t block a shot, but get a quarter of what lands next to them, and don’t mind', () => {
+  const [, before] = line(FROM, TO),
+    w = volley('shot', 'compact', [[0, 'gun', before]]),
+    friend = w.squads[2];
+  assert.ok(lost(w.squads[1]) > 0);
+  assert.ok(Math.abs(lost(friend) / lost(w.squads[1]) - 0.25) < 0.01);
+  assert.equal(friend.morale, friend.u.nerve);
+});
+test('a cannonball hits the hexes around too, and frightens', () => {
+  const w = volley('gun', 'compact', [
+    [1, 'gun', NEAR[TO][1]],
+    [1, 'gun', NEAR[TO][4]],
+  ]);
+  for (const s of w.squads.slice(1)) {
+    assert.ok(lost(s) > 0);
+    assert.ok(s.morale < s.u.nerve);
+  }
+});
+test('shooters aim ahead, so walking on doesn’t save anybody; a cannonball comes too late', () => {
+  const chase = (type, from) => {
+    const w = world([0, type, from], [1, 'rider', at(10, 21)]);
+    w.squads[0].loaded = 0.5;
+    w.go(w.squads[1], at(10, 29));
+    run(w, 0.8);
+    w.squads[0].loaded = Infinity;
+    run(w, 5);
+    return lost(w.squads[1]);
+  };
+  assert.ok(chase('shot', at(14, 23)) > 0);
+  assert.equal(chase('gun', at(22, 23)), 0);
+});
+test('nobody shoots on the march or in a fight', () => {
+  const w = world([0, 'shot', FROM], [1, 'gun', TO], [1, 'guard', NEAR[FROM][3], { dir: 0 }]);
+  const e = run(w, 12);
+  assert.equal(e.filter((x) => x.k === 'volley' && x.side === 0).length, 0);
+});

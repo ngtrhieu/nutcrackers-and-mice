@@ -1,303 +1,145 @@
-// What is in the box. Numbers are per figure unless they say otherwise.
-import type { Building, BuildKey, Named, Power, Side, Stats, Unit, UnitKey } from './types.ts';
+// What is in the box. The numbers are for a whole squad.
+import type { Side, Unit, UnitKey } from './types.ts';
 
 export const TOYS = 0,
   MICE = 1;
 export const SIDES = [
-  { name: 'The Toys', short: 'Toys', castle: 'Toy Castle', color: '#cf3527' },
-  { name: 'The Mice', short: 'Mice', castle: 'Cheese Keep', color: '#6b55d8' },
+  { name: 'The Toys', short: 'Toys', color: '#cf3527' },
+  { name: 'The Mice', short: 'Mice', color: '#6b55d8' },
 ];
 
-const base: Record<UnitKey, Stats> = {
+const BASE: Record<UnitKey, Omit<Unit, 'key' | 'name' | 'plural' | 'text'>> = {
   guard: {
-    n: 12,
-    cols: 4,
-    gap: 0.42,
-    hp: 62,
-    dmg: 10,
-    cd: 1.05,
-    range: 0.42,
-    speed: 1.75,
-    cost: 100,
-    time: 9,
-    armor: 1,
-    nerve: 1.1,
+    figures: 12,
+    health: 110,
+    strike: 0.29,
+    speed: 0.55,
+    nerve: 60,
+    charge: 0.3,
+    impact: 1.5,
+    leave: 2,
   },
   pike: {
-    n: 12,
-    cols: 4,
-    gap: 0.42,
-    hp: 46,
-    dmg: 8,
-    cd: 1.15,
-    range: 0.85,
-    speed: 1.75,
-    cost: 90,
-    time: 8,
-    armor: 1,
-    nerve: 1,
+    figures: 12,
+    health: 100,
+    strike: 0.23,
+    speed: 0.52,
+    nerve: 55,
+    charge: 0.15,
+    impact: 1,
+    leave: 2,
   },
   shot: {
-    n: 10,
-    cols: 5,
-    gap: 0.44,
-    hp: 32,
-    dmg: 13,
-    cd: 2.7,
-    range: 6,
-    speed: 1.75,
-    cost: 130,
-    time: 11,
-    armor: 1,
-    nerve: 0.85,
-    ranged: true,
+    figures: 10,
+    health: 75,
+    strike: 0.12,
+    speed: 0.55,
+    nerve: 40,
+    charge: 0,
+    impact: 0,
+    leave: 2,
+    shoots: { range: 6, least: 1, every: 4, flies: 10, damage: 1.1 },
   },
   rider: {
-    n: 6,
-    cols: 3,
-    gap: 0.72,
-    hp: 105,
-    dmg: 17,
-    cd: 1.1,
-    range: 0.62,
-    speed: 3.1,
-    cost: 170,
-    time: 14,
-    armor: 1,
-    nerve: 1,
-    big: 1,
-    charge: 2.6,
+    figures: 6,
+    health: 90,
+    strike: 0.26,
+    speed: 1.1,
+    nerve: 50,
+    charge: 1,
+    impact: 4.5,
+    leave: 0.5,
   },
   gun: {
-    n: 2,
-    cols: 2,
-    gap: 1.25,
-    hp: 120,
-    dmg: 62,
-    cd: 5,
-    range: 9.2,
-    least: 2,
-    speed: 1.15,
-    cost: 230,
-    time: 18,
-    armor: 1,
-    nerve: 0.8,
-    ranged: true,
-    splash: 1.05,
-    big: 1.5,
-    needs: 2,
+    figures: 2,
+    health: 70,
+    strike: 0.08,
+    speed: 0.35,
+    nerve: 35,
+    charge: 0,
+    impact: 0,
+    leave: null,
+    shoots: { range: 16, least: 4, every: 8, flies: 5, damage: 1.1, wide: true },
   },
   hero: {
-    n: 1,
-    cols: 1,
-    gap: 1,
-    hp: 950,
-    dmg: 42,
-    cd: 0.95,
-    range: 0.75,
-    speed: 2.1,
-    cost: 320,
-    time: 24,
-    armor: 1,
-    nerve: 9,
-    splash: 0.55,
-    big: 1.4,
-    needs: 3,
-    one: true,
+    figures: 1,
+    health: 140,
+    strike: 0.41,
+    speed: 0.65,
+    nerve: 100,
+    charge: 0.4,
+    impact: 2.5,
+    leave: 2,
   },
 };
-const kind = (
-  key: UnitKey,
-  over: Partial<Stats>,
-  name: string,
-  plural: string,
-  text: string,
-): Unit => ({
-  ...base[key],
-  ...over,
-  key,
-  name,
-  plural,
-  text,
-});
-
-export const UNITS: Record<UnitKey, Unit>[] = [
-  {
-    guard: kind(
-      'guard',
-      {},
-      'Nutcrackers',
-      'nutcrackers',
-      'Solid sabres. Hold the line against anything.',
-    ),
-    pike: kind(
-      'pike',
-      {},
-      'Gingerbread Pikes',
-      'gingerbread men',
-      'Candy-cane pikes. Three times the damage to riders.',
-    ),
-    shot: kind(
-      'shot',
-      {},
-      'Tin Fusiliers',
-      'tin soldiers',
-      'Volleys from far away. Keep them behind somebody.',
-    ),
-    rider: kind(
-      'rider',
-      {},
-      'Rocking Lancers',
-      'lancers',
-      'Fast, with a terrible charge. Ride down their shooters.',
-    ),
-    gun: kind(
-      'gun',
-      {},
+const WORDS: Record<UnitKey, [name: string, plural: string, text: string][]> = {
+  guard: [
+    ['Nutcrackers', 'nutcrackers', 'Solid sabres. They hold the front.'],
+    ['Sword Mice', 'sword mice', 'Bottle-cap shields. They hold the front.'],
+  ],
+  pike: [
+    ['Gingerbread Pikes', 'gingerbread men', 'Candy-cane pikes. They stop riders.'],
+    ['Fork Mice', 'fork mice', 'Dinner forks. They stop riders.'],
+  ],
+  shot: [
+    ['Tin Fusiliers', 'tin soldiers', 'Volleys over everybody’s heads. Keep them out of a fight.'],
+    ['Match Archers', 'match archers', 'Burning matches. Keep them out of a fight.'],
+  ],
+  rider: [
+    ['Rocking Lancers', 'lancers', 'They charge, pull back and charge again.'],
+    ['Rat Riders', 'rat riders', 'They charge, pull back and charge again.'],
+  ],
+  gun: [
+    [
       'Sugar-Plum Cannon',
       'cannons',
-      'Outranges a castle and breaks its walls. Helpless up close.',
-    ),
-    hero: kind(
-      'hero',
-      {},
-      'The Nutcracker Prince',
-      'prince',
-      'Friends close to him strike harder and stand firm.',
-    ),
-  },
-  {
-    guard: kind(
-      'guard',
-      { n: 16, hp: 46, dmg: 8.6, speed: 1.9, nerve: 1.12 },
-      'Sword Mice',
-      'sword mice',
-      'Bottle-cap shields and a lot of friends.',
-    ),
-    pike: kind(
-      'pike',
-      { n: 15, cols: 5, hp: 37, dmg: 6.6, speed: 1.9, nerve: 1 },
-      'Fork Mice',
-      'fork mice',
-      'Dinner forks. Three times the damage to riders.',
-    ),
-    shot: kind(
-      'shot',
-      { n: 12, cols: 6, hp: 27, dmg: 11, cd: 2.7, range: 5.8, speed: 1.9, nerve: 0.88 },
-      'Match Archers',
-      'match archers',
-      'Burning matches from far away. Keep them behind somebody.',
-    ),
-    rider: kind(
-      'rider',
-      { n: 7, cols: 4, hp: 86, dmg: 15, speed: 3.35, nerve: 0.95 },
-      'Rat Riders',
-      'rat riders',
-      'Fast, with a terrible charge. Ride down their shooters.',
-    ),
-    gun: kind(
-      'gun',
-      { dmg: 54, splash: 1.3, cd: 5.2, range: 8.9 },
+      'Reaches half the map. Good against a crowd that stands still.',
+    ],
+    [
       'Mousetrap Catapult',
       'catapults',
-      'Outranges a castle and breaks its walls. Helpless up close.',
-    ),
-    hero: kind(
-      'hero',
-      { hp: 1050, dmg: 37, splash: 0.75, speed: 2 },
-      'The Mouse King',
-      'king',
-      'Seven heads, seven crowns. Friends close to him strike harder.',
-    ),
-  },
-];
+      'Reaches half the map. Good against a crowd that stands still.',
+    ],
+  ],
+  hero: [
+    ['The Nutcracker Prince', 'prince', 'Friends close to him stand firm.'],
+    ['The Mouse King', 'king', 'Seven heads. Friends close to him stand firm.'],
+  ],
+};
 export const ORDER: UnitKey[] = ['guard', 'pike', 'shot', 'rider', 'gun', 'hero'];
+// Both sides are alike for now. What sets them apart comes later.
+export const UNITS = [TOYS, MICE].map(
+  (side) =>
+    Object.fromEntries(
+      ORDER.map((key) => {
+        const [name, plural, text] = WORDS[key][side];
+        return [key, { ...BASE[key], key, name, plural, text }];
+      }),
+    ) as Record<UnitKey, Unit>,
+);
+/** An army, from left to right as it is dealt. How big armies are is decided here and nowhere else. */
+export const ARMY: UnitKey[] = [
+  'rider',
+  'pike',
+  'guard',
+  'hero',
+  'guard',
+  'pike',
+  'rider',
+  'shot',
+  'gun',
+  'shot',
+  'gun',
+  'shot',
+];
 
-// attacker -> defender
+/** Who strikes whom harder in a close fight. */
 export const BONUS: Record<UnitKey, Partial<Record<UnitKey, number>>> = {
-  guard: { pike: 1.35 },
-  pike: { rider: 3, hero: 1.2 },
-  shot: { pike: 1.25, gun: 0.6 },
-  rider: { shot: 1.7, gun: 2 },
+  guard: { pike: 1.25 },
+  pike: { rider: 2.4 },
+  shot: {},
+  rider: { shot: 1.6, gun: 1.8 },
   gun: {},
   hero: {},
 };
-export const VS_WALL: Record<UnitKey, number> = {
-  guard: 0.2,
-  pike: 0.16,
-  shot: 0.07,
-  rider: 0.16,
-  gun: 3.6,
-  hero: 0.45,
-};
-
-export const POWERS: Power[] = [
-  {
-    key: 'rush',
-    name: 'Sugar Rush',
-    cost: 25,
-    radius: 3.4,
-    text: 'Your squads here march and strike half as fast again, and find their courage.',
-    mine: true,
-  },
-  {
-    key: 'frost',
-    name: 'Snow Flurry',
-    cost: 30,
-    radius: 3.6,
-    text: 'A small blizzard. Enemies inside are slowed to a crawl.',
-  },
-  {
-    key: 'gift',
-    name: ['Special Delivery', 'Tunnel'],
-    cost: 45,
-    radius: 1.5,
-    text: [
-      'The sleigh flies over and drops a squad of nutcrackers.',
-      'A squad of sword mice comes up through the board.',
-    ],
-  },
-  {
-    key: 'drop',
-    name: ["Clara's Slipper", 'Gnawed String'],
-    cost: 60,
-    radius: 2.5,
-    text: [
-      'She throws it. It lands on whoever is underneath.',
-      'A glass bauble falls off the tree. Mind your heads.',
-    ],
-  },
-];
-export const BUILDS: Record<BuildKey, Building> = {
-  bakery: { name: 'Bakery', cost: 150, time: 12, text: 'Bakes 2.5 more sugar a second.' },
-  tower: { name: 'Watchtower', cost: 120, time: 10, text: 'Shoots at any enemy who comes near.' },
-  workshop: {
-    name: ['Workshop', 'Nest'],
-    cost: 180,
-    time: 14,
-    text: 'Trains squads here too, with a queue and a loop of its own.',
-  },
-};
-export const RULES = {
-  start: 260,
-  income: 4,
-  village: 1.5,
-  market: 2.8,
-  bakery: 2.5,
-  cap: 12,
-  queue: 5,
-  capture: 7,
-  reach: 2.3,
-  castleHp: 15000,
-  castleRange: 6.8,
-  castleDmg: 24,
-  castleCd: 0.36,
-  towerRange: 6,
-  towerDmg: 15,
-  towerCd: 1.1,
-  candles: 0.8,
-  candleKill: 0.3,
-  candleMax: 100,
-  mend: 2.2,
-};
-export const named = (v: Named, side: Side) => (Array.isArray(v) ? v[side] : v);
+export const nameOf = (type: UnitKey, side: Side) => UNITS[side][type].name;
