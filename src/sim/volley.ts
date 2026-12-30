@@ -30,14 +30,17 @@ const reaches = (s: Squad, from: Cell, to: Cell) => {
   return d <= range(s, from, to) && d >= s.u.shoots!.least;
 };
 /** From there it sees this hex in front of it, more or less, when it looks that way. It has to turn to anything else first. */
-export const inArc = (from: Cell, to: Cell, look: number) =>
+const inArc = (from: Cell, to: Cell, look: number) =>
   from === to || Math.abs(turnTo(look, toward(from, to))) <= ARC;
-/** Every hex the squad can hit from these ones, all around or only while it looks that way. One of its hexes has to reach it. */
-export function cover(s: Squad, from = s.cells, look: number | null = null): Cell[] {
+/** How high a shot over this distance flies in the middle of its way, and how high it is after a part `t` of it, above the straight
+ * line from one end to the other. Only for drawing: it hits what it is aimed at. */
+export const rise = (gun: boolean, distance: number, t: number) =>
+  (gun ? 0.3 : 0.24) * distance * 4 * t * (1 - t);
+/** Every hex the squad can reach from these ones, all around. One of its hexes has to reach it. */
+export function cover(s: Squad, from = s.cells): Cell[] {
   const all: Cell[] = [];
   if (s.u.shoots)
-    for (let c = 0; c < COUNT; c++)
-      if (from.some((f) => reaches(s, f, c) && (look === null || inArc(f, c, look)))) all.push(c);
+    for (let c = 0; c < COUNT; c++) if (from.some((f) => reaches(s, f, c))) all.push(c);
   return all;
 }
 /** The hexes around these ones that are too near for the squad to hit. Shooters have none. */
@@ -105,11 +108,23 @@ function choose(w: World, s: Squad, from: Cell): Aim | null {
   return best;
 }
 
+/** It stands there and nobody bothers it, so it shoots if it can. */
+const free = (w: World, s: Squad) =>
+  s.mode !== 'rout' &&
+  s.into === null &&
+  !s.path.length &&
+  !s.leaving &&
+  !s.forming &&
+  !s.foe &&
+  !struck(w, s).length;
+/** Whom this squad is shooting at. Each of its hexes looks for itself, so it can be more than one. */
+export function targets(w: World, s: Squad): Squad[] {
+  if (!s.u.shoots || !free(w, s)) return [];
+  return [...new Set(s.cells.flatMap((c) => choose(w, s, c)?.target ?? []))];
+}
 export function volleys(w: World, s: Squad) {
   const gun = s.u.shoots;
-  if (!gun || w.time < s.loaded) return;
-  if (s.mode === 'rout' || s.into !== null || s.path.length || s.leaving || s.forming) return;
-  if (s.foe || struck(w, s).length) return;
+  if (!gun || w.time < s.loaded || !free(w, s)) return;
   let shot = false;
   for (const from of s.cells) {
     const a = choose(w, s, from);

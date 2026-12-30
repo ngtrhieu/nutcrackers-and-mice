@@ -5,7 +5,7 @@ import type { Renderer } from '../gfx/renderer.ts';
 import { COUNT, MIDDLE, NEAR, R, W, angleOf, forward, height, isHome } from '../sim/map.ts';
 import { beside } from '../sim/forms.ts';
 import { reach } from '../sim/march.ts';
-import { blind, cover, inArc } from '../sim/volley.ts';
+import { blind, cover, rise, targets } from '../sim/volley.ts';
 import type { Cell, Point, Side, Squad } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import type { Aim } from './stage.ts';
@@ -35,6 +35,11 @@ export const GOLD: Vec3 = [1, 0.72, 0.25],
 const TEAM: Vec3[] = [
     [0.95, 0.2, 0.12],
     [0.36, 0.24, 0.95],
+  ],
+  /** The same for the arcs of their shots, deeper, as they are seen against the snow. */
+  FLIES: Vec3[] = [
+    [0.85, 0.05, 0.03],
+    [0.2, 0.08, 0.8],
   ],
   LIFT = 0.035,
   HOME = [...Array(COUNT).keys()],
@@ -69,6 +74,8 @@ export class Field {
   rim: Map<number, number>;
   /** Which squad and which hexes that is for. */
   shooter: string;
+  /** The arcs from those who shoot to those they shoot at, by the numbers of both, and how strong they are drawn by now. */
+  arcs: Map<string, number>;
   last: number;
   s!: Sight;
 
@@ -77,12 +84,14 @@ export class Field {
     this.edge = new Map();
     this.rim = new Map();
     this.shooter = '';
+    this.arcs = new Map();
     this.last = 0;
   }
   open() {
     this.glow.clear();
     this.edge.clear();
     this.rim.clear();
+    this.arcs.clear();
     this.shooter = '';
   }
 
@@ -133,13 +142,14 @@ export class Field {
     }
     for (const q of w.mine(s.you)) this.path(q, s.select.has(q.id));
     this.range(ease);
+    this.shots(ease);
     if (s.aim) this.plan(s.aim);
   }
 
   // ---------- how far it shoots ----------
-  /** A bright edge around what the chosen squad can shoot at the way it looks: from where it stands, or from where the player is
-   * about to send it. What it would have to turn to first, further round, has a faint one. What is too near for a cannon is dark
-   * and striped, and has no edge: that would be taken for the end of its range. */
+  /** A bright edge around everything the chosen squad can reach, on all sides: from where it stands, or from where the player is
+   * about to send it. What is too near for a cannon is dark and striped, and has no edge: that would be taken for the end of its
+   * range. */
   range(ease: number) {
     const { world: w, aim, troops } = this.s,
       q = w.byId.get([...this.s.select][0] ?? 0),
@@ -149,27 +159,17 @@ export class Field {
         !q?.u.shoots || !t || q.mode === 'rout'
           ? []
           : (plan?.cells ?? (t.gone < 1 ? t.cells : q.cells)),
-      look = plan?.dir ?? q?.want ?? 0,
-      key = `${q?.id} ${look} ${from}`;
+      key = `${q?.id} ${from}`;
     if (key !== this.shooter) {
       this.shooter = key;
       this.edge.clear();
       if (from.length) {
         const near = blind(q!, from),
-          a = angleOf(look),
-          all = new Set([...cover(q!, from), ...near]),
-          front = new Set([
-            ...cover(q!, from, a),
-            ...near.filter((c) => from.some((f) => inArc(f, c, a))),
-          ]);
-        for (const [inside, strong] of [
-          [all, 0.16],
-          [front, 0.9],
-        ] as const)
-          for (const c of inside)
-            NEAR[c].forEach((n, k) => {
-              if (!inside.has(n)) this.edge.set(c * 7 + k, strong);
-            });
+          inside = new Set([...cover(q!, from), ...near]);
+        for (const c of inside)
+          NEAR[c].forEach((n, k) => {
+            if (!inside.has(n)) this.edge.set(c * 7 + k, 0.9);
+          });
         for (const c of near) if (!from.includes(c)) this.edge.set(c * 7 + 6, 0.34);
       }
     }
@@ -192,6 +192,95 @@ export class Field {
         [fx, fz] = forward(a);
       this.lay('edge', x + (fx * W) / 2, z + (fz * W) / 2, a, 1, R * 0.5, RANGE, n, 0.02);
     }
+  }
+
+  // ---------- who shoots at whom ----------
+  /** An arc from every squad that shoots to whoever it shoots at, in the colour of its flag. Those from and to the chosen squad are
+   * strong, the others faint. */
+  shots(ease: number) {
+    const { world: w, select, you, aim } = this.s,
+      now = new Map<string, number>();
+    if (w.started && !w.over)
+      for (const q of w.squads) {
+        // What the player is about to order is drawn by `plan`.
+        if (aim?.id === q.id && aim.target) continue;
+        for (const t of targets(w, q)) {
+          const on = select.has(q.id) || select.has(t.id);
+          now.set(`${q.id} ${t.id}`, on ? 1 : q.side === you ? 0.5 : 0.42);
+        }
+      }
+    for (const k of new Set([...this.arcs.keys(), ...now.keys()])) {
+      const v = this.arcs.get(k) ?? 0,
+        n = v + ((now.get(k) ?? 0) - v) * ease * 0.6,
+        [q, t] = k.split(' ').map((id) => w.byId.get(+id));
+      if (!q || !t || (n < 0.01 && !now.has(k))) {
+        this.arcs.delete(k);
+        continue;
+      }
+      this.arcs.set(k, n);
+      this.arc(this.from(q), this.from(t), q, n);
+    }
+  }
+  /** The way a shot of this squad flies, high over everybody. Light runs along it, from the one who shoots to the one who is shot. */
+  arc(a: Point, b: Point, q: Squad, k: number) {
+    const { gfx: G, time } = this.s,
+      d = far(a, b);
+    if (d < 0.5) return;
+    const gun = q.type === 'gun',
+      col = FLIES[q.side],
+      y0 = height(...a) + 0.5,
+      y1 = height(...b) + 0.55,
+      at = (t: number): Vec3 => [
+        a[0] + (b[0] - a[0]) * t,
+        y0 + (y1 - y0) * t + rise(gun, d, t),
+        a[1] + (b[1] - a[1]) * t,
+      ],
+      // Thicker from far away, or it would be too thin to see.
+      thick = clamp((G.eye?.dist ?? 0) / 26, 1, 2.2),
+      yaw = Math.atan2(b[0] - a[0], b[1] - a[1]) / 2,
+      put = (mesh: string, t: number, s: number, glow: number, alpha: number) => {
+        const [x, y, z] = at(t),
+          [, up] = at(t + 0.01),
+          [, down] = at(t - 0.01),
+          dip = -Math.atan2(up - down, d * 0.02) / 2;
+        G.put(
+          mesh,
+          x,
+          y,
+          z,
+          s,
+          Math.cos(yaw) * Math.sin(dip),
+          Math.sin(yaw) * Math.cos(dip),
+          -Math.sin(yaw) * Math.sin(dip),
+          Math.cos(yaw) * Math.cos(dip),
+          0,
+          0,
+          glow,
+          0,
+          ...col,
+          alpha,
+        );
+      };
+    // The curve is longer than the way over the snow, most of all where it is steep. Pieces of the same length, end to end.
+    const n = Math.max(6, Math.ceil(d / 0.05)),
+      gap = 0.4 * thick;
+    let gone = 0,
+      next = 0.3,
+      old = at(0);
+    // Stops short of whoever is shot at, with a point there.
+    const last = 1 - Math.min(0.3, 0.45 / d);
+    for (let i = 1; i <= n; i++) {
+      const t = (i / n) * last,
+        p = at(t);
+      gone += Math.hypot(p[0] - old[0], p[1] - old[1], p[2] - old[2]);
+      old = p;
+      if (gone < next) continue;
+      next += gap;
+      const run = (((gone - time * 7) % 9) + 9) % 9,
+        light = Math.exp(-((run - 4.5) ** 2) / 0.9);
+      put('arc', t, thick, 0.1 + light * 0.75, k * clamp(gone * 0.8, 0.2));
+    }
+    put('point', last, thick * 1.35, 0.15, k);
   }
 
   // ---------- laying things on the snow ----------
@@ -316,7 +405,7 @@ export class Field {
       const foe = this.s.world.byId.get(q.order.target);
       if (!foe) return;
       const at = this.from(foe);
-      this.strike(from, steps, at, !!q.u.shoots, mesh, k);
+      this.strike(q, steps, at, mesh, k);
       for (const c of foe.cells) this.hex(c, RED, on ? 0.95 : 0.5, 0.95, 0.01);
       return;
     }
@@ -324,22 +413,17 @@ export class Field {
     this.trail(soften([from, ...steps]), mesh, GOLD, k, 0.7);
     for (const c of q.goal) this.hex(c, GOLD, on ? 0.75 : 0.28, 0.85, 0.005);
   }
-  /** The way to an attack is red. Shooters walk until they reach, and shoot from there: that part is thin. */
-  strike(
-    from: Point,
-    steps: Point[],
-    at: Point,
-    shoots: boolean,
-    mesh: 'dash' | 'chevron',
-    k: number,
-  ) {
+  /** The way to an attack is red. Shooters walk until they reach, and shoot from there: an arc shows whom. */
+  strike(q: Squad, steps: Point[], at: Point, mesh: 'dash' | 'chevron', k: number, now = false) {
+    const from = this.from(q);
     k = Math.max(k, 0.75);
-    if (!shoots) {
+    if (!q.u.shoots) {
       if (far(from, at) > 2.4) this.trail(soften([from, ...steps, at]), mesh, WAR, k, 1.2);
       return;
     }
     if (steps.length) this.trail(soften([from, ...steps]), mesh, WAR, k);
-    this.trail([steps.at(-1) ?? from, at], 'dash', WAR, k * 0.6, 1);
+    // Those who are there already have theirs, see `shots`.
+    if (steps.length || now) this.arc(steps.at(-1) ?? from, at, q, now ? 1 : k * 0.6);
   }
   /** What letting go would do. */
   plan({ id, plan, target, form, front }: Aim) {
@@ -350,7 +434,7 @@ export class Field {
     if (!q) return;
     if (foe) {
       const steps = w.started ? (reach(w, q, foe) ?? []).map((c) => MIDDLE[c]) : [];
-      this.strike(this.from(q), steps, this.from(foe), !!q.u.shoots, 'chevron', 0.95);
+      this.strike(q, steps, this.from(foe), 'chevron', 0.95, true);
       for (const c of foe.cells) this.hex(c, RED, beat, 1, 0.02);
       return;
     }

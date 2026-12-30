@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GROUND, NEAR, far } from '../src/sim/map.ts';
-import { blind, cover, falloff, line } from '../src/sim/volley.ts';
+import { blind, cover, falloff, line, targets } from '../src/sim/volley.ts';
 import { at, run, world } from './help.mjs';
 
 const FROM = at(2, 15),
@@ -136,13 +136,9 @@ test('what a squad covers is counted in hexes, from each of its own', () => {
   GROUND[s.cell] = 'snow';
   assert.deepEqual(cover(world([0, 'guard', at(0, 0)]).squads[0]), []);
 });
-test('a squad only shoots at what is in front of it, and that is what it says it covers', () => {
-  const w = world([0, 'shot', at(0, 0), { dir: 3 }]),
-    [s] = w.squads,
-    front = cover(s, s.cells, s.face),
-    all = cover(s);
-  assert.ok(front.length > all.length * 0.4 && front.length < all.length * 0.55);
-  assert.ok(front.includes(at(-5, 0)) && !front.includes(at(5, 0)));
+test('a squad only shoots at what is in front of it, but it reaches as far on every side', () => {
+  const all = cover(world([0, 'shot', at(0, 0), { dir: 3 }]).squads[0]);
+  assert.ok(all.includes(at(-5, 0)) && all.includes(at(5, 0)));
   // Somebody behind it, before it has turned.
   for (const [row, shoots] of [
     [-4, true],
@@ -174,4 +170,37 @@ test('shooters shoot at those who run only if nobody else is there', () => {
   run(w, 1.5);
   assert.ok(lost(runs) > 0);
   assert.ok(runs.causes.has('flanked'), 'and that keeps it frightened');
+});
+test('whom a squad says it shoots at is whom it shoots at', () => {
+  const w = world(
+      [0, 'shot', FROM, { dir: 3, form: 'line' }],
+      [1, 'guard', at(-1, 14)],
+      [1, 'gun', TO],
+      [1, 'gun', at(-20, 0)],
+    ),
+    [s, , far] = w.squads;
+  for (const q of w.squads.slice(1)) q.loaded = Infinity;
+  const shots = (secs) => {
+    let n = 0;
+    for (let i = 0; i < secs * 20; i++) {
+      const old = targets(w, s).map((q) => q.id);
+      w.events.length = 0;
+      w.step();
+      for (const e of w.events)
+        if (e.k === 'volley') {
+          assert.ok(old.includes(e.volley.target), 'the arc goes there');
+          n++;
+        }
+    }
+    return n;
+  };
+  s.loaded = 0;
+  assert.ok(shots(8) > 0);
+  // Told to shoot at somebody else, it shows that at once.
+  w.attack(s, far.id);
+  assert.deepEqual(targets(w, s), [far]);
+  assert.ok(shots(10) > 0);
+  w.go(s, at(8, 15));
+  run(w, 2);
+  assert.deepEqual(targets(w, s), [], 'nobody while it walks');
 });

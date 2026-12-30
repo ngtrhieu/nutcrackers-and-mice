@@ -129,7 +129,8 @@ fff....^........fff.........^^...hhh..........^^.
 - Everything flies in an arc, over friends and enemies, like bows in Total War. Nothing shoots straight, so nobody needs a clear line.
 - Range is counted in hexes.
 - The range of the chosen squad is shown as the edge around the hexes it can really hit, not as a circle: from each of its own hexes, a hex further from a hill, and without the blind spot of a cannon (shooters have none). The bright edge is only ever the end of the range. The blind spot has none, as it was taken for the end: it is dark and striped. While a squad is dragged or a formation is being chosen, it shows the range from there.
-- A squad can only shoot at what is in front of it, up to 80 degrees to each side. The bright edge goes around that part. The rest of the range has a faint edge: the squad has to turn there first, which it does by itself.
+- The edge goes all around, whichever way the squad looks: it tells how far it reaches. (For a while only the part in front of the squad was bright. The owner took that back.) A squad does shoot only at what is in front of it, up to 80 degrees to each side, but it turns by itself.
+- Who shoots at whom is shown by an arc in the air, as in Total War: from the squad that shoots, along the way its shots fly, to the one it shoots at, in the colour of the shooter's flag. All of them show, of both sides. Those from and to the chosen squad are strong, the others faint. Dragging shooters onto an enemy shows the arc they would shoot in, from where they would stand.
 - A shot is aimed at a hex, not at a figure. Its damage is spread evenly over the enemies in that hex.
 - When a squad or its target is on several hexes, each hex picks a hex to shoot at.
 - Up to two thirds of the range a shot does its full damage. From there it falls off, to about 70% at the edge.
@@ -279,7 +280,7 @@ Maximum: hero 100, swords 60, pikes 55, riders 50, shooters 40, cannons 35.
 - To choose which way a squad faces, hold the button with the arrow and swipe that way. Its six slices are equally wide, like a map from above, so that a thumb finds each of them; the big arrow on the snow shows the way as it is seen on the board. The hexes in front of the squad show too: open, orange, with arrows in them, so that nobody takes them for the filled gold ones it stands on. A squad on its way will look there when it arrives. Hooking the end of a drag round works too. Without a hook it faces the nearest enemy there, or the way it went.
 - The minimap, sugar and building panels go, and the cards get the full width.
 - Three formation buttons appear when a squad is chosen.
-- The way to an attack is red, any other way is gold. For shooters the way ends where they reach, and a dashed line goes on from there to the target.
+- The way to an attack is red, any other way is gold. For shooters the way ends where they reach, and the arc of their shots goes on from there to the target.
 - Squads turn before they set off, and finish a step before they turn round, so that nobody walks sideways. Only a squad that is pulled back a step or two from the enemy walks backwards. (A squad that gets out of a fight or runs doesn't wait.)
 - Round a corner a squad keeps its shape, scattered ones too: the figures inside the bend wait, those outside hurry.
 - On the last three hexes a squad takes up the front it is to have there, and every figure walks straight to its own place. It doesn't arrive first and wheel around then. A move of up to three hexes needs no turning before it either.

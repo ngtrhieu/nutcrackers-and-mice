@@ -339,6 +339,26 @@ export const SCENERY: Record<string, (b: Builder) => void> = {
   },
   // The marks on the snow.
   dash: (b: Builder) => stroke(b, 0.24, 0.07),
+  /** A piece of the arc of a shot, end to end with the next. Upright and flat at once, so that it can be seen from anywhere. */
+  arc(b: Builder) {
+    const l = 0.21;
+    // Solid in the middle, soft at the edges.
+    for (const [from, to, a, c] of [
+      [-0.085, -0.045, 0, 1],
+      [-0.045, 0.045, 1, 1],
+      [0.045, 0.085, 1, 0],
+    ]) {
+      b.quad([from, 0, -l], [to, 0, -l], [to, 0, l], [from, 0, l], W, MAT.over, [a, c, c, a]);
+      b.quad([0, from, -l], [0, to, -l], [0, to, l], [0, from, l], W, MAT.over, [a, c, c, a]);
+    }
+  },
+  /** The point at its end. */
+  point(b: Builder) {
+    b.quad([-0.2, 0, -0.2], [0, 0, -0.1], [0, 0, 0.28], [0, 0, 0.28], W, MAT.over, 1);
+    b.quad([0, 0, -0.1], [0.2, 0, -0.2], [0, 0, 0.28], [0, 0, 0.28], W, MAT.over, 1);
+    b.quad([0, 0.2, -0.2], [0, 0, -0.1], [0, 0, 0.28], [0, 0, 0.28], W, MAT.over, 1);
+    b.quad([0, 0, -0.1], [0, -0.2, -0.2], [0, 0, 0.28], [0, 0, 0.28], W, MAT.over, 1);
+  },
   chevron(b: Builder) {
     b.quad([-0.5, 0, -0.4], [0, 0, 0.12], [0, 0, 0.45], [-0.5, 0, -0.07], W, MAT.over, 1);
     b.quad([0.5, 0, -0.4], [0, 0, 0.12], [0, 0, 0.45], [0.5, 0, -0.07], W, MAT.over, 1);

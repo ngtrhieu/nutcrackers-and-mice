@@ -5,6 +5,7 @@ import { LAMPS } from '../gfx/scenery.ts';
 import { rgb, type Vec3 } from '../gfx/kit.ts';
 import type { Mood, Renderer, Scene } from '../gfx/renderer.ts';
 import type { Form, Happening, Side, Squad, UnitKey, Volley } from '../sim/types.ts';
+import { rise } from '../sim/volley.ts';
 import type { Plan, World } from '../sim/world.ts';
 import { Field } from './field.ts';
 import { Troops, type Fig } from './troops.ts';
@@ -671,7 +672,7 @@ export class Stage {
         d = Math.hypot(x1 - x0, z1 - z0),
         n = gun ? 2 : 8,
         late = gun ? 0 : 0.14,
-        arc = (gun ? 0.3 : 0.24) * d;
+        arc = rise(gun, d, 0.5);
       for (let i = 0; i < n; i++) {
         const seed = ((v.id * 37 + i * 61) % 97) / 97,
           seed2 = ((v.id * 53 + i * 29) % 89) / 89,
