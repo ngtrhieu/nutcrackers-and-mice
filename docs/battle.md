@@ -132,6 +132,7 @@ fff....^........fff.........^^...hhh..........^^.
 - Up to two thirds of the range a shot does its full damage. From there it falls off, to about 70% at the edge.
 - Shooters aim ahead, at the hex where a moving target will be.
 - Nobody should feel they have to dodge. The game never shows where a shot will land.
+- Whoever can shoot always shoots when it can, and only fights by hand when it is forced to, because somebody strikes it. So there is no order or button to send shooters into a close fight: an order to attack means to shoot.
 - Shooters fire at targets nearby by themselves. Friends in the way don't stop them, but some of the shots spill onto friends.
 - Cannons and catapults reach far and hit several hexes at once. They are good against a clump that stands still, and poor against a fast or a lone squad. Their damage over time is low.
 
