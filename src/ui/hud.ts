@@ -1,14 +1,14 @@
 // Everything printed over the battle: the flags above the squads, the buttons and the news.
-import { CHANGE, FORM, FORMS } from '../sim/forms.ts';
-import { height } from '../sim/map.ts';
+import { forward, height, rightOf } from '../sim/map.ts';
 import { shaken } from '../sim/morale.ts';
 import { SIDES, UNITS } from '../sim/units.ts';
 import { ICON, svg, type IconKey } from './icons.ts';
 import { $ } from './page.ts';
+import { Pad } from './pad.ts';
 import { SquadCards } from './squadcards.ts';
 import type { ScreenPoint } from './camera.ts';
 import type { Game } from '../app/game.ts';
-import type { Form, Happening, Point, Squad } from '../sim/types.ts';
+import type { Happening, Point, Squad } from '../sim/types.ts';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)),
   PATHS = Object.fromEntries(Object.entries(ICON).map(([k, d]) => [k, new Path2D(d)]));
@@ -30,7 +30,7 @@ export class Hud {
   badges: Map<number, ScreenPoint>;
   /** Half the width of a flag. */
   flagSize: number;
-  forms: Map<Form, HTMLButtonElement>;
+  pad: Pad;
 
   constructor(game: Game) {
     this.g = game;
@@ -42,6 +42,7 @@ export class Hud {
     this.flagSize = 11;
     this.tipEl = $('#tip');
     this.squads = new SquadCards(game);
+    this.pad = new Pad(game);
     for (const el of document.querySelectorAll<HTMLElement>('[data-icon]'))
       el.insertAdjacentHTML('afterbegin', svg(el.dataset.icon as IconKey));
     const on = (q: string | HTMLElement, fn: () => void) =>
@@ -54,19 +55,7 @@ export class Hud {
     on('#b-sound', () => game.mute());
     on('#b-menu', () => game.menus.menu());
     on('#b-start', () => game.begin());
-    on('#b-cycle', () => game.controls.cycle());
     on('#alert', () => this.visit());
-    this.forms = new Map(
-      FORMS.map((form) => {
-        const b = document.createElement('button');
-        b.innerHTML = svg(form);
-        b.dataset.form = form;
-        b.setAttribute('aria-label', FORM[form].name);
-        on(b, () => game.controls.form(form));
-        $('#b-cycle').before(b);
-        return [form, b];
-      }),
-    );
   }
 
   // ---------- a new battle ----------
@@ -76,6 +65,7 @@ export class Hud {
     $('#alert').hidden = true;
     document.body.dataset.side = this.g.you ? 'mice' : 'toys';
     this.squads.open();
+    this.pad.close();
     this.refresh();
   }
   /** A label at the pointer of a mouse. */
@@ -147,29 +137,9 @@ export class Hud {
     this.squads.draw();
     this.drawForms();
   }
-  /** The three formations, and the switch for riders. Only for a squad that can use them. */
+  /** What the chosen squad can do. */
   drawForms() {
-    const { controls, world: w } = this.g,
-      s = controls.chosen(),
-      box = $('#forms'),
-      show = !!s && s.type !== 'hero' && s.mode !== 'rout';
-    box.hidden = !show;
-    if (!show) return;
-    const now = s.forming > w.time ? s.next : s.form;
-    for (const [form, b] of this.forms) {
-      b.hidden = form === 'scattered' && s.type === 'gun';
-      b.classList.toggle('on', form === now);
-      b.setAttribute('aria-pressed', String(form === now));
-      b.style.setProperty(
-        '--k',
-        form === now && s.forming > w.time ? `${1 - (s.forming - w.time) / CHANGE}` : '1',
-      );
-    }
-    box.classList.toggle('busy', s.mode === 'fight' || s.mode === 'leave');
-    const c = $('#b-cycle');
-    c.hidden = s.type !== 'rider';
-    c.classList.toggle('on', s.cycle);
-    c.setAttribute('aria-pressed', String(s.cycle));
+    this.pad.draw();
   }
 
   // ---------- every frame ----------
@@ -209,6 +179,8 @@ export class Hud {
       const on = controls.sel.has(s.id);
       this.flag(c, s, at[0], at[1], on ? r * 1.2 : r, on ? RIM.on : RIM.plain);
     }
+    const turning = this.pad.turning();
+    if (turning) this.arrow(c, turning.x, turning.z, turning.dir, turning.sure);
     // The finger covers what is under it, so what it holds flies above it.
     const held = controls.carried;
     if (held) {
@@ -222,6 +194,31 @@ export class Hud {
         x = clamp(fx + aside, r + 6, W - r - 6);
       this.flag(c, held.s, x, y, r, RIM[held.does], held.does);
     }
+  }
+  /** A big arrow over the snow, from a squad the way it is to look. */
+  arrow(c: CanvasRenderingContext2D, x: number, z: number, dir: number, sure: boolean) {
+    const [fx, fz] = forward(dir),
+      [rx, rz] = rightOf(dir),
+      y = height(x, z) + 0.15,
+      pts = ARROW_SHAPE.map(([side, on]) =>
+        this.g.cam.screen(
+          x + rx * side + fx * on,
+          y,
+          z + rz * side + fz * on,
+          innerWidth,
+          innerHeight,
+        ),
+      );
+    if (pts.some((p) => !p)) return;
+    c.beginPath();
+    for (const p of pts) c.lineTo(p![0], p![1]);
+    c.closePath();
+    c.lineJoin = 'round';
+    c.lineWidth = 5;
+    c.strokeStyle = 'rgba(43,17,16,.85)';
+    c.stroke();
+    c.fillStyle = sure ? '#ffc94d' : '#fff3dd';
+    c.fill();
   }
   icon(
     c: CanvasRenderingContext2D,
@@ -311,5 +308,15 @@ export class Hud {
     $('#b-speed').textContent = `×${this.g.rate === 0.5 ? '½' : this.g.rate}`;
   }
 }
+/** To the side and ahead, on the snow. */
+const ARROW_SHAPE = [
+  [-0.26, 1.1],
+  [-0.26, 2.3],
+  [-0.75, 2.3],
+  [0, 3.4],
+  [0.75, 2.3],
+  [0.26, 2.3],
+  [0.26, 1.1],
+];
 /** The colour of a flag nobody holds up any more. */
 const LOW = ['#8e4a40', '#6a6189'];

@@ -58,9 +58,15 @@
         <p>Drag your squads into line. Theirs is hidden until you start.</p>
       </div>
       <div id="note" role="status"></div>
-      <div id="forms" hidden>
-        <button id="b-cycle" data-icon="cycle" aria-label="Charge again and again"></button>
+      <div id="pad" hidden>
+        <div id="tray">
+          <button id="p-skill" data-pad="skill" data-icon="cycle" aria-label="Ability"></button
+          ><button id="p-form" data-pad="form" aria-label="Formation"></button
+          ><button id="p-face" data-pad="face" data-icon="face" aria-label="Facing"></button>
+        </div>
       </div>
+      <div id="choices" hidden></div>
+      <div id="about" hidden></div>
       <div id="roster">
         <span id="who" hidden></span>
         <button id="clear" hidden aria-label="Clear the selection">✕</button>

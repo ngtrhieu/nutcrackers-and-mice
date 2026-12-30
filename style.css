@@ -399,51 +399,187 @@ body.placing #placing {
 body.placing :is(#b-pause, #b-speed) {
   display: none;
 }
-/* how the chosen squad stands */
-#forms {
-  right: 14px;
-  bottom: 136px;
+/* what the chosen squad can do, under the right thumb. It listens a little around the tray as well, so that a near miss stays off
+   the board */
+#pad {
+  --b: 60px;
+  right: 0;
+  bottom: 78px;
+  /* right of it there is room for the slices, and for a thumb that swipes that way */
+  padding: 16px 32px 8px 16px;
+  pointer-events: auto;
+  touch-action: none;
+}
+#tray {
   display: flex;
-  gap: 6px;
-  padding: 6px;
-  border-radius: 12px;
-  background: rgba(43, 17, 16, 0.8);
+  flex-direction: column;
+  gap: 9px;
+  padding: 9px;
+  border-radius: calc(var(--b) / 2 + 9px);
+  background: linear-gradient(rgba(74, 28, 24, 0.94), rgba(43, 17, 16, 0.94));
+  box-shadow:
+    inset 0 0 0 1.5px rgba(226, 172, 69, 0.6),
+    0 4px 16px rgba(20, 5, 5, 0.5);
 }
-#forms[hidden] {
-  display: none;
-}
-#forms button {
+#pad button {
   position: relative;
-  width: 52px;
-  height: 48px;
+  flex: none;
+  width: var(--b);
+  height: var(--b);
   display: grid;
   place-items: center;
-  border-radius: 8px;
+  border-radius: 50%;
   background: var(--cream);
   color: var(--ink);
+  box-shadow:
+    0 0 0 2.5px var(--deep),
+    0 3px 12px rgba(20, 5, 5, 0.5);
+  touch-action: none;
 }
-#forms svg {
-  width: 32px;
-  height: 32px;
+#pad button svg {
+  width: 60%;
+  height: 60%;
+  pointer-events: none;
 }
-#forms button.on {
+#pad #p-form {
   /* fills up while the squad is changing */
-  background: linear-gradient(90deg, var(--gold) calc(var(--k, 1) * 100%), #b9925a 0);
-  box-shadow: 0 0 0 2px var(--cream);
+  background: conic-gradient(var(--cream) calc(var(--k, 1) * 360deg), #b9925a 0);
 }
-#forms.busy button:not(#b-cycle, .on) {
-  opacity: 0.45;
+#pad #p-face svg {
+  transform: rotate(var(--turn, 0rad));
 }
-#forms #b-cycle {
-  margin-left: 8px;
-  border-radius: 24px;
+#pad #p-skill {
   color: #ffd98a;
   background: var(--deep);
-  box-shadow: inset 0 0 0 1.5px var(--gold);
+  box-shadow:
+    0 0 0 2.5px var(--gold),
+    0 3px 12px rgba(20, 5, 5, 0.5);
 }
-#forms #b-cycle.on {
+#pad #p-skill.on {
   color: var(--ink);
   background: var(--gold);
+}
+#pad button.busy svg {
+  opacity: 0.35;
+}
+#pad button.held {
+  box-shadow:
+    0 0 0 4px #ffc94d,
+    0 0 20px 4px rgba(255, 201, 77, 0.6);
+}
+/* the others make room */
+#pad.open button:not(.held) {
+  opacity: 0.2;
+}
+/* the pie around the held button */
+#choices {
+  left: 0;
+  top: 0;
+  z-index: 5;
+  animation: open 0.16s cubic-bezier(0.2, 1.2, 0.5, 1);
+}
+#choices svg {
+  position: absolute;
+  left: -130px;
+  top: -130px;
+  width: 260px;
+  height: 260px;
+  overflow: visible;
+  filter: drop-shadow(0 4px 9px rgba(20, 5, 5, 0.55));
+}
+.slice {
+  fill: #ffe9c2;
+}
+.slice .back {
+  fill: rgba(87, 23, 20, 0.96);
+  stroke: #e2ac45;
+  stroke-width: 1.5;
+}
+.slice .now {
+  fill: var(--gold);
+}
+.slice text {
+  font: 700 14px/1 var(--text);
+  text-anchor: middle;
+}
+.slice.pick {
+  fill: var(--ink);
+}
+.slice.pick .back {
+  fill: #ffc94d;
+}
+#choices.busy .slice > :not(.back) {
+  opacity: 0.4;
+}
+@keyframes open {
+  from {
+    scale: 0.4;
+    opacity: 0;
+  }
+}
+/* on the other side, away from the hand: what it is */
+#about {
+  left: 14px;
+  top: 14px;
+  z-index: 5;
+  width: 290px;
+  padding: 12px 16px 13px;
+  border-radius: 9px;
+  background: rgba(43, 17, 16, 0.92);
+  box-shadow: inset 0 0 0 1.5px rgba(226, 172, 69, 0.55);
+  animation: aside 0.18s ease-out;
+}
+@keyframes aside {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}
+#about h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 26px/1 var(--black);
+  color: #ffd98a;
+}
+#about h3 small {
+  margin-left: auto;
+  padding: 3px 9px;
+  border-radius: 10px;
+  background: var(--gold);
+  color: var(--ink);
+  font: 700 14px/1 var(--text);
+}
+#about p {
+  margin-top: 7px;
+  line-height: 1.22;
+}
+#about .why {
+  color: #ff9d86;
+  font-weight: 700;
+}
+#about dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  margin-top: 9px;
+  align-items: center;
+  color: #e9cfa8;
+}
+#about dd {
+  display: flex;
+  gap: 4px;
+}
+#about dd i {
+  width: 24px;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 243, 221, 0.2);
+}
+#about dd:is([data-n='1'], [data-n='2'], [data-n='3']) i:first-child,
+#about dd:is([data-n='2'], [data-n='3']) i:nth-child(2),
+#about dd[data-n='3'] i:nth-child(3) {
+  background: #ffc94d;
 }
 #tip {
   position: fixed;
@@ -722,7 +858,7 @@ body #clear {
   pointer-events: none;
 }
 /* the fan needs the room */
-body.fan :is(#note, #forms, #placing) {
+body.fan :is(#note, #pad, #placing) {
   visibility: hidden;
 }
 #clear {
@@ -786,9 +922,8 @@ body.fan :is(#note, #forms, #placing) {
   #note {
     bottom: 84px;
   }
-  #forms {
-    right: 8px;
-    bottom: 80px;
+  #pad {
+    bottom: 62px;
   }
   #title {
     gap: 18px;
@@ -837,6 +972,25 @@ body.fan :is(#note, #forms, #placing) {
   #tools {
     right: 8px;
     top: 8px;
+  }
+  #pad {
+    --b: min(52px, 14vh);
+    padding: 14px 32px 6px 14px;
+  }
+  #tray {
+    gap: 7px;
+    padding: 7px;
+    border-radius: calc(var(--b) / 2 + 7px);
+  }
+  #about {
+    left: 10px;
+    top: 10px;
+    width: 238px;
+    padding: 9px 13px 10px;
+    font-size: 16px;
+  }
+  #about h3 {
+    font-size: 23px;
   }
   #tools button {
     width: 36px;

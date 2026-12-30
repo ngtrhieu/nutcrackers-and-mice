@@ -3,6 +3,7 @@
 import type { Vec3 } from '../gfx/kit.ts';
 import type { Renderer } from '../gfx/renderer.ts';
 import { COUNT, MIDDLE, R, W, angleOf, forward, height, isHome } from '../sim/map.ts';
+import { beside } from '../sim/forms.ts';
 import type { Cell, Point, Side, Squad } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import type { Aim } from './stage.ts';
@@ -250,7 +251,7 @@ export class Field {
     for (const c of q.goal) this.hex(c, GOLD, on ? 0.75 : 0.28, 0.85, 0.005);
   }
   /** What letting go would do. */
-  plan({ id, plan, target }: Aim) {
+  plan({ id, plan, target, form, front }: Aim) {
     const w = this.s.world,
       q = w.byId.get(id),
       foe = w.byId.get(target),
@@ -277,6 +278,11 @@ export class Field {
       x += MIDDLE[c][0] / plan.cells.length;
       z += MIDDLE[c][1] / plan.cells.length;
     }
-    if (q.form !== 'scattered') this.arrow(x, z, angleOf(plan.dir), GOLD, 1);
+    if ((form ?? q.form) === 'scattered') return;
+    if (!front) return this.arrow(x, z, angleOf(plan.dir), GOLD, 1);
+    // What it will have in front of it. The arrow is drawn over everything, by hud.ts.
+    const ahead = new Set(plan.cells.flatMap((c) => [0, 5].map((k) => beside(c, plan.dir, k))));
+    for (const c of ahead)
+      if (c >= 0 && !plan.cells.includes(c)) this.hex(c, GOLD, 0.5, 0.92, 0.01);
   }
 }

@@ -3,6 +3,7 @@
 //      Hook the end of the drag round to say which way it should face.
 //   2. With a squad selected, a tap (or a right-click) does the obvious thing: go there, or attack.
 //   3. Dragging the ground slides the view.
+// The buttons at the right edge are in pad.ts.
 import { MIDDLE, cellAt, facing, height, nearest, turnTo } from '../sim/map.ts';
 import { BONUS } from '../sim/units.ts';
 import type { Game } from '../app/game.ts';
@@ -318,11 +319,28 @@ export class Controls {
     this.sound(why ? 'no' : 'take');
     this.g.hud.drawForms();
   }
+  /** Where the squad is going to stand: where it was sent, or where it is. */
+  bound(s: Squad): Cell {
+    return s.order?.kind === 'go' ? s.order.cell : s.cell;
+  }
+  /** The way it will look in the end. */
+  faces(s: Squad): Facing {
+    return (s.order?.kind === 'go' ? s.order.dir : null) ?? s.want;
+  }
+  /** Turns the squad, or says which way it should look once it is there. */
+  face(dir: Facing) {
+    const s = this.chosen();
+    if (!s) return;
+    const why = this.g.hud.pad.why('face', s) || this.w.go(s, this.bound(s), dir);
+    if (why) this.g.hud.note(why);
+    this.sound(why ? 'no' : 'take');
+    this.g.hud.drawForms();
+  }
   /** Riders only: whether they pull back after a charge, to charge again. */
-  cycle() {
+  cycle(again?: boolean) {
     const s = this.chosen();
     if (s?.type !== 'rider') return;
-    s.cycle = !s.cycle;
+    s.cycle = again ?? !s.cycle;
     this.sound('take');
     this.g.hud.note(s.cycle ? 'Charge, pull back, charge again' : 'Charge and stay in the fight');
     this.g.hud.drawForms();
@@ -354,7 +372,10 @@ export class Controls {
       if (s) this.g.hud.squads.pick(s.id);
     } else if (FORM_KEYS[k]) this.form(FORM_KEYS[k]);
     else if (k === 'KeyV') this.cycle();
-    else if (k === 'Space') {
+    else if (k === 'KeyQ' || k === 'KeyE') {
+      const s = this.chosen();
+      if (s) this.face(((this.faces(s) + (k === 'KeyQ' ? 1 : 5)) % 6) as Facing);
+    } else if (k === 'Space') {
       e.preventDefault();
       this.g.pause();
     } else if (k === 'Tab') {
@@ -409,6 +430,11 @@ export class Controls {
     if (dx || dz) c.slide(dx * v, dz * v);
     st.hover = hud.squads.focus;
 
+    if (hud.pad.held) {
+      hud.tip(null);
+      hud.pad.show();
+      return;
+    }
     const P = this.press,
       s = this.chosen();
     if (P) {

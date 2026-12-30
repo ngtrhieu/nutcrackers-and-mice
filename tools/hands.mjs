@@ -148,8 +148,15 @@ async function battle(touch) {
     E(
       `(() => { const r = document.querySelector('${q}').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
     );
-  await p.until(`document.querySelector('#forms').checkVisibility()`);
-  await tap(await button('[data-form=line]'));
+  await p.until(`document.querySelector('#pad').checkVisibility()`);
+  /** Holds a button at the right edge and swipes. */
+  const swipe = async (q, dx, dy) => {
+    const c = await button(q),
+      end = [c[0] + dx, c[1] + dy];
+    await drag(c, end);
+    return end;
+  };
+  await up(await swipe('#p-form', -60, 0));
   await is(
     'it can be put in a line, at once',
     `mine(1).form === 'line' && mine(1).cells.length === 2`,
@@ -201,6 +208,45 @@ async function battle(touch) {
     await M('mouseReleased', there, { button: 'right' });
   }
   await is('then the snow sends it', `mine(3).order?.kind === 'go' && on(3)`);
+
+  // The buttons at the right edge.
+  await rest();
+  await tap(await E('flag(2)'));
+  await p.until(`on(2) && document.querySelector('#pad').checkVisibility()`);
+  await sleep(500);
+  const form = await E('mine(2).next'),
+    // The arrow on the button points on the screen the way the squad will look.
+    points = (way) =>
+      `Math.abs(parseFloat(document.querySelector('#p-face').style.getPropertyValue('--turn')) - ${way}) < .8`;
+  let end = await swipe('#p-face', -45, 0);
+  await is('holding a button slows time', 'game.tempo.slow && game.tempo.factor === .1');
+  await is('and says on the left what it is', `document.querySelector('#about').checkVisibility()`);
+  await up(end);
+  await is('a swipe to the left turns the squad that way', points(-Math.PI / 2));
+  await is('and nothing stays open', `!document.querySelector('#about').checkVisibility()`);
+  await up(await swipe('#p-face', 0, -45));
+  await is('and one upwards away from you', points(0));
+  end = await button('#p-form');
+  await down(end);
+  await is(
+    'a held button opens three formations',
+    `document.querySelectorAll('#choices .slice').length === 3`,
+  );
+  await up(end);
+  await is(
+    'letting go without a swipe changes nothing',
+    `!game.hud.pad.held && mine(2).next === '${form}'`,
+  );
+  const gap = await E(
+    `(() => { const r = document.querySelector('#p-form').getBoundingClientRect(); return [r.left - 4, r.bottom + 3]; })()`,
+  );
+  await tap(gap);
+  await tap([gap[0], gap[1] - 60]);
+  await sleep(300);
+  check(
+    `${who} a touch beside a button sends nobody`,
+    !(await E('mine(2).order')) && (await E('on(2)')),
+  );
 
   // The view.
   await rest();
@@ -298,11 +344,11 @@ async function battle(touch) {
   await tap(await E('card(0)'));
   await is(
     'riders have a switch more',
-    `on(0) && document.querySelector('#b-cycle').checkVisibility()`,
+    `on(0) && document.querySelector('#p-skill').checkVisibility()`,
   );
-  await tap(await button('#b-cycle'));
+  await up(await swipe('#p-skill', -50, 30));
   await is('which turns off', 'mine(0).cycle === false');
-  await tap(await button('[data-form=scattered]'));
+  await up(await swipe('#p-form', -30, 45));
   await is(
     'changing formation takes a while',
     `mine(0).next === 'scattered' && mine(0).forming > W().time`,

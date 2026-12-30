@@ -136,6 +136,8 @@ fff....^........fff.........^^...hhh..........^^.
 ### Control
 
 - Real time. Time slows to a tenth while a squad or its card is held, and while the view is zoomed out for an overview, shown by the effect at the edges of the picture and not by a sign.
+- What a squad can do is at the right edge, under the thumb: its ability, its formation, the way it faces. One gesture for all: hold a button, which slows time, swipe towards what you want, let go. Letting go without a swipe does nothing. The buttons lie on a tray, and a touch on it never reaches the board. The choices are slices of a pie around the button, so that they don't look like more buttons.
+- Held for half a second, the left side explains what is being chosen. It is on the side where no hand is.
 - One squad at a time. No groups, no "all", no order to hold.
 - Every squad has a flag that can be tapped, and a card in the fan along the bottom, with its portrait and its icon.
 - Orders go to hexes. Every squad's path is drawn.
@@ -144,7 +146,7 @@ fff....^........fff.........^^...hhh..........^^.
 - Zoomed out it is an overview: no lines between the hexes on flat snow, no grain, simpler figures, round shadows. It has to be cheap to draw, and the change hard to notice.
 - Always sideways on a phone. Every screen fits, or scrolls. No phone keyboard.
 - Nothing on the screen says who is winning, and there is no help screen for now. The game itself comes first.
-- A finger hides much of the screen, so nothing that matters is shown only under it, and nothing has to be read during a hold.
+- A finger hides much of the screen, so nothing that matters is shown only under it, and nothing has to be read during a hold. The explanation on the left is there for who wants it.
 
 ### The enemy
 
@@ -264,7 +266,7 @@ Maximum: hero 100, swords 60, pikes 55, riders 50, shooters 40, cannons 35.
 ### Screen
 
 - Before the start the player drags squads around their zone. A button at the top starts the battle.
-- To choose which way a squad will face, hook the end of the drag round. Without a hook it faces the nearest enemy there, or the way it went.
+- To choose which way a squad faces, hold the button with the arrow and swipe that way. Its six slices are equally wide, like a map from above, so that a thumb finds each of them; the big arrow on the snow shows the way as it is seen on the board. A squad on its way will look there when it arrives. Hooking the end of a drag round works too. Without a hook it faces the nearest enemy there, or the way it went.
 - The minimap, sugar and building panels go, and the cards get the full width.
 - Three formation buttons appear when a squad is chosen.
 - While a squad is dragged, its hexes are outlined brightly and its flag floats above the finger, coloured by what it would do there.

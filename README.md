@@ -14,7 +14,7 @@ It runs in the browser on a phone, a tablet or a computer. Nothing to install.
 4. Squads fight and shoot by themselves at whoever is near. **To pull one out of a fight, send it somewhere else.** Away from the enemy it recovers, but never all the way.
 5. The chosen squad has **three ways to stand**. Compact is best in a close fight and easy to go around. Line has a wide front and turns slowly. Scattered is hard to shoot and weak in a close fight.
 
-With a mouse, the right button sends the chosen squad. Keys: `Space` stops the clock, `1` to `0` and `Tab` choose a squad, `Z` `X` `C` are the formations, `V` tells riders to charge again and again or stay in, `W` `A` `S` `D` slide the view.
+With a mouse, the right button sends the chosen squad. Keys: `Space` stops the clock, `1` to `0` and `Tab` choose a squad, `Z` `X` `C` are the formations, `Q` and `E` turn the squad, `V` tells riders to charge again and again or stay in, `W` `A` `S` `D` slide the view.
 
 ## What is in the box
 

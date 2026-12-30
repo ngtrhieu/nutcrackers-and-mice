@@ -4,7 +4,7 @@ import { MOTION } from '../gfx/figures.ts';
 import { LAMPS } from '../gfx/scenery.ts';
 import { rgb, type Vec3 } from '../gfx/kit.ts';
 import type { Mood, Renderer, Scene } from '../gfx/renderer.ts';
-import type { Happening, Side, Squad, UnitKey, Volley } from '../sim/types.ts';
+import type { Form, Happening, Side, Squad, UnitKey, Volley } from '../sim/types.ts';
 import type { Plan, World } from '../sim/world.ts';
 import { Field } from './field.ts';
 import { Troops, type Fig } from './troops.ts';
@@ -103,6 +103,10 @@ export interface Aim {
   id: number;
   plan: Plan | null;
   target: number;
+  /** The formation it would have, if that is what is being chosen. */
+  form?: Form;
+  /** It is about the way it looks. */
+  front?: boolean;
 }
 
 export class Stage {
