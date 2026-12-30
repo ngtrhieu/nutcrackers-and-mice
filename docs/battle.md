@@ -104,6 +104,7 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 - The bonus builds up to a maximum while the squad runs. The impact puts a debuff on the enemy squad.
 - Bracing against it takes about 2 seconds of standing still, facing the charge. Scattered can't brace.
 - Riders leave a fight more cheaply than infantry, so that they can hit, pull out and hit again.
+- That must not take many fingers: riders have an option to charge, pull back and charge again by themselves.
 
 ### Shooting
 
@@ -111,6 +112,9 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 - Range is counted in hexes.
 - A shot is aimed at a hex, not at a figure. Its damage is spread evenly over the enemies in that hex.
 - When a squad or its target is on several hexes, each hex picks a hex to shoot at.
+- Up to two thirds of the range a shot does its full damage. From there it falls off, to about 70% at the edge.
+- Shooters aim ahead, at the hex where a moving target will be. A squad that changes direction just after the volley can dodge it.
+- Cannons and catapults reach far and hit several hexes at once. They are good against a clump that stands still, and poor against a fast or a lone squad. Their damage over time is low.
 
 ### Control
 
@@ -175,10 +179,25 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 
 - The bonus is full after a run of 5 hexes, and fades within 8 seconds of the impact.
 
+### Charging again and again
+
+- An attack order to riders is a cycle: charge, fight until the bonus has faded, pull back 5 hexes on the side they came from, turn, and charge the same squad again. It goes on until the target breaks or the player orders something else.
+- A switch next to the formation buttons, for riders only, turns this off, and then they stay in. It is on at the start.
+- They stop and wait at the far end of the cycle when they are shaken. With no way out they stay and fight.
+
 ### Shooting
 
-- A shot lands on the hex it was aimed at, even if the target has left. So it is hard to hit a squad on the move, above all with cannons.
-- No friendly fire. Shooting at an enemy that is in a fight with a friend is allowed.
+| | Shooters | Cannons, catapults |
+| --- | --- | --- |
+| Range | 9 hexes | 16 hexes, and not nearer than 4 |
+| A volley | Every 4 s | Every 8 s |
+| Flies | 6 hexes a second | 5 hexes a second |
+| Hits | 1 hex | 7: the one aimed at, and half as hard the 6 around it |
+| Damage to a compact squad | 3% | 3% in the middle, 1.5% around it |
+
+- So a cannon does less than half of what shooters do to a lone squad, but it can hit seven, and it shakes them all.
+- Dodging comes from moving, and nobody has to do it by hand. At long range a rider covers more than a hex while the volley is in the air, infantry less than one. Riders that turn around in their cycle dodge without being told.
+- The hexes where a cannonball will land glow while it is in the air, for about 3 seconds at long range.
 - Shooters step back by themselves when enemies come close and there is room.
 
 ### Health
@@ -224,6 +243,11 @@ Maximum: hero 100, swords 60, pikes 55, riders 50, shooters 40, cannons 35.
 
 ### Waiting for a yes or no
 
+- **Friendly fire that depends on where the shooters stand.** Some shots fall short and some fly over: a third of a volley's damage goes to the hex just before the target and the hex just behind it, on the line of the shot, if a friend stands there. Over the heads of your own front line that hits your own men. From the side it doesn't.
+  - Shooters don't shoot by themselves when a friend would be hit. They look for another target, such as the squads behind the enemy's front.
+  - An order to attack that squad overrides this. While it is aimed, the friends who would be hit glow red.
+  - A cannonball hurts everybody in its seven hexes, friend or enemy, and works by the same two rules.
+  - Being hit by friends costs 10 morale for 10 seconds.
 - One balance bar at the top instead of two bars.
 
 ### Later, if the battle is fun
