@@ -243,6 +243,7 @@ async function battle(touch) {
     await is('and out again, up to an end', 'game.cam.want.dist === game.cam.furthest');
     await is('from where the view is straight', 'Math.abs(game.cam.turn(game.cam.now)) < .02');
     await is('and time runs slowly', 'game.tempo.slow && game.tempo.factor === .1');
+    await is('which the edges show as in a hold', 'game.loop.trance > .95');
   } else {
     await p.send('Input.dispatchMouseEvent', {
       type: 'mouseWheel',

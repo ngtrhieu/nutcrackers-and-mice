@@ -99,8 +99,7 @@ export class Loop {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches,
       slow = run && g.state === 'play' && w.started && !w.over && g.tempo.slow;
     if (still) g.stage.shake = 0;
-    // An overview is for looking at the edges too, so they darken less.
-    this.trance += ((slow ? (g.holding() ? 1 : 0.5) : 0) - this.trance) * (1 - Math.exp(-dt * 9));
+    this.trance += ((slow ? 1 : 0) - this.trance) * (1 - Math.exp(-dt * 9));
     if (this.trance < 0.004) this.trance = 0;
     g.cam.lean = still ? 0 : this.trance * 0.05 * (1 - g.cam.overview); // short, or the hexes would slide away under the finger
     g.stage.update(dt, rate);
