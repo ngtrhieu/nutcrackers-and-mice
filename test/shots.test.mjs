@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NEAR } from '../src/sim/map.ts';
-import { falloff, line } from '../src/sim/volley.ts';
+import { GROUND, NEAR, far } from '../src/sim/map.ts';
+import { cover, falloff, line } from '../src/sim/volley.ts';
 import { at, run, world } from './help.mjs';
 
 const FROM = at(2, 15),
@@ -73,4 +73,25 @@ test('nobody shoots on the march or in a fight', () => {
   const w = world([0, 'shot', FROM], [1, 'gun', TO], [1, 'guard', NEAR[FROM][3], { dir: 0 }]);
   const e = run(w, 12);
   assert.equal(e.filter((x) => x.k === 'volley' && x.side === 0).length, 0);
+});
+test('what a squad covers is counted in hexes, from each of its own', () => {
+  const w = world([0, 'shot', at(0, 0)], [0, 'gun', at(4, 0)]),
+    [s, gun] = w.squads,
+    all = cover(s);
+  // Everything up to 6 hexes away, but for its own hex and those next to it.
+  assert.equal(all.length, 3 * 6 * 7 + 1 - 7);
+  assert.ok(all.every((c) => far(c, s.cell) > 1 && far(c, s.cell) <= 6));
+  const cells = [s.cell, NEAR[s.cell][1]],
+    wide = cover(s, cells);
+  assert.ok(wide.length > all.length, 'a line covers more');
+  assert.ok(all.every((c) => wide.includes(c)));
+  assert.ok(wide.every((c) => cells.some((f) => far(c, f) <= 6 && far(c, f) > 1)));
+  assert.ok(
+    cover(gun).every((c) => far(c, gun.cell) > 4),
+    'a cannon has a blind spot',
+  );
+  GROUND[s.cell] = 'hill';
+  assert.equal(cover(s).length, 3 * 7 * 8 + 1 - 7, 'a hex further from a hill');
+  GROUND[s.cell] = 'snow';
+  assert.deepEqual(cover(world([0, 'guard', at(0, 0)]).squads[0]), []);
 });

@@ -282,15 +282,31 @@ export const SCENERY: Record<string, (b: Builder) => void> = {
     b.ball(0, 0, 0.09, 0.026, '#ff8a2c', MAT.bulb, 0, 6);
   },
   // ---------- drawn on top ----------
-  halo(b: Builder) {
-    const n = 40;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU,
-        c = ((i + 1) / n) * TAU,
-        q = (t: number, r: number): Vec3 => [Math.cos(t) * r, 0, Math.sin(t) * r];
-      b.quad(q(a, 0.9), q(c, 0.9), q(c, 1), q(a, 1), W, MAT.over, 1);
-      b.quad(q(a, 0.55), q(c, 0.55), q(c, 0.9), q(a, 0.9), W, MAT.over, [0, 0, 0.35, 0.35]);
-    }
+  /** One side of a hex, seen from its middle outwards, with a faint glow on the inside: the edge of what a squad can shoot at.
+   * The ends lie over those of its neighbours. */
+  edge(b: Builder) {
+    const t = 0.075,
+      q = (s: number, wide: number, z: number): Vec3 => [s * wide, 0, z],
+      near = R / 2 - t * 0.6,
+      deep = R / 2 - 0.29;
+    b.quad(
+      q(-1, R / 2 + t, -t),
+      q(1, R / 2 + t, -t),
+      q(1, R / 2 + t, t),
+      q(-1, R / 2 + t, t),
+      W,
+      MAT.over,
+      1,
+    );
+    b.quad(
+      q(-1, deep, -0.5),
+      q(1, deep, -0.5),
+      q(1, near, -t),
+      q(-1, near, -t),
+      W,
+      MAT.over,
+      [0, 0, 0.22, 0.22],
+    );
   },
   arrow(b: Builder) {
     b.quad([-0.5, 0, -0.35], [0, 0, 0.1], [0, 0, 0.45], [-0.5, 0, 0], W, MAT.over, 1);

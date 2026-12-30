@@ -6,8 +6,9 @@ import { PACE, Tempo } from '../src/app/tempo.ts';
 import { Builder } from '../src/gfx/kit.ts';
 import { FIGURES } from '../src/gfx/figures.ts';
 import { project } from '../src/gfx/renderer.ts';
-import { HALF_W } from '../src/sim/map.ts';
+import { HALF_W, MIDDLE, height } from '../src/sim/map.ts';
 import { Troops } from '../src/view/troops.ts';
+import { Field } from '../src/view/field.ts';
 import { at, world } from './help.mjs';
 
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) < by, `${what}: ${a}, not ${b}`);
@@ -154,4 +155,29 @@ test('a squad that turns goes straight to its new places, and only as far as it 
     assert.ok(most < 0.12, `${form} to ${dir}: nobody jumps, ${most}`);
     assert.ok(Math.max(...went(start)) < far, `${form} to ${dir}: ${Math.max(...went(start))}`);
   }
+});
+test('what is laid on the snow leans the way the ground does', () => {
+  const field = new Field(),
+    laid = [];
+  field.s = { gfx: { put: (...a) => laid.push(a) } };
+  let steep = 0;
+  for (let c = 0; c < MIDDLE.length; c++) {
+    const [x, z] = MIDDLE[c],
+      d = 0.4,
+      slope = [
+        (height(x + d, z) - height(x - d, z)) / (2 * d),
+        (height(x, z + d) - height(x, z - d)) / (2 * d),
+      ];
+    if (Math.hypot(...slope) < 0.1) continue;
+    steep++;
+    for (const turn of [0, 1, 4]) {
+      field.lay('edge', x, z, turn, 1, d, [1, 1, 1], 1);
+      const [qx, qy, qz, qw] = laid.at(-1).slice(5, 9),
+        // The way up, turned by it.
+        up = [2 * (qx * qy - qw * qz), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz + qw * qx)];
+      near(-up[0] / up[1], slope[0], 0.01, 'to the side');
+      near(-up[2] / up[1], slope[1], 0.01, 'to the front');
+    }
+  }
+  assert.ok(steep > 5, 'there are slopes on the map');
 });

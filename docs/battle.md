@@ -126,6 +126,7 @@ fff....^........fff.........^^...hhh..........^^.
 
 - Everything flies in an arc, over friends and enemies, like bows in Total War. Nothing shoots straight, so nobody needs a clear line.
 - Range is counted in hexes.
+- The range of the chosen squad is shown as the edge around the hexes it can really hit, not as a circle: from each of its own hexes, a hex further from a hill, and without the blind spot of a cannon. While a squad is dragged or a formation is being chosen, it shows the range from there.
 - A shot is aimed at a hex, not at a figure. Its damage is spread evenly over the enemies in that hex.
 - When a squad or its target is on several hexes, each hex picks a hex to shoot at.
 - Up to two thirds of the range a shot does its full damage. From there it falls off, to about 70% at the edge.

@@ -2,8 +2,9 @@
 // Like the rest of the view, it never changes the battle.
 import type { Vec3 } from '../gfx/kit.ts';
 import type { Renderer } from '../gfx/renderer.ts';
-import { COUNT, MIDDLE, R, W, angleOf, forward, height, isHome } from '../sim/map.ts';
+import { COUNT, MIDDLE, NEAR, R, W, angleOf, forward, height, isHome } from '../sim/map.ts';
 import { beside } from '../sim/forms.ts';
+import { cover } from '../sim/volley.ts';
 import type { Cell, Point, Side, Squad } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import type { Aim } from './stage.ts';
@@ -23,6 +24,7 @@ export interface Sight {
 
 export const GOLD: Vec3 = [1, 0.72, 0.25],
   RED: Vec3 = [1, 0.26, 0.16],
+  RANGE: Vec3 = [1, 0.85, 0.6],
   /** What lies in front of a squad. */
   AHEAD: Vec3 = [1, 0.3, 0.02];
 const TEAM: Vec3[] = [
@@ -56,15 +58,27 @@ export function soften(pts: Point[]): Point[] {
 export class Field {
   /** How strong each hex is marked under a squad, so that marks fade over and don't jump. */
   glow: Map<string, number>;
+  /** The sides of hexes around what the chosen squad can shoot at, each as its hex times six and its direction, and how strong
+   * those are that are drawn. */
+  edge: Set<number>;
+  rim: Map<number, number>;
+  /** Which squad and which hexes that is for. */
+  shooter: string;
   last: number;
   s!: Sight;
 
   constructor() {
     this.glow = new Map();
+    this.edge = new Set();
+    this.rim = new Map();
+    this.shooter = '';
     this.last = 0;
   }
   open() {
     this.glow.clear();
+    this.edge.clear();
+    this.rim.clear();
+    this.shooter = '';
   }
 
   draw(s: Sight) {
@@ -113,23 +127,48 @@ export class Field {
       this.arrow(t.x + fx * out, t.z + fz * out, t.dir, on ? GOLD : TEAM[q.side], on ? 0.95 : 0.5);
     }
     for (const q of w.mine(s.you)) this.path(q, s.select.has(q.id));
-    for (const id of s.select) {
-      const q = w.byId.get(id),
-        t = s.troops.by.get(id);
-      if (q?.u.shoots && t)
-        s.gfx.stand(
-          'halo',
-          t.x,
-          height(t.x, t.z) + LIFT,
-          t.z,
-          0,
-          (q.u.shoots.range + 0.5) * W,
-          0,
-          [1, 0.85, 0.6],
-          0.22,
-        );
-    }
+    this.range(ease);
     if (s.aim) this.plan(s.aim);
+  }
+
+  // ---------- how far it shoots ----------
+  /** The edge around every hex the chosen squad can hit, from where it stands or from where the player is about to send it. */
+  range(ease: number) {
+    const { world: w, aim, troops } = this.s,
+      q = w.byId.get([...this.s.select][0] ?? 0),
+      t = q && troops.by.get(q.id),
+      from =
+        !q?.u.shoots || !t || q.mode === 'rout'
+          ? []
+          : (aim?.id === q.id && aim.plan?.cells) || (t.gone < 1 ? t.cells : q.cells),
+      key = `${q?.id} ${from}`;
+    if (key !== this.shooter) {
+      this.shooter = key;
+      const inside = new Set(from.length ? cover(q!, from) : []);
+      // Right next to them they fight by hand. Only the blind spot of a cannon is worth showing.
+      if (inside.size && q!.u.shoots!.least < 2)
+        for (const c of from) for (const n of [c, ...NEAR[c]]) inside.add(n);
+      inside.delete(-1);
+      this.edge.clear();
+      for (const c of inside)
+        NEAR[c].forEach((n, k) => {
+          if (!inside.has(n)) this.edge.add(c * 6 + k);
+        });
+    }
+    // From hex to hex it fades over, like the marks under the squads.
+    for (const e of this.edge) if (!this.rim.has(e)) this.rim.set(e, 0);
+    for (const [e, v] of this.rim) {
+      const n = v + ((this.edge.has(e) ? 1 : 0) - v) * ease;
+      if (n < 0.01 && !this.edge.has(e)) {
+        this.rim.delete(e);
+        continue;
+      }
+      this.rim.set(e, n);
+      const [x, z] = MIDDLE[Math.floor(e / 6)],
+        a = (((e % 6) + 0.5) * Math.PI) / 3,
+        [fx, fz] = forward(a);
+      this.lay('edge', x + (fx * W) / 2, z + (fz * W) / 2, a, 1, R * 0.5, RANGE, n * 0.9, 0.02);
+    }
   }
 
   // ---------- laying things on the snow ----------
@@ -167,7 +206,7 @@ export class Field {
       lean = Math.atan(l) / 2,
       k = l ? Math.sin(lean) / l : 0,
       // The way up leans against the slope; its axis lies in the ground, across it.
-      [tx, tz, tw] = [sz * k, -sx * k, Math.cos(lean)],
+      [tx, tz, tw] = [-sz * k, sx * k, Math.cos(lean)],
       [cy, sy] = [Math.cos(turn / 2), Math.sin(turn / 2)];
     this.s.gfx.put(
       mesh,

@@ -1,6 +1,6 @@
 // Shooting. Everything flies in an arc, over everybody's heads, and is aimed at a hex.
 import { struck } from './fight.ts';
-import { GROUND, MIDDLE, NEAR, far, toward, turnTo } from './map.ts';
+import { COUNT, GROUND, MIDDLE, NEAR, far, toward, turnTo } from './map.ts';
 import { EFFECT, FIT, affect } from './morale.ts';
 import type { World } from './world.ts';
 import type { Cell, Squad, Volley } from './types.ts';
@@ -21,6 +21,19 @@ export function falloff(distance: number, range: number) {
 /** How far this squad shoots at somebody in that hex: one hex further from a hill. */
 export const range = (s: Squad, from: Cell, to: Cell) =>
   s.u.shoots!.range + (GROUND[from] === 'hill' && GROUND[to] !== 'hill' ? 1 : 0);
+
+/** It can shoot from this hex at that one: not too far, and not too near. */
+const reaches = (s: Squad, from: Cell, to: Cell) => {
+  const d = far(from, to);
+  return d <= range(s, from, to) && d > s.u.shoots!.least;
+};
+/** Every hex the squad can hit from these ones. One of its hexes has to reach it. */
+export function cover(s: Squad, from = s.cells): Cell[] {
+  const all: Cell[] = [];
+  if (s.u.shoots)
+    for (let c = 0; c < COUNT; c++) if (from.some((f) => reaches(s, f, c))) all.push(c);
+  return all;
+}
 
 /** The hexes just before and just behind the one that is shot at, on the line of the shot. */
 export function line(from: Cell, to: Cell): Cell[] {
@@ -53,8 +66,8 @@ function choose(w: World, s: Squad, from: Cell): Aim | null {
   for (const q of w.squads) {
     if (q.side === s.side || q.mode === 'rout') continue;
     for (const c of q.cells) {
+      if (!reaches(s, from, c)) continue;
       const d = far(from, c);
-      if (d > range(s, from, c) || d <= gun.least) continue;
       let v = q.id === want ? 1000 : 0;
       if (gun.wide) {
         // The more of them in and around the hex, the better. Those who move will be gone.
