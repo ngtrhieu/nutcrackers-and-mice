@@ -281,6 +281,7 @@ Maximum: hero 100, swords 60, pikes 55, riders 50, shooters 40, cannons 35.
 - Three formation buttons appear when a squad is chosen.
 - The way to an attack is red, any other way is gold. For shooters the way ends where they reach, and a dashed line goes on from there to the target.
 - Squads turn before they set off, and finish a step before they turn round, so that nobody walks sideways. Only a squad that is pulled back a step or two from the enemy walks backwards. (A squad that gets out of a fight or runs doesn't wait.)
+- Round a corner a squad keeps its shape, scattered ones too: the figures inside the bend wait, those outside hurry.
 - On the last three hexes a squad takes up the front it is to have there, and every figure walks straight to its own place. It doesn't arrive first and wheel around then. A move of up to three hexes needs no turning before it either.
 - A squad looks at every hex whether the place it is going to is still free, and otherwise goes to another one from there. A figure is never drawn moving much faster than it can run.
 - While a squad is dragged, its hexes are outlined brightly and its flag floats above the finger, coloured by what it would do there.

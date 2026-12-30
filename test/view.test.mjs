@@ -6,7 +6,7 @@ import { PACE, Tempo } from '../src/app/tempo.ts';
 import { Builder } from '../src/gfx/kit.ts';
 import { FIGURES } from '../src/gfx/figures.ts';
 import { project } from '../src/gfx/renderer.ts';
-import { HALF_W, MIDDLE, height, turnTo } from '../src/sim/map.ts';
+import { GROUND, HALF_W, MIDDLE, W, height, turnTo } from '../src/sim/map.ts';
 import { arriving } from '../src/sim/march.ts';
 import { Troops } from '../src/view/troops.ts';
 import { Field } from '../src/view/field.ts';
@@ -178,7 +178,7 @@ const drawn = (form, dir = 0) => {
       return Math.max(0, ...went(old));
     };
   for (let i = 0; i < 20; i++) frame();
-  return { w, s, spots, went, frame };
+  return { w: Object.assign(w, { troops }), s, spots, went, frame };
 };
 test('at the end of a march every figure walks straight to its own place, and looks where it walks', () => {
   for (const form of ['compact', 'line', 'scattered'])
@@ -216,6 +216,76 @@ test('at the end of a march every figure walks straight to its own place, and lo
           }
         }
       }
+});
+test('round a corner a squad keeps its shape: nobody crowds at the apex, the inside waits and the outside hurries', () => {
+  const wall = [];
+  for (let row = -3; row <= 20; row++) wall.push(at(row, 18));
+  for (const c of wall) GROUND[c] = 'cliff';
+  try {
+    for (const form of ['compact', 'line', 'scattered']) {
+      const { w, s, frame } = drawn(form, 3),
+        figs = [...w.troops.by.get(s.id).figs],
+        pace = s.u.speed * W,
+        spread = () => figs.map((a) => figs.map((b) => Math.hypot(a.x - b.x, a.z - b.z)));
+      // Up along the wall, round its end and down again on the other side.
+      w.go(s, at(5, 21), 3);
+      let shape = null,
+        slow = 9,
+        fast = 0,
+        turned = 0;
+      for (let i = 0; i < 1400 && !(shape && arriving(s)); i++) {
+        const old = figs.map((f) => [f.x, f.z]),
+          dir = w.troops.by.get(s.id).dir;
+        frame();
+        // They have fallen in after two seconds.
+        if (s.trail.length < 2 || i < 80) continue;
+        const now = spread();
+        shape ??= now;
+        turned += Math.abs(turnTo(dir, w.troops.by.get(s.id).dir));
+        now.forEach((l, a) =>
+          l.forEach((d, b) =>
+            assert.ok(Math.abs(d - shape[a][b]) < 0.2, `${form}: ${d}, not ${shape[a][b]}`),
+          ),
+        );
+        const d = Math.hypot(s.x - s.px, s.z - s.pz) || 1;
+        figs.forEach((f, k) => {
+          const on =
+            ((f.x - old[k][0]) * (s.x - s.px) + (f.z - old[k][1]) * (s.z - s.pz)) / d / 0.05 / pace;
+          slow = Math.min(slow, on);
+          fast = Math.max(fast, on);
+        });
+      }
+      assert.ok(turned > 2, `${form}: it did go round, ${turned}`);
+      assert.ok(
+        slow < 0.5 && slow > -0.3,
+        `${form}: the inside waits, and doesn’t go back: ${slow}`,
+      );
+      assert.ok(fast > 1.4 && fast < 2.6, `${form}: the outside hurries, and doesn’t fly: ${fast}`);
+    }
+  } finally {
+    for (const c of wall) GROUND[c] = 'snow';
+  }
+});
+test('through a gap a line closes up while it walks, and opens again behind it', () => {
+  const wall = [];
+  for (let col = 5; col <= 24; col++) if (col !== 15) wall.push(at(-2, col), at(-3, col));
+  for (const c of wall) GROUND[c] = 'cliff';
+  try {
+    const { w, s, frame } = drawn('line', 3),
+      most = s.u.speed * W * 3.2 * 0.05;
+    w.go(s, at(-9, 15), 3);
+    let least = 9;
+    for (let i = 0; i < 700; i++) {
+      const d = frame();
+      least = Math.min(least, s.cells.length);
+      assert.ok(d < most, `a figure went ${d} in one step`);
+    }
+    assert.equal(least, 1);
+    assert.equal(s.cells.length, 2);
+    assert.equal(s.cell, at(-9, 15));
+  } finally {
+    for (const c of wall) GROUND[c] = 'snow';
+  }
 });
 test('while a squad changes formation its figures walk there together, and are there when it is done', () => {
   for (const [from, to] of [

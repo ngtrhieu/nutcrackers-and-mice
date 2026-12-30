@@ -33,6 +33,8 @@ export interface Troop {
   x: number;
   z: number;
   dir: number;
+  /** How far from its middle the outermost figure is. */
+  wide: number;
   /** While it stands: the formation, the way it looks and the hexes that its figures have their places for, or are going to. */
   plan: string;
   /** When they set off for those places, and when they have to be there, by the clock of the battle. */
@@ -49,6 +51,8 @@ export interface Troop {
 const X = Math.random,
   lerp = (a: number, b: number, t: number) => a + (b - a) * t,
   clamp = (v: number) => Math.min(1, Math.max(0, v)),
+  /** Seconds to fall in with the others on the march. */
+  FALLS_IN = 1.5,
   /** Seconds between two blows of a figure. */
   BEAT = 1.1;
 
@@ -74,8 +78,26 @@ export class Troops {
   }
   /** Where figure `i` of `n` belongs, from the middle of the squad, or of its first hex if it is scattered. The front rank is
    * filled first. */
-  slot(s: Squad, form: Form, cells: Cell[], i: number, n: number, dir: number): Point {
+  slot(
+    s: Squad,
+    form: Form,
+    cells: Cell[],
+    i: number,
+    n: number,
+    dir: number,
+    walks = false,
+  ): Point {
     const R = RANKS[s.type];
+    // On the march a scattered squad keeps one loose shape too, or everybody would dart from hex to hex: a clump ahead and two
+    // behind it, as far apart as the hexes are.
+    if (form === 'scattered' && walks) {
+      const k = Math.floor(i / 3),
+        [fx, fz] = forward(dir + ((i % 3) * Math.PI * 2) / 3),
+        [ax, az] = forward(dir + (i % 3) * 0.7 + k * 1.75),
+        far = W / Math.sqrt(3),
+        r = (n > 3 ? 0.5 : 0) * (0.8 + ((i * 7) % 5) * 0.08);
+      return [fx * far + ax * r, fz * far + az * r];
+    }
     if (form === 'scattered' && s.mode !== 'rout') {
       const c = cells[i % cells.length],
         k = Math.floor(i / cells.length),
@@ -146,6 +168,7 @@ export class Troops {
           x,
           z,
           dir: s.face,
+          wide: 1,
           plan: '',
           t0: 0,
           t1: 0,
@@ -161,7 +184,11 @@ export class Troops {
       const carried = !w.started;
       t.x = x;
       t.z = z;
-      t.dir += turnTo(t.dir, s.face) * (carried ? 1 : 1 - Math.exp(-go * 9));
+      // Round a corner the shape turns as a whole: the outer ones hurry, the inner ones wait. It turns no faster than that, or the
+      // inner ones would have to go backwards.
+      const by = turnTo(t.dir, s.face) * (carried ? 1 : 1 - Math.exp(-go * 9)),
+        most = s.into === null || s.mode === 'rout' ? Infinity : ((s.u.speed * W) / t.wide) * go;
+      t.dir += Math.max(-most, Math.min(most, by));
       while (t.figs.length > n) {
         // Whoever falls stood near the enemy.
         const f = foe
@@ -191,9 +218,10 @@ export class Troops {
             ? MIDDLE[s.cell]
             : [x - s.off[0], z - s.off[1]],
         [ox, oz] = stands || end ? w.offset(s, cells) : s.off,
-        [cx, cz] = form === 'scattered' ? base : [base[0] + ox, base[1] + oz];
+        walking = !stands && !end && s.mode !== 'rout',
+        [cx, cz] = form === 'scattered' && !walking ? base : [base[0] + ox, base[1] + oz];
       while (t.figs.length < n) {
-        const [a, b] = this.slot(s, form, cells, t.figs.length, n, look);
+        const [a, b] = this.slot(s, form, cells, t.figs.length, n, look, walking);
         t.figs.push({
           x: cx + a,
           z: cz + b,
@@ -209,19 +237,28 @@ export class Troops {
           from: [0, 0],
         });
       }
+      t.wide = 0.3;
       const places = t.figs.map((_, i): Point => {
-        const [a, b] = this.slot(s, form, cells, i, n, look);
+        const [a, b] = this.slot(s, form, cells, i, n, look, walking);
+        t.wide = Math.max(t.wide, Math.hypot(a, b));
         return [cx + a, cz + b];
       });
       const turns = form === 'scattered' ? 0 : Math.abs(turnTo(s.face, angleOf(want))) / swing(s),
-        secs = Math.max(changing ? s.forming - w.time : 0, end ? end.left / speed(w, s) : 0, turns),
-        plan = stands || end ? [form, form === 'scattered' ? '' : want, ...cells].join() : '';
+        secs = walking
+          ? FALLS_IN
+          : Math.max(changing ? s.forming - w.time : 0, end ? end.left / speed(w, s) : 0, turns),
+        // Setting off, or squeezed through a gap, they fall in with the others while they walk.
+        plan = walking
+          ? `${form} walks ${form === 'line' && cells.length > 1}`
+          : stands || end
+            ? [form, form === 'scattered' ? '' : want, ...cells].join()
+            : '';
       if (plan !== t.plan) {
         t.plan = plan;
         t.old = s.cells;
         t.cells = cells;
         t.k = 0;
-        t.flows = !!end;
+        t.flows = !!end || walking;
         if (plan) this.arrange(t, places, base, w.time, secs);
       } else if (end) {
         // Woods and slopes may hold them up.
@@ -233,7 +270,7 @@ export class Troops {
         k = !plan || w.time >= t.t1 ? 1 : t.flows ? gone : gone * gone * (3 - 2 * gone);
       t.k = Math.max(t.k, k);
       // On its way the squad has the hexes that the rules say, until it is there.
-      t.gone = end ? 1 : t.k;
+      t.gone = end || walking ? 1 : t.k;
       // Ranks that fight close up, so that the front ones meet.
       let px = 0,
         pz = 0;
