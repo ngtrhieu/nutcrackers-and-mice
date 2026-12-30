@@ -113,7 +113,9 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 - A shot is aimed at a hex, not at a figure. Its damage is spread evenly over the enemies in that hex.
 - When a squad or its target is on several hexes, each hex picks a hex to shoot at.
 - Up to two thirds of the range a shot does its full damage. From there it falls off, to about 70% at the edge.
-- Shooters aim ahead, at the hex where a moving target will be. A squad that changes direction just after the volley can dodge it.
+- Shooters aim ahead, at the hex where a moving target will be.
+- Nobody should feel they have to dodge. The game never shows where a shot will land.
+- Shooters fire at targets nearby by themselves. Friends in the way don't stop them, but some of the shots spill onto friends.
 - Cannons and catapults reach far and hit several hexes at once. They are good against a clump that stands still, and poor against a fast or a lone squad. Their damage over time is low.
 
 ### Control
@@ -189,15 +191,20 @@ A Total War: Warhammer battle with toys, on a phone: two armies are laid out, th
 
 | | Shooters | Cannons, catapults |
 | --- | --- | --- |
-| Range | 9 hexes | 16 hexes, and not nearer than 4 |
+| Range | 6 hexes | 16 hexes, and not nearer than 4 |
 | A volley | Every 4 s | Every 8 s |
-| Flies | 6 hexes a second | 5 hexes a second |
+| Flies | 10 hexes a second | 5 hexes a second |
 | Hits | 1 hex | 7: the one aimed at, and half as hard the 6 around it |
 | Damage to a compact squad | 3% | 3% in the middle, 1.5% around it |
+| Aims by itself at | The nearest enemy | The hex with the most enemies in and around it |
+| Aims ahead | Yes | No, so squads on the move walk out of it |
 
+- The ranges keep the proportions of Total War: Warhammer, where handgunners reach 145, crossbows 160, mortars 380 and great cannons 450 (from player wikis): artillery reaches about two and a half times as far as shooters.
+- A volley of shooters hits its target if that is still within a hex of where it was aimed, so in practice it can't be dodged.
 - So a cannon does at best half of what shooters do to a lone squad, but it can hit seven squads at once, and it shakes them all.
-- Dodging comes from moving, and nobody has to do it by hand. At long range a rider covers more than a hex while the volley is in the air, infantry less than one. Riders that turn around in their cycle dodge without being told.
-- The hexes where a cannonball will land glow while it is in the air, for about 3 seconds at long range.
+- **Spilling.** A quarter of a volley's damage also goes to the hex just before the target and the hex just behind it, on the line of the shot, if a friend stands there. Shooting over your own front line costs it a little; shooting from the side doesn't. Friends around the place where a cannonball lands take a quarter of the damage too.
+- Being hit by friends doesn't cost morale, as shooters fire by themselves and the player may not have wanted it.
+- Between two targets that are about as near, shooters take the one where nothing spills. An order to attack a squad goes before all of this.
 - Shooters step back by themselves when enemies come close and there is room.
 
 ### Health
@@ -243,11 +250,6 @@ Maximum: hero 100, swords 60, pikes 55, riders 50, shooters 40, cannons 35.
 
 ### Waiting for a yes or no
 
-- **Friendly fire that depends on where the shooters stand.** Some shots fall short and some fly over: a third of a volley's damage goes to the hex just before the target and the hex just behind it, on the line of the shot, if a friend stands there. Over the heads of your own front line that hits your own men. From the side it doesn't.
-  - Shooters don't shoot by themselves when a friend would be hit. They look for another target, such as the squads behind the enemy's front.
-  - An order to attack that squad overrides this. While it is aimed, the friends who would be hit glow red.
-  - A cannonball hurts everybody in its seven hexes, friend or enemy, and works by the same two rules.
-  - Being hit by friends costs 10 morale for 10 seconds.
 - One balance bar at the top instead of two bars.
 
 ### Later, if the battle is fun
