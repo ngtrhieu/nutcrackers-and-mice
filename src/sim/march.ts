@@ -18,6 +18,7 @@ import {
   within,
 } from './map.ts';
 import { shaken } from './morale.ts';
+import { reaches } from './volley.ts';
 import { DT, type World } from './world.ts';
 import type { Cell, Facing, Point, Side, Squad } from './types.ts';
 
@@ -57,13 +58,15 @@ export const route = (w: World, s: Squad, cell: Cell) =>
 const aims = (t: Squad) => (t.mode === 'rout' && t.into !== null ? [t.into] : t.cells);
 /** Whether this squad can fight or shoot that one from a hex, and stay there. */
 function meets(w: World, s: Squad, t: Squad) {
-  const gun = s.u.shoots,
-    at = aims(t),
-    near = (c: Cell) => Math.min(...at.map((e) => far(c, e)));
+  const at = aims(t);
   return (c: Cell) =>
-    (gun ? near(c) <= gun.range && near(c) >= gun.least : near(c) === 1) &&
+    at.some((e) => (s.u.shoots ? reaches(s, c, e) : far(c, e) === 1)) &&
+    (s.u.shoots || !at.includes(c)) &&
     (c === (s.into ?? s.cell) || w.room(c, s));
 }
+/** Whether somebody is too near for this cannon. */
+const nigh = (s: Squad, t: Squad) =>
+  !!s.u.shoots && aims(t).every((e) => far(s.into ?? s.cell, e) < s.u.shoots!.least);
 /** To where this squad can fight or shoot that one. Empty if it is there already, null if there is no way. */
 export function reach(w: World, s: Squad, t: Squad): Cell[] | null {
   const here = s.into ?? s.cell,
@@ -83,6 +86,17 @@ export function reach(w: World, s: Squad, t: Squad): Cell[] | null {
   );
   const direct = end === undefined ? null : straight(here, end, ok, s.side);
   if (direct) return direct;
+  // Too near to shoot: of the hexes as many steps away, the one straight back.
+  const foe = aims(t)[0];
+  if (nigh(s, t) && foe !== here) {
+    const away = toward(foe, here);
+    return course(
+      w,
+      s,
+      there,
+      (c) => Math.round(Math.abs(turnTo(away, toward(foe, c))) * 1e4) / 1e6,
+    );
+  }
   return course(
     w,
     s,
@@ -308,6 +322,11 @@ function decide(w: World, s: Squad) {
       s.path = s.path.slice(0, first + 1);
     else follow(s, reach(w, s, t) ?? []);
     s.goal = [s.path.at(-1) ?? s.cell];
+    // A cannon that makes room between them rolls back with its muzzle to them.
+    s.backs =
+      nigh(s, t) &&
+      s.path.length > 0 &&
+      Math.abs(turnTo(toward(s.cell, t.cell), toward(s.cell, s.goal[0]))) > 2.2;
     if (!s.path.length) reshape(w, s);
     return;
   }
@@ -465,7 +484,7 @@ function aim(w: World, s: Squad): Facing {
     const end = s.path.at(-1) ?? s.into!;
     // A squad that is pulled back a little keeps its face to the enemy.
     if (s.backs) {
-      const t = w.threat(s, 5);
+      const t = (s.order?.kind === 'attack' && w.byId.get(s.order.target)) || w.threat(s, 5);
       return t ? lean(s, toward(s.cell, t.cell)) : s.want;
     }
     const there = arriving(s);

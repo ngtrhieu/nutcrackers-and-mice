@@ -197,6 +197,21 @@ async function battle(touch) {
   await is('over an enemy the flag turns red', `game.controls.carried.does === 'attack'`);
   await up(await E(foe));
   await is('and letting go attacks', `mine(3).order?.kind === 'attack'`);
+  // The same one, too near for a cannon.
+  await rest();
+  await E(
+    `var G = W().mine(0).findIndex((s) => s.u.shoots?.least), gun = mine(G), foe = W().mine(1)[1], stood = foe.cells;
+    W().place(foe, W().spot(foe, gun.cell - 49 * 3, 0), 0); game.cam.go({ x: gun.x, z: gun.z }, true);`,
+  );
+  await p.until('Math.abs(game.hud.badges.get(foe.id)?.[0] - flag(G)[0]) < 120');
+  await drag(await E('flag(G)'), await E(foe));
+  await is('a cannon aims at an enemy too near for it', 'game.stage.aim?.target === foe.id');
+  await up(await E(foe));
+  await is('and rolls back to shoot', 'gun.backs && gun.path.length > 0');
+  // Back again, or it would start fights here and nobody could turn or change formation.
+  await E(
+    'W().begin(gun); W().place(foe, stood, 0); for (const s of W().squads) { s.foe = 0; s.by.clear(); }',
+  );
   await rest();
   await tap(await E('flag(3)'));
   await is('a tap chooses', 'on(3)');

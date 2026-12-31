@@ -21,7 +21,6 @@ export function* stock(gfx: Renderer) {
   }
   const many: Record<string, number> = {
       edge: 700,
-      ban: 120,
       arrow: 80,
       flag: 12,
       pole: 12,
@@ -40,19 +39,7 @@ export function* stock(gfx: Renderer) {
       floor: 2600,
       ahead: 40,
     },
-    see = [
-      'edge',
-      'ban',
-      'arrow',
-      'dash',
-      'chevron',
-      'hex',
-      'floor',
-      'ahead',
-      'arc',
-      'point',
-      'streak',
-    ];
+    see = ['edge', 'arrow', 'dash', 'chevron', 'hex', 'floor', 'ahead', 'arc', 'point', 'streak'];
   for (const [name, fn] of Object.entries(SCENERY)) {
     gfx.mesh(name, make(fn), {
       max: many[name] ?? 8,

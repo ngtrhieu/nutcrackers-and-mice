@@ -25,7 +25,7 @@ export const range = (s: Squad, from: Cell, to: Cell) =>
   s.u.shoots!.range + (GROUND[from] === 'hill' && GROUND[to] !== 'hill' ? 1 : 0);
 
 /** It can shoot from this hex at that one: not too far, and not too near. */
-const reaches = (s: Squad, from: Cell, to: Cell) => {
+export const reaches = (s: Squad, from: Cell, to: Cell) => {
   const d = far(from, to);
   return d <= range(s, from, to) && d >= s.u.shoots!.least;
 };
