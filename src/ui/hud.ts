@@ -1,4 +1,5 @@
 // Everything printed over the battle: the flags above the squads, the buttons and the news.
+import { AGAIN } from '../sim/fight.ts';
 import { forward, height, rightOf } from '../sim/map.ts';
 import { shaken } from '../sim/morale.ts';
 import { SIDES, UNITS } from '../sim/units.ts';
@@ -282,6 +283,15 @@ export class Hud {
             ? LOW[s.side]
             : SIDES[s.side].color;
     c.fill();
+    // After a charge its colour comes back from the bottom up. When it is all there, the squad can charge again.
+    const wait = (s.ready - this.g.world.time) / AGAIN;
+    if (wait > 0 && !run && !does && s.side === this.g.you) {
+      c.save();
+      c.clip();
+      c.fillStyle = 'rgba(30,14,14,.5)';
+      c.fillRect(-r, -r, r * 2, r * 2.25 * wait);
+      c.restore();
+    }
     c.lineWidth = r * (rim === RIM.plain ? 0.14 : 0.22);
     c.strokeStyle = rim;
     c.stroke();

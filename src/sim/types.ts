@@ -126,9 +126,9 @@ export interface Squad extends Spot {
   floored: number;
   /** How many hexes it has run. */
   run: number;
-  /** Seconds of charging that it hasn't recovered from yet, and until when it is out of breath and can't charge. */
-  spent: number;
-  tired: number;
+  /** For how many seconds it has been charging, 0 if it isn't, and when it can charge again. */
+  rush: number;
+  ready: number;
   /** How strong its charge was, 0 to 1, and when it hit. */
   charge: number;
   chargeAt: number;

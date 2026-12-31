@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GROUND, NEAR, far } from '../src/sim/map.ts';
-import { LASTS, REST, charging } from '../src/sim/fight.ts';
+import { AGAIN, LASTS, charging } from '../src/sim/fight.ts';
 import { pace } from '../src/sim/march.ts';
 import { at, run, world } from './help.mjs';
 
@@ -258,33 +258,70 @@ test('whoever is knocked down can’t strike until they are up again', () => {
     assert.ok(loose.rider.after < 0.1);
   }
 });
-test('a charge is faster than a walk, but doesn’t last', () => {
-  // After somebody who always stays four hexes ahead.
+/** Goes for somebody who always stays four hexes ahead. For each step: the time, how fast it was, and how strong its charge. */
+const chase = (secs, each = () => {}) => {
   const ahead = (c) => [0, 1, 2, 3].reduce((n) => NEAR[n][3], c),
-    from = at(14, 15),
+    from = at(16, 15),
     w = world([0, 'guard', from, { dir: 3 }], [1, 'guard', ahead(from), { dir: 3 }]),
     [s, t] = w.squads,
-    fast = [];
+    all = [];
   w.attack(s, t.id);
-  let began = 0,
-    ended = 0;
-  for (let i = 0; i < 400; i++) {
+  while (w.time < secs) {
     w.place(t, [ahead(s.cell)], 3);
+    each(w, s);
     w.step();
-    const v = pace(w, s) / s.u.speed;
-    fast.push([w.time, v, charging(w, s)]);
-    if (!began && v > 1.4) began = w.time;
-    if (began && !ended && w.time < s.tired) ended = w.time;
+    all.push([w.time, pace(w, s) / s.u.speed, charging(w, s)]);
   }
-  assert.ok(began && ended, `${began} ${ended}`);
-  assert.ok(ended - began > LASTS - 1.5 && ended - began < LASTS + 0.5, `${ended - began}`);
-  assert.ok(Math.max(...fast.map((f) => f[1])) <= 1.5 + 1e-9);
-  // Then it walks, without any bonus, until it has its breath back.
-  for (const [time, v, power] of fast)
-    if (time > ended && time < ended + REST - 0.1)
-      assert.ok(v <= 1 && power === 0, `${time}: ${v}`);
-  assert.ok(
-    fast.some(([time, v]) => time > ended + REST && v > 1.4),
-    'and charges again',
-  );
+  return all;
+};
+test('a charge is a little faster than a walk, ends by itself, and has to wait before the next', () => {
+  const all = chase(26),
+    began = all.find((a) => a[1] > 1)[0],
+    ended = all.find((a) => a[0] > began && a[1] === 1)[0],
+    again = all.find((a) => a[0] > ended && a[1] > 1)[0];
+  assert.equal(Math.max(...all.map((a) => a[1])), 1.25);
+  assert.ok(Math.abs(ended - began - LASTS) < 0.2, `${ended - began}`);
+  assert.ok(Math.abs(again - ended - AGAIN) < 0.2, `${again - ended}`);
+  for (const [time, , power] of all) if (time >= ended && time < again) assert.equal(power, 0);
+});
+test('a charge that lands or is called off has to wait just the same', () => {
+  const w = world([0, 'guard', HERE, { dir: 0 }], [1, 'rider', at(7, 15), { dir: 3 }]),
+    [t, r] = w.squads,
+    hits = [];
+  w.attack(r, t.id);
+  while (w.time < 70 && !w.over && t.mode !== 'rout') {
+    w.step();
+    for (const e of w.events) if (e.k === 'impact' && e.id === r.id) hits.push(w.time);
+    if (hits.at(-1) === w.time) assert.ok(Math.abs(r.ready - w.time - AGAIN) < 1e-9);
+    w.events.length = 0;
+  }
+  assert.ok(hits.length >= 2);
+  hits.slice(1).forEach((time, i) => assert.ok(time - hits[i] > AGAIN, `${time - hits[i]}`));
+  let off = 0;
+  chase(4, (w, s) => {
+    if (off || w.time < 2) return;
+    assert.ok(s.rush > 0);
+    w.go(s, at(14, 20));
+    w.step();
+    off = s.ready - w.time;
+  });
+  assert.ok(Math.abs(off - AGAIN) < 0.1, `${off}`);
+});
+test('whoever flees is caught by somebody as fast as they are, if they charge', () => {
+  // They flee from right in front of it.
+  const w = world(
+      [0, 'guard', at(8, 15), { dir: 3 }],
+      [1, 'guard', at(6, 15), { dir: 3 }],
+      // Others, or the battle would be over at once.
+      ...[-20, -17, -14, -11].map((col) => [1, 'guard', at(-20, col)]),
+    ),
+    [s, t] = w.squads;
+  w.scare(t);
+  w.attack(s, t.id);
+  const e = run(w, 3);
+  assert.ok(t.mode === 'rout' && e.some((x) => x.k === 'strike' && x.id === s.id), 'caught');
+  assert.equal(s.rush, 0);
+  assert.ok(s.ready > w.time + AGAIN - 3, 'and that was the charge');
+  // From then on it keeps up and strikes again and again.
+  assert.ok(run(w, 9).filter((x) => x.k === 'strike' && x.id === s.id).length >= 4);
 });

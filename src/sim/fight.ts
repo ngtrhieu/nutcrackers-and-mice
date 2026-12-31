@@ -12,9 +12,9 @@ export const BRACED = 2,
   FULL = 5,
   /** Seconds until whoever a charge has knocked down is up again. */
   DOWN = 2,
-  /** Seconds a charge can last, and seconds to get one's breath back after that. */
-  LASTS = 5,
-  REST = 10;
+  /** Seconds a charge can last, and seconds from its end until the squad can charge again. */
+  LASTS = 8,
+  AGAIN = 15;
 const FADES = 8;
 
 /** Do these two stand next to each other? */
@@ -63,6 +63,7 @@ export function fights(w: World, s: Squad) {
   if (prey?.mode === 'rout' && !s.u.shoots && !s.leaving && !s.forming && !struck(w, s).length)
     if (w.apart(s, prey) <= 1) {
       s.foe = 0;
+      if (s.rush) spend(w, s);
       strike(w, s, [prey], 1);
       return;
     }
@@ -113,8 +114,10 @@ export function fights(w: World, s: Squad) {
   }
   const t: Squad = main;
   // Striking at somebody who runs holds nobody up.
-  if (t.mode === 'rout') s.foe = 0;
-  else if (s.foe !== t.id) {
+  if (t.mode === 'rout') {
+    s.foe = 0;
+    if (s.rush) spend(w, s);
+  } else if (s.foe !== t.id) {
     if (!s.foe) s.met = w.time;
     s.foe = t.id;
     collide(w, s, t);
@@ -160,30 +163,36 @@ export function charging(w: World, s: Squad): number {
   if (s.into === null || !s.u.impact || !rushes(w, s)) return 0;
   return Math.min(1, (s.run + s.step) / FULL);
 }
-/** On the last hexes before whoever it attacks, a squad runs, unless it is out of breath. */
+/** Is this squad charging? It begins on the last hexes before whoever it attacks, and goes on until it is over. */
 export function rushes(w: World, s: Squad) {
   if (s.order?.kind !== 'attack' || s.u.shoots || s.phase !== 'in' || s.mode === 'rout')
     return false;
-  if (w.time < s.tired) return false;
-  const t = w.byId.get(s.order.target);
-  return !!t && w.apart(s, t) <= 4;
+  if (w.time < s.ready) return false;
+  const t = w.byId.get(s.order.target),
+    d = t ? w.apart(s, t) : 0;
+  return !!t && (s.rush > 0 || (d > 1 && d <= 4));
 }
-/** Running takes breath. Whoever hasn't reached anybody when it is used up walks on, and what the charge was worth is gone. */
-export function breathe(w: World, s: Squad) {
-  if (s.into === null || !rushes(w, s)) {
-    s.spent = Math.max(0, s.spent - (DT * LASTS) / REST);
-    return;
+/** A charge has begun or goes on. It is over when it has caught somebody, has lasted long enough, or is called off. */
+export function rush(w: World, s: Squad) {
+  if (!rushes(w, s)) {
+    if (s.rush) spend(w, s);
+  } else if (s.rush || s.into !== null) {
+    s.rush += DT;
+    if (s.rush >= LASTS) spend(w, s);
   }
-  s.spent += DT;
-  if (s.spent < LASTS) return;
-  s.tired = w.time + REST;
-  s.run = 0;
+}
+/** However it ended, the next one has to wait. Until then the squad walks, and its run counts for nothing. */
+function spend(w: World, s: Squad) {
+  s.rush = s.run = 0;
+  s.ready = w.time + AGAIN;
 }
 /** The moment two squads meet, if one of them was running. */
 function collide(w: World, s: Squad, t: Squad) {
-  const power = Math.min(1, s.run / FULL);
+  const power = Math.min(1, s.run / FULL),
+    hits = power >= 0.35 && s.u.impact > 0;
   s.run = 0;
-  if (power < 0.35 || !s.u.impact) return;
+  if (hits || s.rush) spend(w, s);
+  if (!hits) return;
   const a = from(s, t),
     braced =
       a === 'front' &&
