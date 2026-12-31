@@ -2,6 +2,7 @@
 // the faster it goes, the harder that is. How hard depends on what it is: feet, hooves or wheels.
 import { forward, turnTo } from '../sim/map.ts';
 import type { Point, UnitKey } from '../sim/types.ts';
+import { CLEAR, out, rocks } from './rocks.ts';
 
 /** What moves. */
 export interface Walker {
@@ -86,7 +87,26 @@ export const GAITS: Record<UnitKey, Gait> = {
 };
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v)),
   /** Seconds at a time, so that it walks the same on a slow phone. */
-  STEP = 1 / 30;
+  STEP = 1 / 30,
+  /** So far from the rocks it begins to turn along them. */
+  SHY = 0.5;
+
+/** The way it wants to go, bent along the rocks beside it. */
+function beside(f: Walker, vx: number, vz: number): Point {
+  const want = Math.hypot(vx, vz);
+  for (const [x, z] of rocks(f.x, f.z)) {
+    const [nx, nz] = [f.x - x, f.z - z],
+      d = Math.hypot(nx, nz) || 1,
+      into = (vx * nx + vz * nz) / d,
+      k = clamp(1 - (d - CLEAR) / SHY);
+    if (into >= 0 || !k) continue;
+    vx -= (nx / d) * into * k;
+    vz -= (nz / d) * into * k;
+  }
+  // It doesn't get slower by that, or it would be left behind.
+  const k = Math.min(1.5, want / (Math.hypot(vx, vz) || 1));
+  return [vx * k, vz * k];
+}
 
 /** Turns towards this direction, for `dt` seconds. The turn itself has to get going and to end, too. */
 function swing(f: Walker, to: number, most: number, G: Gait, dt: number) {
@@ -129,8 +149,7 @@ export function steer(
       !backs &&
       (f.walks ? d > G.near * 0.35 || drift > pace * 0.15 : d > G.near || drift > pace * 0.3);
     // Along with its place, and a little faster if it is late.
-    const vx = vel[0] + ex * G.keen,
-      vz = vel[1] + ez * G.keen;
+    const [vx, vz] = beside(f, vel[0] + ex * G.keen, vel[1] + ez * G.keen);
     // It can only wait for a place that comes its way.
     const comes = how === 'waits' && vel[0] * ox + vel[1] * oz > 0;
     if (!f.walks || (comes && d < G.near * 2 && vx * ox + vz * oz < 0)) {
@@ -145,6 +164,7 @@ export function steer(
         f.x += (ex / d) * step;
         f.z += (ez / d) * step;
       }
+      [f.x, f.z] = out([f.x, f.z]);
       swing(f, own, G.turns, G, dt);
       continue;
     }
@@ -160,6 +180,7 @@ export function steer(
     const [fx, fz] = forward(f.dir);
     f.x += fx * f.v * dt;
     f.z += fz * f.v * dt;
+    [f.x, f.z] = out([f.x, f.z]);
   }
   f.going = Math.hypot(f.x - x0, f.z - z0) / secs;
 }

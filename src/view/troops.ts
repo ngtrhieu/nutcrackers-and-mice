@@ -7,6 +7,7 @@ import type { Cell, Form, Point, Squad, Volley } from '../sim/types.ts';
 import { targets } from '../sim/volley.ts';
 import { heads } from '../sim/ranks.ts';
 import { DT, type World } from '../sim/world.ts';
+import { out, round, squeeze } from './rocks.ts';
 import { GAITS, steer, type Walker } from './steer.ts';
 
 /** One figure. */
@@ -290,6 +291,8 @@ export class Troops {
         t.wide = Math.max(t.wide, Math.hypot(a, b));
         return [cx + a, cz + b];
       });
+      if (walking || s.mode === 'rout')
+        squeeze(places, [x, z], RANKS[s.type].gap * 0.8).forEach((p, i) => (places[i] = p));
       const turns = form === 'scattered' ? 0 : Math.abs(turnTo(s.face, angleOf(want))) / swing(s),
         secs = walking
           ? FALLS_IN
@@ -334,10 +337,10 @@ export class Troops {
       t.figs.forEach((f, i) => {
         // Into a new formation everybody goes straight to their place, and is there when they are there.
         const k = changing && !carried ? 1 : t.k,
-          at: Point = [
+          at = out([
             lerp(base[0] + f.from[0], places[i][0], k) + px,
             lerp(base[1] + f.from[1], places[i][1], k) + pz,
-          ],
+          ]),
           // Whoever shoots looks at whom they shoot at.
           mark = prey ?? (form === 'scattered' ? foe : undefined),
           own = mark ? Math.atan2(mark.x - f.x, mark.z - f.z) : t.dir;
@@ -358,17 +361,19 @@ export class Troops {
         f.at = at;
         // Whoever lies on the snow stays there, even if the others run. They get up first.
         if (lying(f, w.time) > 0.3) f.v = f.spin = f.going = 0;
-        else
+        else {
+          const to = round([f.x, f.z], at);
           steer(
             f,
-            at,
-            f.vel,
+            to,
+            to === at ? f.vel : [0, 0],
             own,
             pace,
             GAITS[s.type],
             go,
-            s.backs && s.into !== null ? 'backs' : walking ? 'waits' : '',
+            s.backs && s.into !== null ? 'backs' : walking && to === at ? 'waits' : '',
           );
+        }
       });
     }
   }

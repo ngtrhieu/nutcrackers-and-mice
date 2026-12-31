@@ -5,6 +5,7 @@ import {
   GROUND,
   MIDDLE,
   NEAR,
+  R,
   W,
   angleOf,
   facing,
@@ -129,7 +130,12 @@ export function lay(s: Squad, path: Cell[]) {
       n = j - i + 1;
     for (let k = i; k < j; k++) {
       const f = (k - i + 1) / n;
-      line.set(path[k], [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+      const [mx, mz] = MIDDLE[path[k]],
+        [dx, dz] = [a[0] + (b[0] - a[0]) * f - mx, a[1] + (b[1] - a[1]) * f - mz],
+        // From somewhere at the edge of its hex the line may run beside the others. It has to stay in them, or it could end up on the
+        // wrong side of a mountain.
+        q = Math.min(1, R / (Math.hypot(dx, dz) || 1));
+      line.set(path[k], [mx + dx * q, mz + dz * q]);
     }
     if (j < path.length - 1) bends.push(path[j]);
     from = path[j];
@@ -572,17 +578,53 @@ function meet(s: Squad, t: Squad): Facing {
 }
 
 // ---------- where it is drawn, and what it is doing ----------
+/** So far from the middle of a hex full of rocks a squad goes round it, if it can. Scattered ones need more room. */
+const ROUND = W * 1.35,
+  LOOSE = W * 1.75,
+  /** The middle of a line isn't in the middle of a hex. It never comes nearer than this, as it doesn't where it stands. */
+  BESIDE = W * 0.86;
+/** A place on the way, pushed aside by the rocks around this hex, `keep` away from each. All of them push at once, so that none counts
+ * more than another. */
+function aside(c: Cell, [x, z]: Point, keep: number): Point {
+  const all = new Set<Cell>();
+  for (const n of NEAR[c])
+    if (n >= 0) for (const m of NEAR[n]) if (m >= 0 && m !== c && GROUND[m] === 'cliff') all.add(m);
+  if (!all.size) return [x, z];
+  for (let n = 0; n < 2; n++) {
+    let [px, pz] = [0, 0];
+    for (const m of all) {
+      const [dx, dz] = [x - MIDDLE[m][0], z - MIDDLE[m][1]],
+        d = Math.hypot(dx, dz);
+      if (d >= keep || d < 1e-3) continue;
+      px += (dx / d) * (keep - d);
+      pz += (dz / d) * (keep - d);
+    }
+    x += px * 0.7;
+    z += pz * 0.7;
+  }
+  return [x, z];
+}
 /** It walks on straight lines, and round the bends between them: those are smoothed over a hex to each side. */
 export function settle(w: World, s: Squad) {
   const way = [...s.trail, s.cell, ...(s.into === null ? [] : [s.into, ...s.path.slice(0, 2)])],
     at = s.trail.length + s.step,
-    h = Math.min(1, at, way.length - 1 - at);
+    h = Math.min(1, at, way.length - 1 - at),
+    last = s.trail.length + (s.into === null ? 0 : 1) + s.path.length;
   const point = (t: number): Point => {
     const i = Math.min(way.length - 1, Math.max(0, Math.floor(t))),
       a = place(s, way[i]),
       b = place(s, way[Math.min(way.length - 1, i + 1)]),
       f = t - i;
-    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+    const p: Point = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f],
+      // It begins and ends in the middle of a hex.
+      k = Math.min(1, t, last - t);
+    if (k <= 0) return p;
+    const q = aside(
+      way[f < 0.5 ? i : Math.min(way.length - 1, i + 1)],
+      p,
+      s.form === 'scattered' ? LOOSE : ROUND,
+    );
+    return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
   };
   let x = 0,
     z = 0;
@@ -620,8 +662,13 @@ export function settle(w: World, s: Squad) {
       s.into === null ? 1 : Math.min(1, (s.u.speed * W * 0.5 * DT) / (Math.hypot(ox, oz) || 1));
   s.off = [s.off[0] + ox * slow, s.off[1] + oz * slow];
   // Never faster than it can run: a change of mind bends the way, it doesn't throw anybody across it.
-  const dx = x + s.off[0] - s.x,
-    dz = z + s.off[1] - s.z,
+  const [mx, mz] = aside(
+      s.into !== null && s.step > 0.5 ? s.into : s.cell,
+      [x + s.off[0], z + s.off[1]],
+      BESIDE,
+    ),
+    dx = mx - s.x,
+    dz = mz - s.z,
     d = Math.hypot(dx, dz),
     // A little faster than it walks, so that it can catch up.
     most = s.u.speed * W * RUNNING * 1.2 * DT;

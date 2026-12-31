@@ -6,7 +6,7 @@ import { PACE, Tempo } from '../src/app/tempo.ts';
 import { Builder } from '../src/gfx/kit.ts';
 import { FIGURES } from '../src/gfx/figures.ts';
 import { project } from '../src/gfx/renderer.ts';
-import { GROUND, HALF_W, MIDDLE, W, height, turnTo } from '../src/sim/map.ts';
+import { GROUND, HALF_W, MIDDLE, W, height, rng, turnTo } from '../src/sim/map.ts';
 import { arriving } from '../src/sim/march.ts';
 import { Troops, lying } from '../src/view/troops.ts';
 import { stick } from '../src/ui/compass.ts';
@@ -243,11 +243,20 @@ test('round a corner a squad keeps its shape: nobody crowds at the apex, the ins
         const now = spread();
         shape ??= now;
         turned += Math.abs(turnTo(dir, w.troops.by.get(s.id).dir));
+        // A scattered squad is wider than the room beside the wall: it closes up a little there, but nobody crowds.
+        const most = form === 'scattered' ? 1.2 : 0.2;
         now.forEach((l, a) =>
-          l.forEach((d, b) =>
-            assert.ok(Math.abs(d - shape[a][b]) < 0.2, `${form}: ${d}, not ${shape[a][b]}`),
-          ),
+          l.forEach((d, b) => {
+            assert.ok(Math.abs(d - shape[a][b]) < most, `${form}: ${d}, not ${shape[a][b]}`);
+            assert.ok(a === b || d > 0.2, `${form}: ${d} apart`);
+          }),
         );
+        for (const f of figs)
+          for (const c of wall)
+            assert.ok(
+              Math.hypot(f.x - MIDDLE[c][0], f.z - MIDDLE[c][1]) > 0.98,
+              `${form}: in the wall`,
+            );
         const d = Math.hypot(s.x - s.px, s.z - s.pz) || 1;
         figs.forEach((f, k) => {
           const on =
@@ -559,5 +568,73 @@ test('sent back while it walks, no figure of a squad walks backwards, scattered 
           }
     }
     assert.ok(back < steps * 0.02, `${type} ${form}: ${back} of ${steps}`);
+  }
+});
+test('no figure walks through a mountain, whatever the squad is told, and nobody gets stuck behind one', () => {
+  // A single rock, two in a row, and a ridge.
+  const cliffs = [
+    [0, 0],
+    [0, 5],
+    [1, 5],
+    [-5, 1],
+    [-5, 2],
+    [-5, 3],
+    [-6, 2],
+    [-6, 3],
+  ].map(([r, c]) => at(r, c));
+  for (const c of cliffs) GROUND[c] = 'cliff';
+  const gap = (x, z) =>
+    Math.min(...cliffs.map((c) => Math.hypot(x - MIDDLE[c][0], z - MIDDLE[c][1])));
+  try {
+    for (const [type, form] of [
+      ['guard', 'compact'],
+      ['guard', 'line'],
+      ['guard', 'scattered'],
+      ['rider', 'compact'],
+      ['rider', 'line'],
+      ['gun', 'compact'],
+    ]) {
+      const r = rng(5),
+        spot = () => {
+          for (;;) {
+            const c = at(Math.floor(r() * 13) - 9, Math.floor(r() * 12) - 3);
+            if (GROUND[c] !== 'cliff') return c;
+          }
+        },
+        w = world([0, type, spot(), { form }], [1, 'guard', at(-24, 20)]),
+        s = w.squads[0],
+        troops = new Troops(),
+        what = `${type} ${form}`;
+      let next = 0,
+        behind = 0;
+      while (w.time < 100) {
+        // New orders on the way too. At the end it has the time to arrive.
+        if (w.time >= next && w.time < 70) {
+          w.go(s, spot(), Math.floor(r() * 6));
+          next = w.time + 1 + (r() * 8) / s.u.speed;
+        }
+        w.step();
+        w.events.length = 0;
+        troops.update(
+          w,
+          1,
+          0.05,
+          w.time,
+          () => true,
+          () => {},
+        );
+        assert.ok(gap(s.x, s.z) > 1.25, `${what}: its middle is ${gap(s.x, s.z)} from a rock`);
+        const { figs } = troops.by.get(s.id);
+        for (const f of figs)
+          assert.ok(gap(f.x, f.z) > 0.98, `${what}: a figure is ${gap(f.x, f.z)} from a rock`);
+        const late = figs.some((f) => Math.hypot(f.x - f.at[0], f.z - f.at[1]) > 1.5);
+        behind = late ? behind + 0.05 : 0;
+        assert.ok(behind < 6, `${what}: somebody stays behind`);
+      }
+      for (const f of troops.by.get(s.id).figs)
+        assert.ok(Math.hypot(f.x - f.at[0], f.z - f.at[1]) < 0.3, `${what}: all are there`);
+    }
+  } finally {
+    for (const c of cliffs) GROUND[c] = 'snow';
   }
 });
