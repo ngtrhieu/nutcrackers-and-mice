@@ -348,15 +348,21 @@ async function battle(touch) {
       wide = await E('document.querySelector("#map").clientWidth'),
       far = (wide * 1.5) / 4;
     check(
-      `${who} the compass is big enough for a finger, and far from the small map`,
+      `${who} the compass listens as wide as a finger, and leaves the small map to itself`,
       await E(`(() => {
         const box = (q) => document.querySelector(q).getBoundingClientRect(),
           [r, n] = [box('#map'), box('#north')],
-          hit = (x, y) => document.elementFromPoint(x, y)?.closest('#map, #north')?.id;
-        return Math.min(n.width, n.height) >= 48 && n.top - r.bottom >= 30 &&
-          [0.04, 0.5, 0.96].every((a) =>
-            [0.04, 0.5, 0.96].every((b) => hit(r.left + r.width * a, r.top + r.height * b) === 'map')) &&
-          [-14, n.width + 14].every((x) => hit(n.left + x, n.top + n.height / 2) === 'north');
+          hit = (x, y) => document.elementFromPoint(x, y)?.closest('#map, #north')?.id,
+          [x, y] = [n.left + n.width / 2, n.top + n.height / 2],
+          wide = (dx, dy) => {
+            let k = 0;
+            for (let d = -60; d <= 60; d++) if (hit(x + d * dx, y + d * dy) === 'north') k++;
+            return k;
+          };
+        return wide(1, 0) >= 48 && wide(0, 1) >= 48 &&
+          [0.04, 0.5, 0.7, 0.96].every((a) =>
+            [0.04, 0.5, 0.7, 0.96].every((b) =>
+              (a > 0.9 && b > 0.6) || (a > 0.6 && b > 0.9) || hit(r.left + r.width * a, r.top + r.height * b) === 'map'));
       })()`),
     );
     await E('look()');

@@ -1,4 +1,4 @@
-// The needle at the top left, well below the small map. It always points away from the player's side of the table. Held, it is a joystick for the camera:
+// The needle at the top left, in the frame of the small map. It always points away from the player's side of the table. Held, it is a joystick for the camera:
 // sideways turns the view, up and down tilts it, and the further from where the finger came down, the faster. A tap puts the view
 // back.
 import { $ } from './page.ts';

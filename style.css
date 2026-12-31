@@ -297,8 +297,8 @@ body.bare #tip {
 body.paused #b-pause {
   background: var(--gold) !important;
 }
-/* What moves the view, in the top left corner: the small map to go somewhere, and well below it the compass, to turn and tilt. A
-   fingertip covers 45 pixels and more: the map grows while it is held, and the compass is big. Both are in from the edge, so that a
+/* What moves the view, in the top left corner: the small map to go somewhere, and on the corner of its frame the compass, to turn and tilt. A
+   fingertip covers 45 pixels and more: the map grows while it is held, and the compass listens around itself. Both are in from the edge, so that a
    finger has as much room to every side: the map by as much as half of it grows */
 #eye {
   --m: 128px;
@@ -317,6 +317,7 @@ body.paused #b-pause {
   touch-action: none;
 }
 #eye.held {
+  z-index: 4;
   box-shadow:
     0 0 0 1.5px var(--gold),
     0 4px 18px rgba(20, 5, 5, 0.6);
@@ -329,27 +330,30 @@ body.paused #b-pause {
   cursor: crosshair;
   touch-action: none;
 }
+/* It sits on the frame like a button, and makes way while the map is big. */
 #north {
-  --n: 58px;
-  left: 67px;
-  top: 194px;
+  --n: 46px;
+  z-index: 3;
+  left: 139px;
+  top: 119px;
   width: var(--n);
   height: var(--n);
   border-radius: 50%;
   background: var(--cream);
   color: var(--side);
-  /* a round tray of its own */
+  /* its ring is part of the frame of the map */
   box-shadow:
-    0 0 0 7px rgba(58, 22, 20, 0.94),
-    0 0 0 8.5px rgba(226, 172, 69, 0.6),
-    0 4px 16px 6px rgba(20, 5, 5, 0.4);
+    0 0 0 4px rgb(58, 22, 20),
+    0 0 0 5.5px rgb(176, 130, 58),
+    3px 6px 10px 3px rgba(20, 5, 5, 0.35);
+  transition: opacity 0.12s;
   touch-action: none;
 }
-/* The finger may miss it a little. */
+/* The finger may miss it a little, but not towards the map: what is on the map is for the map. */
 #north::before {
   content: '';
   position: absolute;
-  inset: -20px;
+  inset: -4px -18px -18px -4px;
 }
 /* Held, it is as wide as the stick goes. */
 #north::after {
@@ -363,8 +367,8 @@ body.paused #b-pause {
     border-color 0.15s,
     background 0.15s;
 }
-#north.held {
-  z-index: 2;
+#eye.held ~ #north {
+  opacity: 0;
 }
 #north.held::after {
   border-color: var(--gold);
@@ -1082,9 +1086,9 @@ body.fan :is(#note, #pad, #placing) {
     border-radius: 8px;
   }
   #north {
-    --n: 54px;
-    left: 37px;
-    top: 132px;
+    --n: 34px;
+    left: 89px;
+    top: 75px;
   }
   #pad {
     --b: min(52px, 14vh);
@@ -1131,6 +1135,13 @@ body.fan :is(#note, #pad, #placing) {
 }
 /* the smallest ones: what is printed at the top moves over, away from the camera's tray */
 @media (orientation: landscape) and (max-height: 480px) and (max-width: 640px) {
+  #eye {
+    --m: 72px;
+  }
+  #north {
+    left: 77px;
+    top: 65px;
+  }
   #placing {
     left: calc(50% + 45px);
   }
