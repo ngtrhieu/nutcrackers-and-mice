@@ -52,6 +52,7 @@ export class Camera {
     this.speed = 9;
     this.high = false;
   }
+  readonly nearest = NEAREST;
   /** As far away as it goes. */
   get furthest() {
     const tan = Math.tan((FOV * Math.PI) / 360);

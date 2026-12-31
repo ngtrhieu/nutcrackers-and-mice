@@ -1,4 +1,4 @@
-// The needle at the top left. It always points away from the player's side of the table. Held, it is a joystick for the camera:
+// The needle at the top left, under the small map. It always points away from the player's side of the table. Held, it is a joystick for the camera:
 // sideways turns the view, up and down tilts it, and the further from where the finger came down, the faster. A tap puts the view
 // back.
 import { $ } from './page.ts';
@@ -10,6 +10,23 @@ const FAR = 38,
   /** At full tilt, in radians a second. */
   TURNS = 2.1,
   TILTS = 0.9;
+
+/** How far the stick is pushed, -1 to 1 to the right and down, when the finger is this far from where it came down. `room` is how
+ * far it can go to the left, right, up and down before the screen ends. Where that is less than usual, less is needed for full
+ * speed: no direction may be slower than the opposite one. */
+export function stick(x: number, y: number, room: number[]): [number, number] {
+  if (Math.hypot(x, y) <= STILL) return [0, 0];
+  const reach = room.map((r) => Math.min(FAR, Math.max(STILL * 2, r - 4))),
+    a = x / reach[x < 0 ? 0 : 1],
+    b = y / reach[y < 0 ? 2 : 3],
+    d = Math.hypot(a, b),
+    still = STILL / FAR,
+    // Gentle near the middle, for small corrections.
+    k = Math.min(1, Math.max(0, d - still) / (1 - still)) ** 1.5 / d,
+    // Nobody pushes quite straight: nearly up is up, and doesn't turn the view.
+    only = (p: number, q: number) => (Math.abs(p) < Math.abs(q) * 0.35 ? 0 : p * k);
+  return [only(a, b), only(b, a)];
+}
 
 export class Compass {
   g: Game;
@@ -50,12 +67,9 @@ export class Compass {
     const x = e.clientX - H.from[0],
       y = e.clientY - H.from[1],
       d = Math.hypot(x, y),
-      // Nobody pushes quite straight: nearly up is up, and doesn't turn the view.
-      only = (a: number, b: number) => (Math.abs(a) < Math.abs(b) * 0.35 ? 0 : a);
+      [fx, fy] = H.from;
     if (d > STILL) this.moved = true;
-    // Gentle near the middle, for small corrections.
-    const k = this.moved && d > STILL ? Math.min(1, (d - STILL) / (FAR - STILL)) ** 1.5 / d : 0;
-    H.push = [only(x, y) * k, only(y, x) * k];
+    H.push = stick(x, y, [fx, innerWidth - fx, fy, innerHeight - fy]);
     const show = Math.min(1, FAR / (d || 1));
     this.el.style.setProperty('--x', `${(x * show).toFixed(1)}px`);
     this.el.style.setProperty('--y', `${(y * show).toFixed(1)}px`);

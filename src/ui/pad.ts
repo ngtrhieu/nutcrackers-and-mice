@@ -183,7 +183,12 @@ export class Pad {
       W = innerWidth,
       H = innerHeight,
       p = cam.screen(s.x, height(s.x, s.z), s.z, W, H),
-      left = this.about.hidden ? 40 : this.about.offsetLeft + this.about.offsetWidth + 95,
+      eye = $('#eye').getBoundingClientRect(),
+      left = !this.about.hidden
+        ? this.about.offsetLeft + this.about.offsetWidth + 95
+        : p && p[1] < eye.bottom + 20
+          ? eye.right + 25
+          : 40,
       right = this.hold?.kind === 'face' ? 170 : 230,
       top = Math.min(110, H * 0.3),
       low = $('#roster').getBoundingClientRect().top - 30;

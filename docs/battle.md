@@ -151,7 +151,9 @@ fff....^........fff.........^^...hhh..........^^.
 - Orders go to hexes. Every squad's path is drawn.
 - The camera pans, zooms and rotates, all with two fingers at once, like a map. (At first it didn't rotate; after playing, it turned out to be needed.) With a mouse, drag with the right button.
 - A pinch that is a little crooked doesn't rotate it. Once rotated, it keeps its direction at every distance.
-- A compass at the top left is always there and shows where the enemy's side is. Held, it is a joystick: to the sides it rotates the view, up and down it tilts it, from almost level to almost straight down. A tap puts both back.
+- **Everything that moves the camera is on one tray at the top left**, in the style of the squad's tray at the right: a small map, and under it the compass between closer and further. Fingers on the board can still do all of it.
+- The small map shows the ground, the squads and what is on the screen now. The player's own side is always at the bottom. Hold it and move the finger, and the view goes along while time slows, as with a squad in hand. A tap goes there. The enemy isn't on it before the start.
+- The compass shows where the enemy's side is. Held, it is a joystick: to the sides it rotates the view, up and down it tilts it, from almost level to almost straight down. A tap puts both back. It is under the middle of the map, in from the edge: when it was in the corner a finger had no room to push it left or up, and those ways were slower. If there is still too little room on one side, less of a push is needed there.
 - Until the player rotates it, it turns by itself. Close up it looks from where the half past four is on a clock, low, like in a film. Zooming out, it slowly goes back to six and higher up, but never looks straight down. At most about two thirds of the board can be seen.
 - Zoomed out it is an overview: no lines between the hexes on flat snow, no grain, simpler figures, round shadows. It has to be cheap to draw, and the change hard to notice.
 - Always sideways on a phone. Every screen fits, or scrolls. No phone keyboard.

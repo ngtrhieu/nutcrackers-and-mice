@@ -84,7 +84,8 @@ export class Game {
   }
 
   holding() {
-    return this.controls.press?.kind === 'piece' || this.hud.squads.held || this.hud.pad.held;
+    const { squads, pad, map } = this.hud;
+    return this.controls.press?.kind === 'piece' || squads.held || pad.held || map.held;
   }
   surveying() {
     return this.cam.high;

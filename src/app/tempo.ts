@@ -2,7 +2,7 @@
 // It only decides how much time passes between two steps of the battle, never what happens in one.
 /** As much of the game as this needs, so that a test can stand in for it. */
 export interface Table {
-  /** A finger or a button is down on one of your squads, or on its card. */
+  /** A finger or a button is down on one of your squads, on its card, on one of its buttons or on the small map. */
   holding: () => boolean;
   /** The player has zoomed out for an overview. */
   surveying: () => boolean;

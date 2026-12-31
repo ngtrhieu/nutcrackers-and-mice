@@ -9,6 +9,7 @@ import { project } from '../src/gfx/renderer.ts';
 import { GROUND, HALF_W, MIDDLE, W, height, turnTo } from '../src/sim/map.ts';
 import { arriving } from '../src/sim/march.ts';
 import { Troops, lying } from '../src/view/troops.ts';
+import { stick } from '../src/ui/compass.ts';
 import { Field } from '../src/view/field.ts';
 import { at, world } from './help.mjs';
 
@@ -383,4 +384,17 @@ test('a charge that lands knocks figures over, and they get up again', () => {
   for (const [f, x, z] of lay) assert.ok(Math.hypot(f.x - x, f.z - z) < 1e-6);
   for (let i = 0; i < 120; i++) frame();
   for (const f of figs) assert.ok(Math.hypot(f.x - s.x, f.z - s.z) < W, 'and are back with it');
+});
+test('the compass is as fast to every side, even right at the edge of the screen', () => {
+  const free = [400, 400, 200, 200];
+  // As far as a finger can go to the left when it came down 25 pixels from the edge.
+  const near = [25, 700, 200, 200];
+  assert.deepEqual(stick(-38, 0, free), [-1, 0]);
+  assert.deepEqual(stick(38, 0, free), [1, 0]);
+  assert.deepEqual(stick(0, -38, free), [0, -1]);
+  assert.deepEqual(stick(-21, 0, near), [-1, 0]);
+  assert.deepEqual(stick(38, 0, near), [1, 0]);
+  assert.deepEqual(stick(5, 3, near), [0, 0], 'a tap is no push');
+  const [x, y] = stick(20, 4, free);
+  assert.ok(x > 0 && x < 1 && y === 0, 'nearly to the side is to the side');
 });

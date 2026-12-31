@@ -324,11 +324,59 @@ async function battle(touch) {
     await up([nx, ny - 40]);
     await is('let go it stops', '!game.hud.compass.hold');
     check(`${who} and nobody was sent`, !(await E('W().mine(0).some((s) => s.order)')));
+    // Every way as fast as the opposite one, though the edge of the screen is near.
+    const push = [];
+    for (const [dx, dy] of [
+      [-38, 0],
+      [38, 0],
+      [0, -38],
+      [0, 38],
+    ]) {
+      await down([nx - 12, ny]);
+      await to([nx - 12 + dx, ny + dy]);
+      push.push(await E('Math.hypot(...game.hud.compass.hold.push).toFixed(2)'));
+      await up([nx - 12 + dx, ny + dy]);
+    }
+    check(`${who} no way is slower than another: ${push}`, new Set(push).size === 1);
     await tap([nx, ny]);
     await is(
       'a tap puts everything back',
       `Math.abs(game.cam.turn(game.cam.now)) < .02 && Math.abs(game.cam.pitch(game.cam.now) - ${flat}) < .02`,
     );
+    // The small map takes the view along, and time slows.
+    const [mx, my] = await E('middle("#map")'),
+      far = await E('document.querySelector("#map").clientWidth / 4');
+    check(
+      `${who} all of the small map, + and - can be touched`,
+      await E(`['#map', '#closer', '#further'].every((q) => {
+        const r = document.querySelector(q).getBoundingClientRect();
+        return [0.12, 0.5, 0.88].every((a) =>
+          [0.12, 0.5, 0.88].every((b) =>
+            document.elementFromPoint(r.left + r.width * a, r.top + r.height * b)?.closest(q),
+          ),
+        );
+      })`),
+    );
+    await E('look()');
+    await down([mx, my]);
+    await is('the small map goes there', 'Math.hypot(game.cam.want.x, game.cam.want.z) < 2');
+    await to([mx + far, my]);
+    await is(
+      'and takes the view along',
+      'Math.abs(game.cam.want.x / 21 - 1) < .1 && Math.abs(game.cam.want.z) < 2',
+    );
+    await is('while time runs slowly', 'game.tempo.slow && game.tempo.factor === .1');
+    await up([mx + far, my]);
+    await is('until it is let go', '!game.tempo.slow && !game.hud.map.held');
+    await E('look()');
+    await tap(await E('middle("#closer")'));
+    await is('a tap on + comes closer', 'game.cam.want.dist < 24');
+    const minus = await E('middle("#further")');
+    await down(minus);
+    await is('- held goes on until the end', 'game.cam.want.dist === game.cam.furthest');
+    await up(minus);
+    check(`${who} and nobody was sent there`, !(await E('W().mine(0).some((s) => s.order)')));
+    await E('look()');
   } else {
     await p.send('Input.dispatchMouseEvent', {
       type: 'mouseWheel',
