@@ -1,63 +1,43 @@
-// Let the machine play itself, to see whether the game is fair and how long it lasts. Games are shared out between a few threads.
-// usage: node tools/duel.mjs [games] [levelToys] [levelMice]
-import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { availableParallelism } from 'node:os';
-import { World } from '../src/sim/world.ts';
-import { Commander, LEVELS } from '../src/sim/commander.ts';
+// The machine against itself, for balance: `npm run duel -- 40`. It reports and never fails.
+// Both sides are alike, so each should win about half the time. A battle should last about four to eight minutes.
+import { advance, demoBattle } from '../src/sim/battle.ts';
+import { ORDER } from '../src/sim/units.ts';
 
-function play(seed, a, b) {
-  const w = new World({ seed, income: [LEVELS[a].income, LEVELS[b].income] }),
-    A = new Commander(w, 0, a),
-    B = new Commander(w, 1, b),
-    n = { trained: [{}, {}], routed: [{}, {}], powers: {}, built: {} };
-  const add = (o, k) => {
-    o[k] = (o[k] ?? 0) + 1;
-  };
-  while (!w.over && w.time < 1500) {
-    A.update();
-    B.update();
-    w.step();
+const many = Number(process.argv[2] ?? 30),
+  wins = [0, 0],
+  times = [],
+  tally = Object.fromEntries(ORDER.map((k) => [k, { dead: 0, fled: 0, breaks: 0, calmed: 0 }]));
+let open = 0,
+  spent = 0,
+  steps = 0;
+for (let seed = 1; seed <= many; seed++) {
+  const battle = demoBattle(seed),
+    w = battle.world,
+    began = performance.now();
+  while (!w.over && w.time < 1200) {
+    advance(battle);
+    steps++;
     for (const e of w.events) {
-      if (e.k === 'trained') add(n.trained[e.side], e.type);
-      if (e.k === 'cast') add(n.powers, e.key);
-      if (e.k === 'rout') add(n.routed[e.side], e.type);
-      if (e.k === 'built') add(n.built, e.what);
+      if (e.k === 'dead') tally[e.type].dead++;
+      if (e.k === 'fled') tally[e.type].fled++;
+      if (e.k === 'break') tally[e.type].breaks++;
+      if (e.k === 'calm') tally[w.byId.get(e.id).type].calmed++;
     }
     w.events.length = 0;
   }
-  return { winner: w.over?.winner ?? 2, minutes: w.time / 60, n };
+  spent += performance.now() - began;
+  if (!w.over) {
+    open++;
+    continue;
+  }
+  wins[w.over.winner]++;
+  times.push(w.time);
 }
-const merge = (into, o) => {
-  for (const k in o)
-    typeof o[k] === 'object' ? merge((into[k] ??= {}), o[k]) : (into[k] = (into[k] ?? 0) + o[k]);
-  return into;
-};
-
-if (!isMainThread) {
-  for (const g of workerData.seeds) parentPort.postMessage(play(g, workerData.a, workerData.b));
-} else {
-  const [games, a, b] = [40, 1, 1].map((v, i) => Number(process.argv[i + 2] ?? v)),
-    threads = Math.max(1, Math.min(6, availableParallelism() >> 1)),
-    out = [];
-  await Promise.all(
-    Array.from(
-      { length: threads },
-      (_, t) =>
-        new Promise((ok, no) => {
-          const seeds = [];
-          for (let g = t; g < games; g += threads) seeds.push(g + 1);
-          new Worker(new URL(import.meta.url), { workerData: { seeds, a, b } })
-            .on('message', (m) => out.push(m))
-            .on('error', no)
-            .on('exit', ok);
-        }),
-    ),
-  );
-  const m = out.map((o) => o.minutes).sort((x, y) => x - y),
-    won = (k) => out.filter((o) => o.winner === k).length,
-    all = out.reduce((s, o) => merge(s, o.n), {});
-  console.log(
-    `${LEVELS[a].name} (toys) ${won(0)} : ${won(1)} ${LEVELS[b].name} (mice), unfinished ${won(2)}. Minutes: ${m[0].toFixed(1)} to ${m.at(-1).toFixed(1)}, middle ${m[m.length >> 1].toFixed(1)}`,
-  );
-  for (const k in all) console.log(' ', k, JSON.stringify(all[k]));
-}
+times.sort((a, b) => a - b);
+const at = (k) => Math.round(times[Math.floor((times.length - 1) * k)] ?? 0);
+console.log(
+  `${many} battles: toys won ${wins[0]}, mice won ${wins[1]}, no end in 20 minutes ${open}`,
+);
+console.log(`length: shortest ${at(0)} s, middle ${at(0.5)} s, longest ${at(1)} s`);
+console.log(`${(spent / steps).toFixed(3)} ms a step`);
+console.table(tally);

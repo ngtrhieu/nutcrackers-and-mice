@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readSave, writeSave } from '../src/app/save.ts';
-import { boardNumber, fromLink, toLink } from '../src/app/share.ts';
+import { fromLink } from '../src/app/share.ts';
 
 const NEW = { chapter: 0, music: 0.7, sound: 0.8, foe: 0, side: 0 };
 // Stands in for the browser's storage. Without `kept`, it is a browser that has never seen the game.
@@ -45,18 +45,9 @@ test('no save, half a save, a broken one or no storage: the rest is as for a new
   writeSave(NEW);
   delete globalThis.localStorage;
 });
-test('a link says which battle, and is read back the same', () => {
-  const usual = { seed: 5, foe: 1, side: 1 };
-  assert.equal(toLink({ seed: 27, foe: 1, side: 0 }), '?board=27&foe=1&side=0');
-  assert.deepEqual(fromLink('?board=27&foe=1&side=0', usual), { seed: 27, foe: 1, side: 0 });
-  assert.deepEqual(fromLink('?board=27', usual), { seed: 27, foe: 1, side: 1 });
-  assert.deepEqual(fromLink('?board=x&foe=9&side=x', usual), { seed: 1, foe: 2, side: 0 });
-  assert.equal(fromLink('', usual), null);
-  assert.equal(fromLink('?foe=2', usual), null);
-});
-test('a board number is made of whatever was typed', () => {
-  assert.deepEqual(
-    ['20261227', ' 12', '0', '-4', 'abc', '999999999'].map(boardNumber),
-    [20261227, 12, 1, 1, 1, 99999999],
-  );
+test('an old link says which side, and nothing it says can break the game', () => {
+  assert.equal(fromLink('?board=27&foe=1&side=0'), 0);
+  assert.equal(fromLink('?board=1892&foe=2&side=1'), 1);
+  for (const link of ['', '?board=27', '?side=2', '?side=x', '?side='])
+    assert.equal(fromLink(link), null);
 });

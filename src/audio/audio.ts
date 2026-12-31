@@ -11,9 +11,6 @@ export type SoundName =
   | 'cannon'
   | 'twang'
   | 'boom'
-  | 'crash'
-  | 'glass'
-  | 'tile'
   | 'pick'
   | 'order'
   | 'attack'
@@ -21,19 +18,10 @@ export type SoundName =
   | 'card'
   | 'no'
   | 'ready'
-  | 'built'
   | 'taken'
   | 'lost'
   | 'alarm'
   | 'rout'
-  | 'rank'
-  | 'rush'
-  | 'frost'
-  | 'bells'
-  | 'whistle'
-  | 'dig'
-  | 'chime'
-  | 'clock'
   | 'win'
   | 'lose';
 
@@ -400,18 +388,6 @@ export class Audio {
           this.tone(86, t, 0.5, 0.55 * v, { ...w, to: 30 });
           this.hiss(t, 0.45, 0.35 * v, { ...w, type: 'lowpass', f: 2200, to: 200 });
         },
-        crash: () => {
-          this.tone(70, t, 1, 0.9 * v, { ...w, to: 24 });
-          this.hiss(t, 0.8, 0.5 * v, { ...w, type: 'lowpass', f: 1800, to: 120 });
-        },
-        glass: () => {
-          for (let i = 0; i < 16; i++)
-            this.tone(1800 + R() * 4200, t + R() * 0.5, 0.25, 0.05 * v, { ...w });
-        },
-        tile: () => {
-          this.tone(300 * r, t, 0.05, 0.1 * v, { ...o, type: 'triangle', to: 170 });
-          this.hiss(t, 0.035, 0.09 * v, { ...o, f: 900 });
-        },
         pick: () => {
           this.tone(720 * r, t, 0.05, 0.1, { ...o, type: 'triangle', to: 480 });
         },
@@ -437,15 +413,6 @@ export class Audio {
           this.tone(523, t, 0.16, 0.1, w);
           this.tone(784, t + 0.1, 0.25, 0.1, w);
         },
-        built: () => {
-          for (let i = 0; i < 4; i++)
-            this.tone(900, t + i * 0.09, 0.04, 0.1 * v, {
-              ...o,
-              type: 'square',
-              cut: 1800,
-              to: 600,
-            });
-        },
         taken: () =>
           [523, 659, 784, 1047].forEach((f, i) => this.tone(f, t + i * 0.08, 0.55, 0.1, w)),
         lost: () =>
@@ -461,33 +428,6 @@ export class Audio {
             });
         },
         rout: () => this.tone(700, t, 0.5, 0.11 * v, { ...o, type: 'triangle', to: 230 }),
-        rank: () => [784, 988, 1175].forEach((f, i) => this.tone(f, t + i * 0.06, 0.3, 0.07, w)),
-        rush: () => {
-          for (let i = 0; i < 9; i++)
-            this.tone(660 * 2 ** (i / 7), t + i * 0.035, 0.3, 0.07 * v, w);
-        },
-        frost: () => {
-          this.hiss(t, 2.6, 0.3 * v, { ...w, f: 500, to: 1500, q: 1.6, attack: 0.5 });
-        },
-        bells: () => {
-          for (let i = 0; i < 14; i++)
-            this.tone(2300 + (i % 2) * 380, t + i * 0.13, 0.12, 0.05 * v, w);
-        },
-        whistle: () => this.tone(1500, t, 1.6, 0.09 * v, { ...o, to: 380 }),
-        dig: () => {
-          for (let i = 0; i < 9; i++)
-            this.hiss(t + i * 0.22, 0.12, 0.2 * v, { ...o, f: 500 + R() * 300 });
-        },
-        chime: () => {
-          for (const [i, f] of [659, 523, 587, 392].entries())
-            this.tone(f, t + i * 0.42, 1.8, 0.12, { ...w, wet: 1 });
-        },
-        clock: () => {
-          for (let i = 0; i < 4; i++) {
-            this.tone(196, t + i * 0.9, 2.4, 0.2, { ...w, wet: 1 });
-            this.tone(196 * 2.76, t + i * 0.9, 1.1, 0.05, w);
-          }
-        },
         win: () => {
           [
             [523, 0],

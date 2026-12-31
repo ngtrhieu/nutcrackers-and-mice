@@ -1,177 +1,143 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { advance, demoBattle, newBattle } from '../src/sim/battle.ts';
+import { across, cellOf, colOf, far, FRONT, GROUND, HOME, isHome, rng } from '../src/sim/map.ts';
+import { Machine } from '../src/sim/machine.ts';
 import { World } from '../src/sim/world.ts';
-import { Commander } from '../src/sim/commander.ts';
-import { UNITS, RULES } from '../src/sim/units.ts';
 
-const until = (w, fn, secs = 120) => {
-  while (!fn() && w.time < secs && !w.over) {
-    w.step();
+const play = (seed, each = () => {}) => {
+  const b = demoBattle(seed),
+    w = b.world;
+  while (!w.over && w.time < 1200) {
+    advance(b);
+    each(w);
     w.events.length = 0;
   }
-  return fn();
+  return w;
 };
-// A clean fight in the open: `a` toys against `b` mice, both attacking. Returns how much of each is left.
-const duel = (a, b, seed = 3) => {
-  const w = new World({ seed, layout: 0, squads: [[], []], income: [0, 0] });
-  w.board.height = () => 0;
-  w.board.solid = () => false;
-  for (const t of w.board.tiles) t.kind = 'field';
-  const f = w.board.tiles[29],
-    p = w.spawn(0, a, f.x - 2.6, f.z, Math.PI / 2),
-    q = w.spawn(1, b, f.x + 2.6, f.z, -Math.PI / 2);
-  w.order(0, [p.id], { kind: 'attack', target: q.id });
-  w.order(1, [q.id], { kind: 'attack', target: p.id });
-  until(w, () => !p.figs.length || !q.figs.length || p.mode === 'rout' || q.mode === 'rout', 90);
-  return [
-    p.mode === 'rout' ? 0 : p.figs.length / p.u.n,
-    q.mode === 'rout' ? 0 : q.figs.length / q.u.n,
-  ];
-};
-const wins = (a, b) => {
-  let n = 0;
-  for (let s = 1; s <= 9; s++) {
-    const [x, y] = duel(a, b, s);
-    if (x > y) n++;
-  }
-  return n;
-};
+const picture = (w) =>
+  JSON.stringify([w.time, w.over, w.squads.map((s) => [s.id, s.cell, s.health, s.morale, s.x])]);
 
-test('pikes beat riders, on both sides', () => {
-  assert.ok(wins('pike', 'rider') >= 7);
-  assert.ok(wins('rider', 'pike') <= 2);
+test('the same start gives the same battle', () => {
+  assert.equal(picture(play(3)), picture(play(3)));
+  assert.notEqual(picture(play(3)), picture(play(4)));
 });
-test('riders beat shooters', () => {
-  assert.ok(wins('rider', 'shot') >= 7);
-  assert.ok(wins('shot', 'rider') <= 2);
-});
-test('swords beat pikes', () => {
-  assert.ok(wins('guard', 'pike') >= 6);
-  assert.ok(wins('pike', 'guard') <= 3);
-});
-test('like against like is close: whoever wins has lost most of the squad', () => {
-  for (let n = 1; n <= 9; n++) {
-    const [x, y] = duel('guard', 'guard', n);
-    assert.ok(Math.max(x, y) < 0.62, `${x} to ${y}`);
-  }
-});
-
-test('the same orders give the same battle', () => {
-  const run = () => {
-    const w = new World({ seed: 77 }),
-      a = new Commander(w, 0, 1),
-      b = new Commander(w, 1, 2);
-    for (let i = 0; i < 20 * 150; i++) {
-      a.update();
-      b.update();
-      w.step();
-      w.events.length = 0;
-    }
-    return JSON.stringify([
-      w.time,
-      w.sides.map((s) => [s.sugar, s.kills, s.lost]),
-      w.squads.map((s) => [s.type, s.x, s.z, s.figs.length]),
-    ]);
-  };
-  assert.equal(run(), run());
-});
-test('a village changes hands, and pays', () => {
-  const w = new World({ seed: 12, layout: 0 }),
-    v = [...w.villages].sort(
-      (a, b) =>
-        Math.hypot(a.x - w.castles[0].x, a.z - w.castles[0].z) -
-        Math.hypot(b.x - w.castles[0].x, b.z - w.castles[0].z),
-    )[0],
-    [s] = w.mine(0);
-  w.step();
-  const before = w.sides[0].income;
-  w.order(0, [s.id], { kind: 'go', x: v.x, z: v.z + 1.4 });
-  assert.ok(
-    until(w, () => v.owner === 0, 60),
-    'never taken',
-  );
-  w.step();
-  assert.ok(w.sides[0].income > before);
-});
-test('squads do what they are told', () => {
-  const w = new World({ seed: 12, layout: 0 }),
-    [a, b] = w.mine(0);
-  w.order(0, [a.id], { kind: 'go', x: -4, z: 2, face: 1 });
-  assert.equal(b.order, null);
-  assert.equal(w.order(1, [a.id], { kind: 'halt' }), false, 'not yours to order');
-  const end = a.order;
-  until(w, () => !a.order, 60);
-  assert.ok(Math.hypot(a.x - end.x, a.z - end.z) < 0.5);
-  w.order(0, [a.id], { kind: 'go', x: -8, z: 4 });
-  w.order(0, [a.id], { kind: 'go', x: -4, z: 4, queue: true });
-  assert.equal(a.next.length, 1);
-});
-test('the shop keeps its rules', () => {
-  const w = new World({ seed: 5 });
-  assert.match(w.cannot(0, 'gun'), /villages/);
-  assert.equal(w.train(0, 'guard'), null);
-  assert.equal(w.sides[0].sugar, RULES.start - UNITS[0].guard.cost);
-  w.cancel(0, w.castles[0], 0);
-  assert.equal(w.sides[0].sugar, RULES.start);
-  w.sides[0].sugar = 99999;
-  let n = 0;
-  while (!w.train(0, 'pike') && n < 40) n++;
-  assert.equal(w.army(0), Math.min(RULES.cap, 2 + RULES.queue));
-});
-test('nobody leaves the board, and no number goes bad', () => {
-  for (const seed of [4, 9]) {
-    const w = new World({ seed }),
-      a = new Commander(w, 0, 2),
-      b = new Commander(w, 1, 2);
-    for (let i = 0; i < 20 * 200 && !w.over; i++) {
-      a.update();
-      b.update();
-      w.step();
-      w.events.length = 0;
-      if (i % 50 === 0)
-        for (const s of w.squads)
-          for (const f of s.figs)
+test('whole battles end, and the books are right at every step', () => {
+  for (const seed of [11, 12, 13]) {
+    const w = play(seed, (w) => {
+      for (const s of w.squads) {
+        assert.ok(s.health > 0 && s.health <= s.u.health * s.cap + 1e-6);
+        assert.ok(s.morale <= s.u.nerve);
+        assert.ok(Number.isFinite(s.x + s.z + s.face));
+        assert.ok(s.cells.length >= 1 && s.cells.includes(s.cell));
+        assert.ok(Math.abs([...s.posts.values()].reduce((n, p) => n + p.n, 0) - 1) < 1e-6);
+        for (const p of s.posts.values()) assert.ok(p.set >= 0 && p.set <= p.n + 1e-9);
+        for (const c of s.cells) {
+          assert.notEqual(GROUND[c], 'cliff');
+          assert.ok(w.on[c].includes(s));
+          if (s.mode !== 'rout')
             assert.ok(
-              Number.isFinite(f.x + f.z + f.hp) && w.board.tileAt(f.x, f.z),
-              `seed ${seed} at ${w.time}`,
+              !w.on[c].some((q) => q.side !== s.side && q.mode !== 'rout' && q.cells.includes(c)),
             );
+        }
+      }
+      const known = w.on.flat().length,
+        due = w.squads.reduce(
+          (n, s) => n + new Set([...s.cells, ...s.posts.keys(), s.into ?? s.cell]).size,
+          0,
+        );
+      assert.equal(known, due);
+    });
+    assert.ok(w.over, `battle ${seed} has no end`);
+    assert.ok(w.time > 90 && w.time < 900, `${w.time}`);
+  }
+});
+test('the player’s battle waits for the start, then the enemy comes to its three places', () => {
+  const b = newBattle({ seed: 27, side: 0 }),
+    w = b.world;
+  for (let i = 0; i < 40; i++) advance(b);
+  assert.equal(w.time, 0);
+  w.started = true;
+  for (let i = 0; i < 20 * 45; i++) advance(b);
+  const cols = w.mine(1).map((s) => colOf(s.cell));
+  assert.ok(
+    cols.some((c) => c < 13) && cols.some((c) => c > 18 && c < 30) && cols.some((c) => c > 35),
+  );
+});
+test('the home rows hold a whole army in one front, or in three lines', () => {
+  for (const [deep, squads] of [
+    [0, 12],
+    [2, 4],
+  ]) {
+    const w = new World({ started: false }),
+      mine = w.mine(0);
+    for (const s of mine) s.form = s.next = 'line';
+    // First out of the way, to the last row, so that nobody is where another one should go.
+    mine.forEach((s, i) =>
+      w.place(s, [cellOf(FRONT + HOME - 1, 6 + i * 3), cellOf(FRONT + HOME - 1, 7 + i * 3)], 0),
+    );
+    mine.forEach((s, i) => {
+      const row = FRONT + Math.floor(i / squads) * deep,
+        cell = cellOf(row, 13 + (i % squads) * 2);
+      assert.equal(w.go(s, cell, 0), null);
+      assert.equal(s.cell, cell);
+      assert.equal(s.cells.length, 2);
+      for (const c of s.cells) assert.ok(isHome(c, 0));
+    });
+    assert.equal(new Set(mine.flatMap((s) => s.cells)).size, 24);
+  }
+});
+test('a fight and its mirror image go the same way, to the last step', () => {
+  // Compact squads only: a line has its second hex on its own right, on both sides of the table.
+  const rand = rng(11),
+    some = (n) => Math.floor(rand() * n),
+    types = ['guard', 'pike', 'rider', 'hero'];
+  for (let n = 0; n < 40; n++) {
+    const pieces = [];
+    for (const side of [0, 1, 0, 1]) {
+      let cell;
+      do cell = cellOf(20 + some(12), 20 + some(12));
+      while (pieces.some((p) => far(p.cell, cell) < 3));
+      pieces.push({ side, type: types[some(4)], cell, dir: some(6), form: 'compact' });
+    }
+    const flip = (p) => ({ ...p, side: 1 - p.side, cell: across(p.cell), dir: (9 - p.dir) % 6 }),
+      a = new World({ pieces }),
+      b = new World({ pieces: pieces.map(flip) });
+    for (const w of [a, b])
+      w.squads.forEach((s, i) => w.attack(s, w.squads[(i + 1) % w.squads.length].id));
+    for (let i = 0; i < 1000 && !a.over; i++) {
+      a.step();
+      b.step();
+      a.squads.forEach((s, k) => {
+        const q = b.squads[k];
+        assert.ok(
+          Math.hypot(s.x - q.x, s.z + q.z) < 0.01 &&
+            Math.abs(s.health - q.health) < 0.01 &&
+            q.dir === (9 - s.dir) % 6,
+          `fight ${n}, ${a.time.toFixed(2)} s: ${s.type} ${s.mode}`,
+        );
+      });
     }
   }
 });
-test('a standing order keeps the castle busy, in turn, and never beyond the sugar', () => {
-  const w = new World({ seed: 5, sugar: [600, 0], income: [2, 0] });
-  assert.ok(w.repeat(0, 'guard', true));
-  assert.ok(w.repeat(0, 'shot', true));
-  assert.ok(!w.repeat(0, 'hero', true), 'there is only one of him');
-  while (w.time < 70) {
-    w.step();
-    w.events.length = 0;
-    assert.ok(w.sides[0].sugar >= 0);
-    assert.ok(w.castles[0].queue.length <= 1);
+test('whole battles with shooters, hills and both machines have a mirror image too', () => {
+  for (const seed of [2, 3, 4, 14, 17]) {
+    const a = demoBattle(seed),
+      // The same squads in the same order, each on the other side of the table.
+      world = new World({
+        seed,
+        pieces: a.world.squads.map((s) => ({
+          side: 1 - s.side,
+          type: s.type,
+          cell: across(s.cell),
+        })),
+      }),
+      b = { world, minds: [1, 0].map((side) => new Machine(world, side, { patience: 45 })) };
+    while (!a.world.over && a.world.time < 1200) {
+      advance(a);
+      advance(b);
+    }
+    assert.equal(b.world.over?.winner, 1 - a.world.over.winner, `battle ${seed}`);
+    assert.equal(b.world.time, a.world.time, `battle ${seed}`);
   }
-  const n = (t) => w.mine(0).filter((s) => s.type === t).length;
-  assert.ok(n('guard') > 2 && n('shot') > 0, `${n('guard')} and ${n('shot')}`);
-  w.repeat(0, 'guard', false);
-  w.repeat(0, 'shot', false);
-  until(w, () => !w.castles[0].queue.length, 200);
-  const had = w.sides[0].trained;
-  for (let i = 0; i < 400; i++) w.step();
-  assert.equal(w.sides[0].trained, had);
-});
-test('squads with nothing to do help a friend, unless told to hold', () => {
-  const run = (hold) => {
-    const w = new World({ seed: 3, squads: [[], []], income: [0, 0] });
-    for (const t of w.board.tiles) t.kind = 'field';
-    w.board.height = () => 0;
-    w.board.solid = () => false;
-    w.spawn(0, 'guard', 0, 0, 0);
-    const idle = w.spawn(0, 'guard', -6.5, 0, 0),
-      foe = w.spawn(1, 'guard', 2.5, 0, 0);
-    if (hold) w.order(0, [idle.id], { kind: 'halt', hold: true });
-    w.order(1, [foe.id], { kind: 'attack', target: w.squads[0].id });
-    for (let i = 0; i < 20 * 5; i++) w.step();
-    return Math.hypot(idle.x + 6.5, idle.z);
-  };
-  assert.ok(run(false) > 2);
-  assert.ok(run(true) < 0.5);
 });

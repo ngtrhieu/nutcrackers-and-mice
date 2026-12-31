@@ -1,20 +1,9 @@
-// Links to a board. They have already been sent to people, so what they say can't change: see AGENTS.md.
-import type { Quick } from '../sim/battle.ts';
+// Links that people were sent. The first game had numbered boards: `?board=27&foe=1&side=0`. There is one map now and one
+// opponent, so all that such a link still says is the side. It must keep opening the game: see AGENTS.md.
+import type { Side } from '../sim/types.ts';
 
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-export const newBoard = () => Math.floor(Math.random() * 9000) + 1000,
-  /** A board number, from whatever somebody typed. */
-  boardNumber = (text: string) => clamp(parseInt(text, 10) || 1, 1, 99999999);
-
-/** The part of the address after the page. */
-export const toLink = ({ seed, foe, side }: Partial<Quick>) =>
-  `?board=${seed}&foe=${foe}&side=${side}`;
-/** The battle a link asks for. What it leaves out is as `usual`. Null if it isn't a link to a board. */
-export function fromLink(search: string, usual: Quick): Quick | null {
-  const q = new URLSearchParams(search);
-  if (!q.has('board')) return null;
-  const pick = { ...usual, seed: boardNumber(q.get('board')!) };
-  if (q.has('foe')) pick.foe = clamp(parseInt(q.get('foe')!, 10) || 0, 0, 2);
-  if (q.has('side')) pick.side = q.get('side') === '1' ? 1 : 0;
-  return pick;
+/** The side a link asks for. Null if it doesn't say. */
+export function fromLink(search: string): Side | null {
+  const side = new URLSearchParams(search).get('side');
+  return side === '0' ? 0 : side === '1' ? 1 : null;
 }

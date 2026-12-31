@@ -114,7 +114,8 @@ export async function launch({ width = 1600, height = 900, args = [] } = {}) {
     },
     async close() {
       try {
-        await send('Browser.close');
+        // Sometimes it is gone before it answers.
+        await Promise.race([send('Browser.close'), sleep(5000)]);
       } catch {
         /* already gone */
       }

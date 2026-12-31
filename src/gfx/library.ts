@@ -1,76 +1,67 @@
 // Builds every mesh once and hands them to the renderer.
 import { Builder } from './kit.ts';
 import { FIGURES, MOTION } from './figures.ts';
-import { SCENERY, tile, conifer, peak, table, clutter, print } from './scenery.ts';
+import { SCENERY, conifer, crag, ground, table, clutter, print } from './scenery.ts';
 import type { Renderer } from './renderer.ts';
-import type { Kind } from '../sim/types.ts';
-import { KINDS, hexNorm, smooth, rng } from '../sim/board.ts';
+import { rng } from '../sim/map.ts';
 
-const make = (fn: (b: Builder) => unknown) => {
-  const b = new Builder();
+const make = (fn: (b: Builder) => unknown, coarse = 0) => {
+  const b = new Builder(coarse);
   fn(b);
   return b.data;
 };
+/** The smallest thing on a figure that is still worth drawing from far away. */
+const SMALL = 0.075;
 export const TREES = 5;
 export function* stock(gfx: Renderer) {
   // a generator, so that the page can breathe while it works
   for (const [name, fn] of Object.entries(FIGURES)) {
-    gfx.mesh(name, make(fn), { max: 420, ...MOTION[name] });
+    gfx.mesh(name, make(fn), { max: 420, ...MOTION[name], far: make(fn, SMALL) });
     yield name;
   }
   const many: Record<string, number> = {
-      disc: 700,
-      halo: 60,
-      arrow: 200,
-      flag: 24,
+      edge: 700,
+      arrow: 80,
+      flag: 12,
       pole: 12,
-      house: 10,
-      cork: 260,
-      match: 260,
+      cork: 500,
+      match: 500,
       ball: 40,
       chunk: 40,
-      shard: 80,
-      beam: 30,
-      snowman: 12,
-      rocks: 40,
-      signpost: 20,
-      parcel: 20,
-      hole: 6,
+      snowman: 40,
+      rocks: 100,
+      dash: 1600,
+      chevron: 700,
+      arc: 1600,
+      point: 40,
+      streak: 300,
+      hex: 500,
+      floor: 2600,
+      ahead: 40,
     },
-    see = ['disc', 'halo', 'arrow', 'beam'];
+    see = ['edge', 'arrow', 'dash', 'chevron', 'hex', 'floor', 'ahead', 'arc', 'point', 'streak'];
   for (const [name, fn] of Object.entries(SCENERY)) {
-    gfx.mesh(name, make(fn), { max: many[name] ?? 8, clear: see.includes(name) });
+    gfx.mesh(name, make(fn), {
+      max: many[name] ?? 8,
+      clear: see.includes(name),
+      far: name === 'snowman' ? make(fn, SMALL) : undefined,
+    });
     yield name;
   }
-  const lift: Partial<Record<Kind, (x: number, z: number) => number>> = {
-    hill: (x, z) => 1.05 * smooth(1, 0.22, hexNorm(x, z)),
-    pond: (x, z) => -0.05 * smooth(0.95, 0.8, hexNorm(x, z)),
-  };
-  for (const kind of KINDS) {
-    gfx.mesh(
-      `tile-${kind}`,
-      make((b) => tile(b, kind, lift[kind] ?? (() => 0))),
-      { max: 64 },
-    );
-    yield kind;
-  }
+  gfx.mesh('ground', make(ground), { far: make(ground, SMALL), whole: true });
+  yield 'ground';
   for (let i = 0; i < TREES; i++) {
-    const r = rng(i + 40);
-    gfx.mesh(
-      `tree${i}`,
-      make((b) => conifer(b, r, [1.05, 1.35, 1.7, 2.0, 1.5][i], { lights: i === 4 })),
-      { max: 200 },
-    );
+    const tree = (b: Builder) =>
+      conifer(b, rng(i + 40), [1.05, 1.35, 1.7, 2.0, 1.5][i], { lights: i === 4 });
+    gfx.mesh(`tree${i}`, make(tree), { max: 200, far: make(tree, SMALL) });
   }
-  for (let i = 0; i < 3; i++)
-    gfx.mesh(
-      `peak${i}`,
-      make((b) => peak(b, rng(i + 60))),
-      { max: 20 },
-    );
+  for (let i = 0; i < 3; i++) {
+    const rock = (b: Builder) => crag(b, rng(i + 60));
+    gfx.mesh(`crag${i}`, make(rock), { max: 100, far: make(rock, SMALL) });
+  }
   yield 'trees';
-  gfx.mesh('table', make(table));
-  gfx.mesh('clutter', make(clutter));
+  gfx.mesh('table', make(table), { whole: true });
+  gfx.mesh('clutter', make(clutter), { far: make(clutter, 0.3), whole: true });
   yield 'table';
   gfx.setPaper(print(document.createElement('canvas')) ?? null);
 }

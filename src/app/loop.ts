@@ -1,7 +1,7 @@
 // The battle ticks twenty times a second, the picture as often as the screen allows.
 import { advance } from '../sim/battle.ts';
 import { DT } from '../sim/world.ts';
-import { TINT } from '../view/stage.ts';
+import { height } from '../sim/map.ts';
 import type { Game } from './game.ts';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -13,6 +13,10 @@ export class Loop {
   /** How sharp the picture is. It drops when the screen can't keep up. */
   scale: number;
   slowness: number;
+  /** How far away the camera was when the picture last got coarser. */
+  heavy: number;
+  /** How far the dark at the edges has closed in, 0 to 1. It says that time runs slowly. */
+  trance: number;
   since?: number;
 
   constructor(game: Game) {
@@ -20,6 +24,8 @@ export class Loop {
     this.acc = 0;
     this.scale = 1;
     this.slowness = 16;
+    this.heavy = 1;
+    this.trance = 0;
   }
   run() {
     let last = performance.now();
@@ -31,6 +37,8 @@ export class Loop {
     };
     requestAnimationFrame(loop);
   }
+  /** Makes the canvas as big as the screen needs. That wipes it, so it is only done right before something is drawn: wiped after
+   * that, the screen would show one black frame. */
   size() {
     const k = Math.min(devicePixelRatio || 1, 2) * this.scale,
       w = Math.max(320, Math.round(innerWidth * k)),
@@ -47,10 +55,7 @@ export class Loop {
     for (const e of w.events) {
       g.stage.on(e);
       g.hearing.hear(e);
-      if (g.state === 'play') {
-        g.hud.on(e);
-        if (e.k === 'taken' && e.side === g.you) g.orders.did('taken');
-      }
+      if (g.state === 'play') g.hud.on(e);
     }
     w.events.length = 0;
     if (w.over && g.state === 'play' && !w.told) {
@@ -62,12 +67,9 @@ export class Loop {
     const g = this.g;
     if (g.state === 'load') return;
     const w = g.world,
-      run = !g.paused && !(g.open && g.open !== 'over') && !(g.state === 'play' && g.stage.dealing),
-      rate = run ? g.rate : 0;
-    if (g.open === 'brief') {
-      g.stage.start = g.stage.time;
-    }
-    if (rate) {
+      run = !g.paused && !(g.open && g.open !== 'over'),
+      rate = run ? g.rate * (g.state === 'play' ? g.tempo.update(dt) : 1) : 0;
+    if (rate && w.started) {
       this.acc += dt * rate;
       let n = 0;
       while (this.acc >= DT && n++ < 14) {
@@ -85,39 +87,58 @@ export class Loop {
         g.cam.go({
           x: l.reduce((n, s) => n + s.x, 0) / l.length - (innerWidth > 900 ? 2.5 : 0),
           z: l.reduce((n, s) => n + s.z, 0) / l.length,
-          dist: 15 + 3 * Math.sin(g.stage.time * 0.09),
+          dist: 17 + 3 * Math.sin(g.stage.time * 0.09),
           yaw: -0.4 + g.stage.time * 0.022,
         });
       g.cam.speed = 0.5;
-      if ((w.over && g.stage.time - g.stage.done > 9) || w.time > 420) g.demo();
+      if ((w.over && g.stage.time - g.stage.done > 9) || w.time > 600) g.demo();
     } else g.controls.update(dt);
-    if (g.stage.start > g.stage.time - 2 && g.state === 'play' && g.open !== 'brief')
-      g.cam.speed = 1.5;
-    else if (g.state === 'play' && !w.over && !g.stage.dealing) g.cam.speed = 9;
-    g.stage.ring = g.controls.home
-      ? { x: g.controls.home.x, z: g.controls.home.z, r: 2.4, col: TINT[g.you] }
-      : null;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) g.stage.shake = 0;
+    // The view glides to the lines at first. After that it follows the player's hand at once.
+    if (g.state === 'play' && g.cam.speed < 9 && g.stage.time - g.stage.start > 1.2)
+      g.cam.speed = Math.min(9, g.cam.speed + dt * 9);
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches,
+      slow = run && g.state === 'play' && w.started && !w.over && g.tempo.slow;
+    if (still) g.stage.shake = 0;
+    this.trance += ((slow ? 1 : 0) - this.trance) * (1 - Math.exp(-dt * 9));
+    if (this.trance < 0.004) this.trance = 0;
+    g.cam.lean = still ? 0 : this.trance * 0.05 * (1 - g.cam.overview); // short, or the hexes would slide away under the finger
     g.stage.update(dt, rate);
-    const view = g.cam.update(dt, innerWidth / innerHeight, g.stage.shake, (x, z) =>
-        w.board.tileAt(x, z) ? w.board.height(x, z) : 0,
-      ),
-      scene = g.stage.fill(alpha),
-      near = clamp((26 - g.cam.now.dist) / 20, 0, 1);
-    g.gfx.draw({ ...scene, lensing: g.state === 'title' ? 0.8 : 0.22 + near * 0.45 }, view);
-    if (g.state === 'play') {
-      g.hud.frame(dt);
-      g.coach.update(dt);
-    }
+    const view = g.cam.update(dt, innerWidth / innerHeight, g.stage.shake, height),
+      near = clamp((26 - g.cam.now.dist) / 20, 0, 1),
+      sharp = clamp((36 - g.cam.now.dist) / 8, 0, 1); // from far away everything is sharp, and that is cheaper
+    this.size();
+    g.gfx.aim(view, g.state === 'title' ? 0 : g.cam.overview);
+    const scene = g.stage.fill(alpha);
+    g.gfx.draw(
+      {
+        ...scene,
+        lensing: g.state === 'title' ? 0.8 : 0.22 * sharp + near * 0.45,
+        trance: this.trance,
+        glint: still ? 0 : 1,
+      },
+      view,
+    );
+    if (g.state === 'play') g.hud.frame(dt);
     this.slowness += (real * 1000 - this.slowness) * 0.03;
     this.since = (this.since ?? 0) + dt;
     if (this.since > 3 && !document.hidden) {
+      const dist = g.cam.now.dist;
       if (this.slowness > 27 && this.scale > 0.5) {
         this.scale = Math.max(0.5, this.scale * 0.84);
         this.since = 0;
-        this.size();
+        this.heavy = dist;
+      } else if (
+        this.slowness < 20 &&
+        (this.scale < 1 || !g.gfx.dofOn) &&
+        Math.abs(Math.log(dist / this.heavy)) > 0.35
+      ) {
+        // It was too much from another distance. From here there may be room for a sharper picture again.
+        if (g.gfx.dofOn) this.scale = Math.min(1, this.scale / 0.84);
+        g.gfx.dofOn = true;
+        this.since = 1.5;
       } else if (this.scale <= 0.6 && this.slowness > 30 && g.gfx.dofOn) {
         g.gfx.dofOn = false;
+        this.heavy = dist;
         this.since = 0;
       }
     }
