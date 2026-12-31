@@ -1,5 +1,5 @@
 // Getting about: the way to a hex or to an enemy, stepping from hex to hex, turning, and what a squad does by itself.
-import { joined, leave, locked, rushes, struck } from './fight.ts';
+import { LASTS, breathe, joined, leave, locked, rushes, struck } from './fight.ts';
 import { FORM, shape } from './forms.ts';
 import {
   GROUND,
@@ -24,7 +24,8 @@ import type { Cell, Facing, Point, Side, Squad } from './types.ts';
 /** Hexes a rider pulls back before it charges again, at the least and at the most, and seconds until a charge has worn off. */
 const RUNUP = [3, 5],
   FADES = 8;
-const RUNNING = 1.25; // how much faster frightened squads are, and those who charge
+const RUNNING = 1.25, // how much faster frightened squads are
+  CHARGING = 1.5; // and those who charge
 
 /** The way to a hex that will do: straight there. Only what nobody can walk through, cliffs and enemies, makes it bend, and it is
  * straight in between. Woods, hills and enemies nearby are the player's business. */
@@ -141,6 +142,7 @@ export function march(w: World, s: Squad) {
   }
   if (s.into === null) decide(w, s);
   if (s.into === null) begin(w, s);
+  breathe(w, s);
   if (s.into === null) {
     if (s.still < 0) s.still = w.time;
     if (w.time - s.still > 0.6 && !s.foe) s.run = 0;
@@ -157,7 +159,7 @@ export function march(w: World, s: Squad) {
     w.lift(s);
     s.cell = s.into;
     s.into = null;
-    s.run++;
+    if (w.time >= s.tired) s.run++;
     s.cells = [];
     w.stand(s, s.mode === 'rout' ? [s.cell] : fit(w, s, old));
     if (s.mode === 'rout' && isEdge(s.cell)) {
@@ -192,7 +194,9 @@ export function pace(w: World, s: Squad) {
     easy = s.mode === 'rout' || s.form === 'scattered' || arriving(s),
     back = off > 1.35 && !easy ? 0.6 : 1;
   let run = s.mode === 'rout' ? RUNNING : 1;
-  if (rushes(w, s)) run = RUNNING;
+  // It takes a moment to get going, and slows down before its breath is gone.
+  if (rushes(w, s))
+    run += (CHARGING - 1) * Math.max(0, Math.min(1, s.spent / 0.5, (LASTS - s.spent) / 0.5));
   return s.u.speed * woods * up * back * run;
 }
 /** On the last hexes a squad already takes up the front it is to have there: everybody walks straight to their own place, instead of
@@ -547,7 +551,7 @@ export function settle(w: World, s: Squad) {
     dz = z + s.off[1] - s.z,
     d = Math.hypot(dx, dz),
     // A little faster than it walks, so that it can catch up.
-    most = s.u.speed * W * RUNNING * 1.2 * DT;
+    most = s.u.speed * W * (rushes(w, s) ? CHARGING : RUNNING) * 1.2 * DT;
   s.x += d > most ? (dx / d) * most : dx;
   s.z += d > most ? (dz / d) * most : dz;
   if (s.mode === 'rout') return;

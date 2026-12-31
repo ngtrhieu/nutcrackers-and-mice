@@ -685,7 +685,7 @@ export class Stage {
       }
   }
 
-  /** Streaks of wind past a squad that charges: the stronger the charge gets, the more of them, and the longer. */
+  /** A few streaks of wind behind a squad that charges. They get longer as the charge gets stronger. More than a few are only a mess. */
   wind(alpha: number) {
     const G = this.gfx,
       now = this.world.time - (1 - alpha) * 0.05;
@@ -696,24 +696,25 @@ export class Stage {
         way = s.x === s.px && s.z === s.pz ? t.dir : Math.atan2(s.x - s.px, s.z - s.pz),
         [fx, fz] = forward(way),
         [rx, rz] = rightOf(way),
-        n = Math.round(6 + 14 * t.wind),
+        n = 5,
         wide = t.wide + 0.25,
         // Thicker from far away, like the arcs.
         thick = Math.min(2, Math.max(1, (G.eye?.dist ?? 0) / 18));
       for (let i = 0; i < n; i++) {
         const seed = ((i * 61 + s.id * 17) % 97) / 97,
           // Each of them passes from the front to the back, and starts again on another line.
-          turn = now * (1.5 + seed * 0.8) + seed * 7,
+          turn = now * (1.1 + seed * 0.4) + seed * 7,
           k = turn - Math.floor(turn),
-          lane = (((Math.floor(turn) * 37 + i * 53) % 101) / 101) * 2 - 1,
+          // One to each strip of its width, so that they never come in a bunch.
+          lane = ((i + ((Math.floor(turn) * 37 + i * 53) % 101) / 101) / n) * 2 - 1,
           a = lane * wide,
-          b = lerp(wide + 0.5, -wide - 1.1, k),
+          b = lerp(0, -wide - 1.3, k),
           x = t.x + rx * a + fx * b,
           z = t.z + rz * a + fz * b;
         G.put(
           'streak',
           x,
-          height(x, z) + 0.12 + seed * 0.85,
+          height(x, z) + 0.15 + seed * 0.6,
           z,
           (0.7 + 0.8 * t.wind) * thick,
           0,
@@ -727,7 +728,7 @@ export class Stage {
           1,
           1,
           1,
-          Math.sin(k * Math.PI) * t.wind * 0.9,
+          Math.sin(k * Math.PI) * t.wind * 0.7,
         );
       }
     }

@@ -210,7 +210,8 @@ fff....^........fff.........^^...hhh..........^^.
 ### Charging
 
 - The bonus is full after a run of 5 hexes, and fades within 8 seconds of the impact.
-- Streaks of wind fly past a squad that charges, from 4 hexes before the enemy on. The longer its run, the more and the longer they are.
+- **Whoever charges is faster, but not for long.** From 4 hexes before the enemy on, a squad runs at one and a half times its speed, for 5 seconds at most (`LASTS` in `src/sim/fight.ts`). That reaches anybody who stands still. Whoever hasn't caught the enemy by then is out of breath: for 10 seconds (`REST`) it walks, and its run counts for nothing. After a shorter charge its breath comes back at the same rate, two seconds for each second of running. The owner asked for both.
+- A few thin streaks of wind trail behind a squad that charges, and get longer as the charge gets stronger. They are gone when it is out of breath. There used to be up to 20 all around it, which was too busy.
 - A charge that lands knocks figures of the enemy down: all of them after a full run, fewer after a shorter one, and four in ten if they were braced. Pikes that are braced stay up: whoever charged them goes down instead.
 - **Whoever is knocked down can't strike or shoot until they are up again**, after 2 seconds (`DOWN` in `src/sim/fight.ts`). The owner said so. Of a squad that is only partly down, the others strike. It can still be ordered around, and still runs if it breaks. In 1,240 battles of the machine against itself this changed neither who wins nor how riders fare.
 

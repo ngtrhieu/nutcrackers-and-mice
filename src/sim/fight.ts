@@ -3,7 +3,7 @@ import { FORM, angle } from './forms.ts';
 import { GROUND, NEAR } from './map.ts';
 import { EFFECT, FIT, affect } from './morale.ts';
 import { BONUS } from './units.ts';
-import type { World } from './world.ts';
+import { DT, type World } from './world.ts';
 import type { Angle, Squad } from './types.ts';
 
 const HARDER: Record<Angle, number> = { front: 1, any: 1, flank: 1.3, rear: 1.6 };
@@ -11,7 +11,10 @@ const HARDER: Record<Angle, number> = { front: 1, any: 1, flank: 1.3, rear: 1.6 
 export const BRACED = 2,
   FULL = 5,
   /** Seconds until whoever a charge has knocked down is up again. */
-  DOWN = 2;
+  DOWN = 2,
+  /** Seconds a charge can last, and seconds to get one's breath back after that. */
+  LASTS = 5,
+  REST = 10;
 const FADES = 8;
 
 /** Do these two stand next to each other? */
@@ -157,12 +160,24 @@ export function charging(w: World, s: Squad): number {
   if (s.into === null || !s.u.impact || !rushes(w, s)) return 0;
   return Math.min(1, (s.run + s.step) / FULL);
 }
-/** On the last hexes before whoever it attacks, a squad runs. */
+/** On the last hexes before whoever it attacks, a squad runs, unless it is out of breath. */
 export function rushes(w: World, s: Squad) {
   if (s.order?.kind !== 'attack' || s.u.shoots || s.phase !== 'in' || s.mode === 'rout')
     return false;
+  if (w.time < s.tired) return false;
   const t = w.byId.get(s.order.target);
   return !!t && w.apart(s, t) <= 4;
+}
+/** Running takes breath. Whoever hasn't reached anybody when it is used up walks on, and what the charge was worth is gone. */
+export function breathe(w: World, s: Squad) {
+  if (s.into === null || !rushes(w, s)) {
+    s.spent = Math.max(0, s.spent - (DT * LASTS) / REST);
+    return;
+  }
+  s.spent += DT;
+  if (s.spent < LASTS) return;
+  s.tired = w.time + REST;
+  s.run = 0;
 }
 /** The moment two squads meet, if one of them was running. */
 function collide(w: World, s: Squad, t: Squad) {

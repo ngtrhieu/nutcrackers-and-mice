@@ -153,6 +153,8 @@ export class World {
       down: 0,
       floored: 0,
       run: 0,
+      spent: 0,
+      tired: 0,
       charge: 0,
       chargeAt: -99,
       still: -99,

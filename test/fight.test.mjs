@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GROUND, NEAR, far } from '../src/sim/map.ts';
+import { LASTS, REST, charging } from '../src/sim/fight.ts';
+import { pace } from '../src/sim/march.ts';
 import { at, run, world } from './help.mjs';
 
 const HERE = at(0, 15),
@@ -255,4 +257,34 @@ test('whoever is knocked down can’t strike until they are up again', () => {
     assert.ok(!loose.other || loose.other.after > 1.9, `${loose.other?.after}`);
     assert.ok(loose.rider.after < 0.1);
   }
+});
+test('a charge is faster than a walk, but doesn’t last', () => {
+  // After somebody who always stays four hexes ahead.
+  const ahead = (c) => [0, 1, 2, 3].reduce((n) => NEAR[n][3], c),
+    from = at(14, 15),
+    w = world([0, 'guard', from, { dir: 3 }], [1, 'guard', ahead(from), { dir: 3 }]),
+    [s, t] = w.squads,
+    fast = [];
+  w.attack(s, t.id);
+  let began = 0,
+    ended = 0;
+  for (let i = 0; i < 400; i++) {
+    w.place(t, [ahead(s.cell)], 3);
+    w.step();
+    const v = pace(w, s) / s.u.speed;
+    fast.push([w.time, v, charging(w, s)]);
+    if (!began && v > 1.4) began = w.time;
+    if (began && !ended && w.time < s.tired) ended = w.time;
+  }
+  assert.ok(began && ended, `${began} ${ended}`);
+  assert.ok(ended - began > LASTS - 1.5 && ended - began < LASTS + 0.5, `${ended - began}`);
+  assert.ok(Math.max(...fast.map((f) => f[1])) <= 1.5 + 1e-9);
+  // Then it walks, without any bonus, until it has its breath back.
+  for (const [time, v, power] of fast)
+    if (time > ended && time < ended + REST - 0.1)
+      assert.ok(v <= 1 && power === 0, `${time}: ${v}`);
+  assert.ok(
+    fast.some(([time, v]) => time > ended + REST && v > 1.4),
+    'and charges again',
+  );
 });
