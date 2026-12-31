@@ -366,24 +366,37 @@ async function battle(touch) {
       })()`),
     );
     await E('look()');
+    const was = await E('({ x: game.cam.want.x, z: game.cam.want.z })');
     await down([mx, my]);
-    await is('the small map goes there', 'Math.hypot(game.cam.want.x, game.cam.want.z) < 2');
+    await is('the small map is held', 'game.hud.map.held');
+    check(
+      `${who} and the view stays where it was`,
+      await E(`game.cam.want.x === ${was.x} && game.cam.want.z === ${was.z}`),
+      [was, await E('({ x: game.cam.want.x, z: game.cam.want.z })')],
+    );
     await to([mx + far, my]);
     await is(
-      'and takes the view along',
-      'Math.abs(game.cam.want.x / 21 - 1) < .1 && Math.abs(game.cam.want.z) < 2',
+      'and the view goes as far as the finger',
+      `Math.abs((game.cam.want.x - ${was.x}) / 21 - 1) < .1 && Math.abs(game.cam.want.z - ${was.z}) < 2`,
     );
     await is(
       'and is bigger while it is held',
       `document.querySelector('#map').getBoundingClientRect().width > ${wide} * 1.45`,
     );
     await is('while time runs slowly', 'game.tempo.slow && game.tempo.factor === .1');
-    await up([mx + far, my]);
+    await to([mx + far * 5, my]);
+    await is('it ends at the edge of the board', 'game.cam.want.x > 41');
+    await to([mx + far * 4, my]);
+    await is('and comes back as soon as the finger does', 'Math.abs(game.cam.want.x - 21) < 3');
+    await up([mx + far * 4, my]);
     await is('until it is let go', '!game.tempo.slow && !game.hud.map.held');
     await is(
       'and small again',
       `document.querySelector('#map').getBoundingClientRect().width < ${wide} * 1.02`,
     );
+    // Quick, however slow the page is: both are sent before it answers.
+    await Promise.all([down([mx, my]), up([mx, my])]);
+    await is('a tap on it goes there', 'Math.hypot(game.cam.want.x, game.cam.want.z) < 2');
     await E('look()');
     check(`${who} and nobody was sent there`, !(await E('W().mine(0).some((s) => s.order)')));
     await E('look()');

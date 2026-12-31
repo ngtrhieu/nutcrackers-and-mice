@@ -2,7 +2,7 @@
 // Like the rest of the view, it never changes the battle.
 import type { Vec3 } from '../gfx/kit.ts';
 import type { Renderer } from '../gfx/renderer.ts';
-import { COUNT, MIDDLE, NEAR, R, W, angleOf, forward, height, isHome } from '../sim/map.ts';
+import { COUNT, GROUND, MIDDLE, NEAR, R, W, angleOf, forward, height, isHome } from '../sim/map.ts';
 import { beside } from '../sim/forms.ts';
 import { lay, reach } from '../sim/march.ts';
 import { blind, cover, rise, targets } from '../sim/volley.ts';
@@ -30,6 +30,8 @@ export const GOLD: Vec3 = [1, 0.72, 0.25],
   RANGE: Vec3 = [1, 0.85, 0.6],
   /** Too near to shoot at. */
   DARK: Vec3 = [0.1, 0.05, 0.14],
+  /** The edge of the zone where squads are placed. */
+  RIM: Vec3 = [1, 0.95, 0.8],
   /** What lies in front of a squad. */
   AHEAD: Vec3 = [1, 0.3, 0.02];
 const TEAM: Vec3[] = [
@@ -42,7 +44,6 @@ const TEAM: Vec3[] = [
     [0.2, 0.08, 0.8],
   ],
   LIFT = 0.035,
-  HOME = [...Array(COUNT).keys()],
   // The mesh has a side straight ahead; the hexes of the map have a corner there.
   FLAT = Math.PI / 2,
   clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v)),
@@ -80,6 +81,8 @@ export class Field {
   shooter: string;
   /** The arcs from those who shoot to those they shoot at, by the numbers of both, and how strong they are drawn by now. */
   arcs: Map<string, number>;
+  /** How strong the zone is drawn, where squads are placed before the start. It fades when the battle begins. */
+  home: number;
   last: number;
   s!: Sight;
 
@@ -88,6 +91,7 @@ export class Field {
     this.edge = new Map();
     this.rim = new Map();
     this.shooter = '';
+    this.home = 0;
     this.arcs = new Map();
     this.last = 0;
   }
@@ -96,6 +100,7 @@ export class Field {
     this.edge.clear();
     this.rim.clear();
     this.arcs.clear();
+    this.home = 0;
     this.shooter = '';
   }
 
@@ -105,9 +110,8 @@ export class Field {
       { world: w } = s,
       ease = 1 - Math.exp(-dt * 11);
     this.last = s.time;
-    if (!w.started)
-      for (const c of HOME)
-        if (isHome(c, s.you)) this.hex(c, TEAM[s.you], s.you ? 0.36 : 0.2, 0.97);
+    this.home = w.started ? this.home * (1 - ease * 0.4) : 1;
+    if (this.home > 0.01) this.zone(this.home);
 
     // Under each squad, in its colour. The one that is chosen glows.
     const now = new Map<string, number>();
@@ -148,6 +152,38 @@ export class Field {
     this.range(ease);
     this.shots(ease);
     if (s.aim) this.plan(s.aim);
+  }
+
+  // ---------- where they may be placed ----------
+  /** Before the start: the zone is filled in the colour of the army with a bright edge around it, and all else lies in the shade. */
+  zone(k: number) {
+    const { you, gfx: G } = this.s;
+    for (let c = 0; c < COUNT; c++) {
+      const [x, z] = MIDDLE[c],
+        mine = isHome(c, you);
+      if (G.deep(x, height(x, z), z) === null) continue; // out of sight
+      if (GROUND[c] !== 'cliff')
+        this.lay(
+          'floor',
+          x,
+          z,
+          FLAT,
+          1,
+          R * 0.8,
+          mine ? TEAM[you] : DARK,
+          k * (mine ? 0.13 : 0.12),
+          0,
+          0.1,
+        );
+      if (!mine) continue;
+      this.hex(c, TEAM[you], k * 0.3, 0.97);
+      for (const [i, n] of NEAR[c].entries()) {
+        if (isHome(n, you)) continue;
+        const a = ((i + 0.5) * Math.PI) / 3,
+          [fx, fz] = forward(a);
+        this.lay('edge', x + (fx * W) / 2, z + (fz * W) / 2, a, 1, R * 0.5, RIM, k, 0.02);
+      }
+    }
   }
 
   // ---------- how far it shoots ----------

@@ -396,6 +396,14 @@ export const SCENERY: Record<string, (b: Builder) => void> = {
           1,
         );
   },
+  /** A whole hex without a gap to the next. */
+  floor(b: Builder) {
+    const q = (k: number): Vec3 => {
+      const a = ((k + 0.5) / 6) * TAU;
+      return [Math.sin(a) * R, 0, Math.cos(a) * R];
+    };
+    for (let k = 0; k < 6; k++) b.tri([0, 0, 0], q(k), q(k + 1), W, MAT.over, 1);
+  },
   hex(b: Builder) {
     // one side of it lies straight ahead
     const q = (k: number, r: number): Vec3 => {

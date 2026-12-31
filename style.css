@@ -298,12 +298,12 @@ body.paused #b-pause {
   background: var(--gold) !important;
 }
 /* What moves the view, in the top left corner: the small map to go somewhere, and on the corner of its frame the compass, to turn and tilt. A
-   fingertip covers 45 pixels and more: the map grows while it is held, and the compass listens around itself. Both are in from the edge, so that a
-   finger has as much room to every side: the map by as much as half of it grows */
+   fingertip covers 45 pixels and more: the map grows while it is held, and the compass listens around itself. It is in from the
+   edge, so that a finger has as much room to every side */
 #eye {
   --m: 128px;
-  left: 27px;
-  top: 23px;
+  left: 14px;
+  top: 14px;
   z-index: 3;
   padding: 5px;
   border-radius: 10px;
@@ -317,6 +317,8 @@ body.paused #b-pause {
   touch-action: none;
 }
 #eye.held {
+  /* GROWS in src/ui/minimap.ts */
+  transform: scale(1.5);
   z-index: 4;
   box-shadow:
     0 0 0 1.5px var(--gold),
@@ -334,8 +336,8 @@ body.paused #b-pause {
 #north {
   --n: 46px;
   z-index: 3;
-  left: 139px;
-  top: 119px;
+  left: 126px;
+  top: 110px;
   width: var(--n);
   height: var(--n);
   border-radius: 50%;
@@ -1080,15 +1082,15 @@ body.fan :is(#note, #pad, #placing) {
   }
   #eye {
     --m: 84px;
-    left: 18px;
-    top: 15px;
+    left: 10px;
+    top: 10px;
     padding: 4px;
     border-radius: 8px;
   }
   #north {
     --n: 34px;
-    left: 89px;
-    top: 75px;
+    left: 81px;
+    top: 70px;
   }
   #pad {
     --b: min(52px, 14vh);
@@ -1139,8 +1141,8 @@ body.fan :is(#note, #pad, #placing) {
     --m: 72px;
   }
   #north {
-    left: 77px;
-    top: 65px;
+    left: 69px;
+    top: 60px;
   }
   #placing {
     left: calc(50% + 45px);

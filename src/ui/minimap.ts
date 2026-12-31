@@ -1,6 +1,7 @@
 // The whole board, small, in the top left corner, with the player's own side at the bottom. It shows the ground, the squads, and
-// what is on the screen now. Held, it takes the view along with the finger, and time slows as with a squad in hand. It grows a little
-// then, around the finger, so that the finger can be more exact. A tap goes there.
+// what is on the screen now. Held, it is like the pad of a laptop: wherever the finger comes down, the view stays, and then goes as
+// far as the finger does. It grows a little, so that the finger can be more exact, and time slows as with a squad in hand. A tap
+// goes there.
 import { GROUND, HALF_H, HALF_W, MIDDLE, R, W, height, type Ground } from '../sim/map.ts';
 import { SIDES } from '../sim/units.ts';
 import { $ } from './page.ts';
@@ -15,41 +16,20 @@ const COLOR: Record<Ground, string> = {
 };
 /** How far away the frame of what is on the screen ends, if the view goes on to the horizon. */
 const HORIZON = 34,
-  /** How much it grows while it is held. */
-  GROWS = 1.5;
-
-/** One way across the map, while it is held. It grew around the finger, so nothing jumps, and it stays on the screen. */
-export class Across {
-  /** Where the finger came down, and which part of the map that was, 0 to 1. */
-  from: number;
-  part: number;
-  /** Where the big map begins and ends. */
-  lo: number;
-  hi: number;
-  constructor(from: number, start: number, size: number) {
-    this.from = from;
-    this.part = Math.min(1, Math.max(0, (from - start) / size));
-    this.lo = Math.max(0, from - this.part * size * GROWS);
-    this.hi = this.lo + size * GROWS;
-  }
-  /** The part of the map for a finger here. If the edge of the screen pushed the big map aside, the way to that side is a little
-   * shorter, but still leads to the end of the map. */
-  at(to: number) {
-    const { from, part, lo, hi } = this,
-      p =
-        to < from
-          ? (part * (to - lo)) / Math.max(1, from - lo)
-          : part + ((1 - part) * (to - from)) / Math.max(1, hi - from);
-    return Math.min(1, Math.max(0, p));
-  }
-}
+  /** How much it grows while it is held. The style sheet does it. */
+  GROWS = 1.5,
+  /** A finger that rests moves by less than this many pixels. */
+  STILL = 5,
+  /** A tap is no longer than this, in milliseconds. */
+  TAP = 300;
 
 export class MiniMap {
   g: Game;
   el = $<HTMLCanvasElement>('#map');
   tray = $('#eye');
   /** The finger on it. */
-  hold: { id: number; x: Across; y: Across } | null = null;
+  hold: { id: number; x: number; y: number; since: number; moved: boolean; spot: Point } | null =
+    null;
   /** The ground, which stays the same, and what it was drawn for. */
   land = document.createElement('canvas');
   drawn = '';
@@ -62,25 +42,36 @@ export class MiniMap {
       game.wake();
       this.el.setPointerCapture?.(e.pointerId);
       const m = this.el.getBoundingClientRect(),
-        t = this.tray.getBoundingClientRect(),
-        x = new Across(e.clientX, m.left, m.width),
-        y = new Across(e.clientY, m.top, m.height);
-      this.hold = { id: e.pointerId, x, y };
-      // The tray grows with it, from its own corner.
-      const move = (lo: number, tray: number, map: number) =>
-        `${(lo - tray - (map - tray) * GROWS).toFixed(1)}px`;
-      this.tray.style.transform = `translate(${move(x.lo, t.left, m.left)}, ${move(y.lo, t.top, m.top)}) scale(${GROWS})`;
+        half = (p: number) => (p * 2 - 1) * this.way;
+      this.hold = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        since: e.timeStamp,
+        moved: false,
+        spot: [
+          half((e.clientX - m.left) / m.width) * HALF_W,
+          half((e.clientY - m.top) / m.height) * HALF_H,
+        ],
+      };
       this.tray.classList.add('held');
-      this.go(e);
     });
     addEventListener('pointermove', (e) => {
       if (e.pointerId === this.hold?.id) this.go(e);
     });
-    const end = (e: PointerEvent) => {
+    addEventListener('pointerup', (e) => {
+      const { hold } = this;
+      if (e.pointerId !== hold?.id) return;
+      this.go(e);
+      if (!hold.moved && e.timeStamp - hold.since < TAP) {
+        const [x, z] = hold.spot;
+        game.cam.go({ x, z });
+      }
+      this.close();
+    });
+    addEventListener('pointercancel', (e) => {
       if (e.pointerId === this.hold?.id) this.close();
-    };
-    addEventListener('pointerup', end);
-    addEventListener('pointercancel', end);
+    });
     this.el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   /** A finger is on it: time may slow. */
@@ -90,19 +81,23 @@ export class MiniMap {
   close() {
     this.hold = null;
     this.tray.classList.remove('held');
-    this.tray.style.transform = '';
   }
   /** 1, or -1 if the player sits on the other side of the table and sees everything the other way round. */
   get way() {
     return this.g.you ? -1 : 1;
   }
-  /** The view goes to where the finger is, or to the nearest place on the board. */
+  /** The view goes as far across the board as the finger went across the map. At the edge of the board it waits, and comes back as
+   * soon as the finger does. */
   go(e: PointerEvent) {
-    const { hold, way } = this;
+    const { hold, way, el } = this,
+      { cam } = this.g;
     if (!hold) return;
-    this.g.cam.go({
-      x: (hold.x.at(e.clientX) * 2 - 1) * way * HALF_W,
-      z: (hold.y.at(e.clientY) * 2 - 1) * way * HALF_H,
+    const [dx, dy] = [e.clientX - hold.x, e.clientY - hold.y];
+    if (!hold.moved && Math.hypot(dx, dy) < STILL) return;
+    [hold.x, hold.y, hold.moved] = [e.clientX, e.clientY, true];
+    cam.go({
+      x: cam.want.x + ((dx * way) / (el.clientWidth * GROWS)) * 2 * HALF_W,
+      z: cam.want.z + ((dy * way) / (el.clientHeight * GROWS)) * 2 * HALF_H,
     });
   }
   /** Every frame. */
