@@ -407,7 +407,7 @@ export class Stage {
   }
   /** Muzzles and smoke. What flies is drawn from the volley itself. */
   shoot(id: number, type: UnitKey, side: Side, v: Volley) {
-    const figs = this.troops.shoot(id, v.from, this.world.time);
+    const figs = this.troops.shoot(id, v, this.world.time);
     const a = Math.atan2(MIDDLE[v.to][0] - MIDDLE[v.from][0], MIDDLE[v.to][1] - MIDDLE[v.from][1]),
       [fx, fz] = forward(a);
     for (const f of figs) {

@@ -181,7 +181,7 @@ export function march(w: World, s: Squad) {
     if (w.time >= s.ready) s.run++;
     s.cells = [];
     const cells = s.mode === 'rout' ? [s.cell] : fit(w, s, old);
-    s.posts = along(s, old, cells);
+    along(w, s, old, cells);
     w.stand(s, cells);
     if (s.mode === 'rout' && isEdge(s.cell)) {
       w.say({ k: 'fled', side: s.side, x: s.x, z: s.z, id: s.id, type: s.type });
@@ -267,7 +267,7 @@ function begin(w: World, s: Squad) {
   s.path.shift();
   s.into = n;
   s.foe = 0;
-  s.posts = along(s, s.cells, s.cells);
+  along(w, s, s.cells, s.cells);
   w.stand(s, s.cells);
 }
 

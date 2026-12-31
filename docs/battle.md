@@ -178,8 +178,8 @@ fff....^........fff.........^^...hhh..........^^.
 ### Hexes and formations
 
 - Scattered takes 3 hexes. The hero always takes 1.
-- **One rule for squads on several hexes:** a squad knows how many of its figures are on which of its hexes, and how many of those are in their places (the owner's wish; `src/sim/ranks.ts`). At rest it is divided evenly. Each hex strikes and shoots with those who are in place there, so the damage is smaller while others are still on their way. A hex waits until half of its figures are ready, or a handful would use up everybody's blow.
-- What lands on a hex hits the figures there, all alike. So a volley on one hex of a scattered squad does a third of the damage it would do to a compact one, and a hex nobody has reached yet can't be hit. Afterwards there are fewer on that hex, and others close up. The rules count figures as shares of the squad; they still don't know them one by one.
+- **One rule for squads on several hexes:** a squad knows how many of its figures are on which of its hexes, and how many of those are in their places (the owner's wish; `src/sim/ranks.ts`). At rest it is divided evenly. Each hex strikes and shoots with those who are in place there, so the damage is smaller while others are still on their way. A hex waits until half of its figures are ready, or a handful would use up everybody's blow. Whoever shoots loads for himself: of two cannons that spread out, the first shoots as soon as it is in place, and the other one when it is there too. After that they go on in turns.
+- What lands on a hex hits the figures there, all alike. So a volley on one hex of a scattered squad does a third of the damage it would do to a compact one, and a hex nobody has reached yet can't be hit. Afterwards there are fewer on that hex, and others close up. The rules count whole figures: on which hex each of them has its place, when it is there, and when it has loaded. Where on the hex it stands is up to the picture.
 - A squad faces a corner of its hex, which leaves clear sides. These are the hexes an enemy can stand on next to it:
 
 | | Front | Flank | Rear | In all |

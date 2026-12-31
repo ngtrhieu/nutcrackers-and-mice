@@ -11,7 +11,7 @@ import { arriving } from '../src/sim/march.ts';
 import { Troops, lying } from '../src/view/troops.ts';
 import { stick } from '../src/ui/compass.ts';
 import { Field } from '../src/view/field.ts';
-import { at, world } from './help.mjs';
+import { at, load, world } from './help.mjs';
 
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) < by, `${what}: ${a}, not ${b}`);
 /** A camera on a phone, at rest. */
@@ -416,8 +416,8 @@ test('when a cannon fires, its barrels point at whom it shoots at', () => {
     const w = world([0, 'gun', at(0, 0), { dir }], [1, 'shot', at(row, col), { dir: 0 }]),
       [gun, foe] = w.squads,
       troops = new Troops();
-    foe.loaded = Infinity;
-    gun.loaded = 0;
+    load(foe, Infinity);
+    load(gun, 0);
     w.attack(gun, foe.id);
     let shots = 0;
     for (let i = 0; i < 1200 && shots < 2; i++) {

@@ -20,3 +20,7 @@ export function run(w, secs, until = () => false) {
   }
   return events;
 }
+/** The whole squad can shoot from this time on. */
+export const load = (s, time) => {
+  for (const m of s.men) m.loaded = time;
+};

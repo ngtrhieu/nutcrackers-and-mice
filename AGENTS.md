@@ -33,7 +33,7 @@ The game has no libraries, and no image or sound files. Don't add any unless the
 - If the size of the map changes, also look at the posts in `machine.ts` (rows from the middle, columns from the left), `FIELD` in `src/gfx/renderer.ts` (it has to cover the map and the candles), and the places in `tools/hands.mjs`. The tests of the rules flatten the ground first (`test/help.mjs`).
 - `units.ts`: every number of every kind of squad, and the army. `forms.ts`: the three formations. `morale.ts`: what frightens and what steadies.
 - `world.ts`: the state, what a player can ask for (`plan`, `go`, `attack`, `change`) and one step of the battle. `march.ts`, `fight.ts` and `volley.ts` do the parts of a step.
-- `ranks.ts`: how many of a squad are on which hex, and how many of them are in their places (`posts`). Ask `ready` for who can strike or shoot from a hex and `share` for who can be hit there, never `1 / cells.length`. While a squad regroups, some are still on hexes that aren't in `cells`; `held` has them all. How long each kind takes (`sorts` in `units.ts`) has to match what the figures do: `test/ranks.test.mjs` compares them.
+- `ranks.ts`: who of a squad is on which hex, in whole figures (`men`), and how many of them are in their places (`posts`, counted from `men`). Ask `ready` for who can strike or shoot from a hex and `share` for who can be hit there, never `1 / cells.length`. While a squad regroups, some are still on hexes that aren't in `cells`; `held` has them all. How long each kind takes (`sorts` in `units.ts`) has to match what the figures do: `test/ranks.test.mjs` compares them.
 - `machine.ts`: the enemy. It is simple on purpose, and gives the same orders a player can.
 
 ## How the player leads the squads

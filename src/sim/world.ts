@@ -21,7 +21,7 @@ import {
 } from './map.ts';
 import { follow, looking, march, reach, retreats, route, settle, turn } from './march.ts';
 import { BREAKS, EFFECT, PEACE, RUNS, WORN, affect, feel, shaken } from './morale.ts';
-import { fallIn, full, loosen, lose } from './ranks.ts';
+import { fallIn, full, lose, muster } from './ranks.ts';
 import { ARMY, UNITS } from './units.ts';
 import { land, volleys } from './volley.ts';
 import type {
@@ -150,9 +150,11 @@ export class World {
       forming: 0,
       next: form,
       gait: 0,
+      men: [],
       posts: new Map(),
+      hurts: new Map(),
       held: [],
-      loose: 0,
+      loose: false,
       sore: cell,
       turned: -99,
       backs: false,
@@ -167,7 +169,6 @@ export class World {
       still: -99,
       cycle: type === 'rider',
       phase: 'in',
-      loaded: this.rand() * (u.shoots?.every ?? 0),
       shotAt: -99,
       hurt: -99,
       lately: [],
@@ -184,6 +185,9 @@ export class World {
       s,
       shape(form, cell, dir, (c) => this.room(c, s)),
     );
+    // Each squad begins somewhere in the middle of loading.
+    const wait = this.rand() * (u.shoots?.every ?? 0);
+    for (const m of s.men) m.loaded = wait;
     s.goal = s.cells;
     s.off = this.offset(s);
     [s.x, s.z] = [x + s.off[0], z + s.off[1]];
@@ -205,8 +209,7 @@ export class World {
   stand(s: Squad, cells: Cell[]) {
     this.lift(s);
     s.cells = cells;
-    if (!s.posts.size) s.posts = full(cells);
-    for (const c of cells) if (!s.posts.has(c)) s.posts.set(c, { n: 0, set: 0 });
+    if (!s.men.length) full(this, s, cells);
     // Whoever isn't on one of them yet keeps the hex under their feet.
     s.held = [...new Set([...cells, ...s.posts.keys(), ...(s.into === null ? [] : [s.into])])];
     for (const c of s.held) this.on[c].push(s);
@@ -376,7 +379,7 @@ export class World {
     if (!s.order && cells.length < FORM[form].hexes) return 'There is no room for that here';
     s.next = form;
     s.forming = this.time + CHANGE;
-    loosen(this, s);
+    s.loose = true;
     // Its figures are already on their way there: no friend may stop on those hexes.
     if (!s.order) s.goal = cells;
     affect(s, 'forming', EFFECT.forming, this.time);
@@ -387,7 +390,7 @@ export class World {
     s.cell = cells[0];
     s.dir = s.want = dir;
     s.face = angleOf(dir);
-    s.posts = full(cells);
+    full(this, s, cells);
     this.stand(s, cells);
     s.goal = s.cells;
     s.line.clear();
@@ -443,6 +446,7 @@ export class World {
       this.remove(s);
     }
     this.blows.clear();
+    for (const s of this.squads) muster(this, s);
     for (const s of this.squads)
       if (this.time - s.hurt > REST && s.mode !== 'rout')
         s.health = Math.max(
@@ -521,7 +525,7 @@ export class World {
     s.mode = 'rout';
     s.foe = 0;
     s.leaving = s.forming = 0;
-    s.posts = full([s.cell]);
+    full(this, s, [s.cell]);
     this.stand(s, [s.cell]);
     this.say({
       k: 'break',

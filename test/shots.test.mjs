@@ -2,22 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GROUND, MIDDLE, NEAR, far, toward, turnTo } from '../src/sim/map.ts';
 import { blind, cover, falloff, line, targets } from '../src/sim/volley.ts';
-import { at, run, world } from './help.mjs';
+import { at, load, run, world } from './help.mjs';
 
 const FROM = at(2, 15),
   TO = at(-3, 15);
 const lost = (s) => s.u.health - s.health;
 /** One volley at somebody who can't come closer. */
-const volley = (type, form = 'compact', more = [], to = TO) => {
-  const w = world([0, type, FROM], [1, 'gun', to, { form }], ...more);
+const volley = (type, form = 'compact', more = [], to = TO, whom = 'gun') => {
+  const w = world([0, type, FROM], [1, whom, to, { form }], ...more);
   // Only this one volley counts, not a fight between neighbours.
   for (const s of w.squads) {
-    s.loaded = Infinity;
+    load(s, Infinity);
     s.u = { ...s.u, strike: 0 };
   }
-  w.squads[0].loaded = 0;
+  load(w.squads[0], 0);
   run(w, 0.2);
-  w.squads[0].loaded = Infinity;
+  load(w.squads[0], Infinity);
   run(w, 6);
   return w;
 };
@@ -34,8 +34,8 @@ test('shooters shoot by themselves, as far as they reach', () => {
   assert.equal(lost(volley('gun', 'compact', [], at(0, 15)).squads[1]), 0, 'not so near');
 });
 test('one volley does a third to a scattered squad', () => {
-  const one = lost(volley('shot').squads[1]),
-    third = lost(volley('shot', 'scattered').squads[1]);
+  const one = lost(volley('shot', 'compact', [], TO, 'guard').squads[1]),
+    third = lost(volley('shot', 'scattered', [], TO, 'guard').squads[1]);
   assert.ok(Math.abs(one / third - 3) < 0.4, `${one} and ${third}`);
 });
 test('friends don’t block a shot, but get a quarter of what lands next to them, and don’t mind', () => {
@@ -59,10 +59,10 @@ test('a cannonball hits the hexes around too, and frightens', () => {
 test('shooters aim ahead, so walking on doesn’t save anybody; a cannonball comes too late', () => {
   const chase = (type, from) => {
     const w = world([0, type, from], [1, 'rider', at(-2, 12)]);
-    w.squads[0].loaded = 0.5;
+    load(w.squads[0], 0.5);
     w.go(w.squads[1], at(-2, 14));
     run(w, 0.8);
-    w.squads[0].loaded = Infinity;
+    load(w.squads[0], Infinity);
     run(w, 5);
     return lost(w.squads[1]);
   };
@@ -107,7 +107,8 @@ test('shooters told whom to shoot at look there, not at a neighbour who is busy'
       [1, 'gun', TO, { dir: 0 }],
       [1, 'shot', next, { dir: 0 }],
     );
-  w.squads[2].loaded = w.squads[1].loaded = Infinity;
+  load(w.squads[2], Infinity);
+  load(w.squads[1], Infinity);
   w.attack(w.squads[0], w.squads[1].id);
   run(w, 10);
   assert.ok(lost(w.squads[1]) > 0);
@@ -145,8 +146,8 @@ test('a squad only shoots at what is in front of it, but it reaches as far on ev
     [4, false],
   ]) {
     const v = world([0, 'shot', at(0, 0), { dir: 3, form: 'line' }], [1, 'gun', at(row, 0)]);
-    v.squads[0].loaded = 0;
-    v.squads[1].loaded = Infinity;
+    load(v.squads[0], 0);
+    load(v.squads[1], Infinity);
     assert.equal(
       run(v, 0.5).some((e) => e.k === 'volley'),
       shoots,
@@ -159,14 +160,14 @@ test('shooters shoot at those who run only if nobody else is there', () => {
   const crowd = [-9, -6, -3].map((col) => [1, 'guard', at(-20, col)]),
     w = world([0, 'shot', FROM, { dir: 3 }], [1, 'guard', at(-1, 15)], [1, 'gun', TO], ...crowd),
     [s, runs, stands] = w.squads;
-  stands.loaded = Infinity;
+  load(stands, Infinity);
   w.scare(runs);
   runs.u = { ...runs.u, speed: 0 };
-  s.loaded = 0;
+  load(s, 0);
   run(w, 1.5);
   assert.ok(lost(stands) > 0 && !lost(runs), 'at the one that stands, though it is further away');
   w.remove(stands);
-  s.loaded = 0;
+  load(s, 0);
   run(w, 1.5);
   assert.ok(lost(runs) > 0);
   assert.ok(runs.causes.has('flanked'), 'and that keeps it frightened');
@@ -179,7 +180,7 @@ test('whom a squad says it shoots at is whom it shoots at', () => {
       [1, 'gun', at(-20, 0)],
     ),
     [s, , far] = w.squads;
-  for (const q of w.squads.slice(1)) q.loaded = Infinity;
+  for (const q of w.squads.slice(1)) load(q, Infinity);
   const shots = (secs) => {
     let n = 0;
     for (let i = 0; i < secs * 20; i++) {
@@ -194,7 +195,7 @@ test('whom a squad says it shoots at is whom it shoots at', () => {
     }
     return n;
   };
-  s.loaded = 0;
+  load(s, 0);
   assert.ok(shots(8) > 0);
   // Told to shoot at somebody else, it shows that at once.
   w.attack(s, far.id);
@@ -213,8 +214,8 @@ test('a cannon told to shoot at somebody too near turns round, goes straight awa
         [1 - side, 'shot', at(0, 0), { dir: 3 - dir }],
       ),
       [gun, foe] = w.squads;
-    foe.loaded = Infinity;
-    gun.loaded = 0;
+    load(foe, Infinity);
+    load(gun, 0);
     w.attack(gun, foe.id);
     const e = run(w, 25, () => {
       // It only ever rolls the way it looks, give or take what lies between two facings.
@@ -232,7 +233,7 @@ test('told to shoot at somebody too far away, they go as far as they have to', (
   for (const type of ['shot', 'gun']) {
     const w = world([0, type, at(10, 0), { dir: 3 }], [1, 'shot', at(-10, 0), { dir: 0 }]),
       [s, foe] = w.squads;
-    foe.loaded = Infinity;
+    load(foe, Infinity);
     w.attack(s, foe.id);
     run(w, 60, () => lost(foe) > 0);
     assert.equal(far(s.cell, foe.cell), s.u.shoots.range);

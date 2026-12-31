@@ -1,11 +1,11 @@
 // Who of a squad is on which hex: they strike and shoot as soon as they are in their places, and get what lands on their hex.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MIDDLE, NEAR, W } from '../src/sim/map.ts';
+import { MIDDLE, NEAR, W, turnTo } from '../src/sim/map.ts';
 import { figures, settled, share } from '../src/sim/ranks.ts';
 import { land } from '../src/sim/volley.ts';
 import { Troops } from '../src/view/troops.ts';
-import { at, run, world } from './help.mjs';
+import { at, load, run, world } from './help.mjs';
 
 const FOE = [1, 'guard', at(-20, 0)],
   near = (a, b, by, what) => assert.ok(Math.abs(a - b) < by, `${what}: ${a}, not ${b}`),
@@ -108,29 +108,69 @@ test('those who are in their places strike before the others are there, and less
   assert.ok(blows[0].set < 0.95 && blows[0].set >= 0.25, `${blows[0].set}`);
   assert.ok(blows[0].hurt > 0);
 });
-test('one cannon shoots while the other one is still on its way, and does half the damage', () => {
+test('of two cannons that spread out, the first shoots alone, and each one that shoots points at the target', () => {
   const w = world([0, 'gun', at(8, 0), { dir: 3 }], [1, 'guard', at(-2, 0)]),
-    s = w.squads[0];
-  s.loaded = 0;
+    [s, t] = w.squads,
+    troops = new Troops(),
+    shots = [],
+    draw = () =>
+      troops.update(
+        w,
+        1,
+        0.05,
+        w.time,
+        () => true,
+        () => {},
+      );
+  load(s, 0);
+  w.step();
+  w.events.length = 0;
+  w.volleys = [];
+  load(s, 0);
+  draw();
   w.change(s, 'line');
-  const v = run(w, 6, () => w.volleys.length).filter((e) => e.k === 'volley');
-  assert.ok(w.volleys.length || v.length);
-  const full = s.u.shoots.damage,
-    d = w.volleys.reduce((n, x) => n + x.damage, 0);
-  assert.ok(d < full * 0.8, `${d} of ${full}`);
+  for (let i = 0; i < 20 * 20; i++) {
+    w.step();
+    for (const e of w.events)
+      if (e.k === 'volley') {
+        const figs = troops.shoot(s.id, e.volley, w.time);
+        assert.equal(figs.length, 1, 'one from each hex');
+        near(e.volley.damage, s.u.shoots.damage / 2, 0.01, 'half of the damage');
+        for (const f of figs) {
+          const off = turnTo(f.dir, Math.atan2(t.x - f.x, t.z - f.z));
+          assert.ok(Math.abs(off) < 0.3, `at ${w.time} it points ${off} past them`);
+        }
+        shots.push({ f: figs[0], t: w.time });
+      }
+    w.events.length = 0;
+    draw();
+  }
+  assert.ok(shots.length >= 4, `${shots.length}`);
+  assert.ok(shots[1].t - shots[0].t > 0.5, 'the second one was still on its way');
+  assert.notEqual(shots[0].f, shots[1].f);
+  // Each of them loads by itself.
+  for (const { f } of shots.slice(0, 2)) {
+    const own = shots.filter((x) => x.f === f);
+    assert.ok(own[1].t - own[0].t >= s.u.shoots.every * 0.94);
+  }
 });
 test('the figures on the snow are in their places when the rules count them', () => {
   for (const type of ['guard', 'shot', 'rider', 'gun'])
     for (const [from, to] of [
       ['compact', 'line'],
       ['line', 'compact'],
-      ...(type === 'gun' ? [] : [['scattered', 'compact']]),
+      ...(type === 'gun'
+        ? []
+        : [
+            ['compact', 'scattered'],
+            ['scattered', 'line'],
+          ]),
     ]) {
       const w = world([0, type, at(8, 0), { dir: 3, form: from }], FOE),
         s = w.squads[0],
         troops = new Troops(),
         ready = [];
-      s.loaded = Infinity;
+      load(s, Infinity);
       const frame = () => {
         w.step();
         w.events.length = 0;
@@ -145,22 +185,31 @@ test('the figures on the snow are in their places when the rules count them', ()
       };
       for (let i = 0; i < 20; i++) frame();
       w.change(s, to);
-      const half = { rules: 0, seen: 0 };
+      // When the first, the second and so on was in its place, for the rules and on the snow.
+      const n = troops.by.get(s.id).figs.length,
+        rules = [],
+        seen = [];
       for (let i = 1; i < 160; i++) {
         frame();
-        const { figs } = troops.by.get(s.id),
-          there = figs.filter(
+        const there = troops.by
+          .get(s.id)
+          .figs.filter(
             (f) =>
               Math.hypot(f.at[0] - f.x, f.at[1] - f.z) < 0.25 && Math.cos(f.dir - s.face) > 0.8,
           ).length;
-        if (!half.rules && i > 5 && settled(s) >= 0.5) half.rules = i / 20;
-        if (!half.seen && i > 5 && there >= figs.length / 2) half.seen = i / 20;
         ready.push(there);
+        if (i < 4) continue;
+        while (rules.length < Math.round(settled(s) * n)) rules.push(i / 20);
+        while (seen.length < there) seen.push(i / 20);
       }
-      assert.ok(
-        Math.abs(half.rules - half.seen) < 0.8,
-        `${type}, ${from} to ${to}: ${JSON.stringify(half)}`,
+      // Nobody counts long before they are there. Some hardly have to move, and wait for the others.
+      rules.forEach((t, i) =>
+        assert.ok(
+          t > seen[i] - 0.6,
+          `${type}, ${from} to ${to}, number ${i + 1}: ${t}, ${seen[i]}`,
+        ),
       );
+      near(rules.at(-1), seen.at(-1), 1, `${type}, ${from} to ${to}, the last`);
       assert.equal(ready.at(-1), troops.by.get(s.id).figs.length);
       for (const f of troops.by.get(s.id).figs)
         assert.ok(s.cells.some((c) => Math.hypot(f.x - MIDDLE[c][0], f.z - MIDDLE[c][1]) < W));

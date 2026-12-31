@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { far, GROUND, isHome, MIDDLE, NEAR, toward, turnTo, W } from '../src/sim/map.ts';
 import { arriving, reach } from '../src/sim/march.ts';
 import { World } from '../src/sim/world.ts';
-import { at, run, world } from './help.mjs';
+import { at, load, run, world } from './help.mjs';
 
 const FOE = [1, 'gun', at(-12, -15)];
 
 test('from the start to the middle takes infantry about twenty seconds and riders half of that', () => {
   const secs = ['guard', 'rider'].map((type) => {
     const w = world([0, type, at(10, 15)], FOE);
-    w.squads[1].loaded = Infinity;
+    load(w.squads[1], Infinity);
     w.go(w.squads[0], at(0, 15));
     run(w, 60, () => w.squads[0].cell === at(0, 15));
     return w.time;
@@ -83,7 +83,7 @@ test('before the start squads are only placed, at home, and nothing happens', ()
 test('a held-back squad keeps its face to the enemy', () => {
   const w = world([0, 'guard', at(2, 15)], [1, 'gun', at(-1, 15)]),
     s = w.squads[0];
-  w.squads[1].loaded = Infinity;
+  load(w.squads[1], Infinity);
   w.go(s, at(4, 15));
   run(w, 3);
   assert.ok([2, 3, 4].includes(s.dir));
@@ -198,7 +198,8 @@ test('they walk on a straight line, not from hex to hex, through woods and past 
       [ax, az] = MIDDLE[s.cell],
       woods = [at(2, 0), at(1, 1), at(2, 2), at(4, 3)];
     for (const c of woods) GROUND[c] = 'woods';
-    t.loaded = w.squads[2].loaded = Infinity;
+    load(t, Infinity);
+    load(w.squads[2], Infinity);
     w.attack(s, t.id);
     w.step();
     const [bx, bz] = MIDDLE[s.path.at(-1)],

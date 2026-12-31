@@ -2,9 +2,10 @@
 // is decided here, and changes nothing.
 import { DOWN } from '../sim/fight.ts';
 import { arriving, pace as speed, swing, turning } from '../sim/march.ts';
-import { MIDDLE, W, angleOf, forward, rightOf, turnTo } from '../sim/map.ts';
-import type { Cell, Form, Point, Squad } from '../sim/types.ts';
+import { MIDDLE, W, angleOf, forward, rightOf, toward, turnTo } from '../sim/map.ts';
+import type { Cell, Form, Point, Squad, Volley } from '../sim/types.ts';
 import { targets } from '../sim/volley.ts';
+import { heads } from '../sim/ranks.ts';
 import { DT, type World } from '../sim/world.ts';
 import { GAITS, steer, type Walker } from './steer.ts';
 
@@ -83,6 +84,9 @@ export function lying(f: Fig, now: number) {
   return k * k * (3 - 2 * k);
 }
 
+/** How far it still is from its place. */
+const late = (f: Fig) => Math.hypot(f.at[0] - f.x, f.at[1] - f.z);
+
 export class Troops {
   by: Map<number, Troop>;
 
@@ -91,7 +95,7 @@ export class Troops {
   }
   /** How many figures stand for it now. */
   count(s: Squad) {
-    return Math.max(1, Math.ceil((s.u.figures * s.health) / s.u.health - 1e-6));
+    return heads(s);
   }
   /** Where figure `i` of `n` belongs, from the middle of the squad, or of its first hex if it is scattered. The front rank is
    * filled first. */
@@ -368,23 +372,12 @@ export class Troops {
       });
     }
   }
-  /** Those of a squad who can strike or shoot from this hex, or from any: they are there, and in their places. */
-  ready(t: Troop, from?: Cell) {
-    const on = (f: Fig) =>
-        t.s.cells.reduce((a, b) =>
-          (f.x - MIDDLE[a][0]) ** 2 + (f.z - MIDDLE[a][1]) ** 2 <=
-          (f.x - MIDDLE[b][0]) ** 2 + (f.z - MIDDLE[b][1]) ** 2
-            ? a
-            : b,
-        ),
-      late = (f: Fig) => Math.hypot(f.at[0] - f.x, f.at[1] - f.z);
-    return t.figs.filter((f) => late(f) < 0.3 && (from === undefined || on(f) === from));
-  }
   /** The front ranks of this squad strike, not quite at once. */
   strike(id: number, now: number) {
     const t = this.by.get(id);
     if (!t) return;
-    const up = new Set(this.ready(t)),
+    // Not whoever is still on the way.
+    const up = new Set(t.figs.filter((f) => late(f) < 0.3)),
       near = t.s.form === 'scattered' ? Infinity : RANKS[t.s.type].cols * 2;
     t.figs.forEach((f, i) => {
       if (i < near && up.has(f)) f.act = now + f.seed * 0.45;
@@ -404,10 +397,20 @@ export class Troops {
       f.fell = away + (f.seed - 0.5) * 0.9;
     });
   }
-  /** Everybody on this hex who is ready shoots, not quite at once. */
-  shoot(id: number, from: Cell, now: number) {
-    const t = this.by.get(id),
-      figs = t ? this.ready(t, t.s.cells.length > 1 ? from : undefined) : [];
+  /** So many of those whose place is on this hex shoot that way, not quite at once: whoever is nearest to being ready. */
+  shoot(id: number, v: Volley, now: number) {
+    const t = this.by.get(id);
+    if (!t) return [];
+    const way = toward(v.from, v.to),
+      on = (f: Fig) =>
+        t.s.cells.reduce((a, b) =>
+          Math.hypot(f.at[0] - MIDDLE[a][0], f.at[1] - MIDDLE[a][1]) <=
+          Math.hypot(f.at[0] - MIDDLE[b][0], f.at[1] - MIDDLE[b][1])
+            ? a
+            : b,
+        ),
+      unready = (f: Fig) => late(f) + Math.abs(turnTo(f.dir, way)) + (on(f) === v.from ? 0 : 9),
+      figs = [...t.figs].sort((a, b) => unready(a) - unready(b)).slice(0, v.men);
     for (const f of figs) f.act = now + f.seed * 0.35;
     return figs;
   }

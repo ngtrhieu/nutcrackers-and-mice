@@ -78,6 +78,17 @@ export type Order =
   | { kind: 'attack'; target: number; hunts: boolean };
 export type Mode = 'idle' | 'march' | 'fight' | 'shoot' | 'leave' | 'form' | 'rout';
 
+/** One figure of a squad. */
+export interface Man {
+  /** The hex where its place is, and the one it comes from until it steps `over`. */
+  cell: Cell;
+  from: Cell;
+  over: number;
+  /** When it is in its place. */
+  at: number;
+  /** When it can shoot again. */
+  loaded: number;
+}
 /** Those of a squad who are on one hex, as shares of the whole squad: all of them, and those in their places. */
 export interface Post {
   n: number;
@@ -102,13 +113,16 @@ export interface Squad extends Spot {
   cell: Cell;
   /** All the hexes it stands on. */
   cells: Cell[];
-  /** Who is where. While it regroups, some are still on hexes that it has given up. */
+  men: Man[];
+  /** Who is where, counted. While it regroups, some are still on hexes that it has given up. */
   posts: Map<Cell, Post>;
   /** All the hexes where somebody of it is, or that it is stepping into. */
   held: Cell[];
-  /** Until when its figures have only set off for other places, and nobody is there. */
-  loose: number;
-  /** The hex where it was hit last. */
+  /** It has just been told to change formation: nobody is in their place any more. */
+  loose: boolean;
+  /** The damage that each hex took, less those who fell there. */
+  hurts: Map<Cell, number>;
+  /** The hex where the last of them fell. */
   sore: Cell;
   dir: Facing;
   /** The way it really faces, while it turns. */
@@ -171,8 +185,7 @@ export interface Squad extends Spot {
 
   /** When it last turned. */
   turned: number;
-  /** When it can shoot again, and when it last did. */
-  loaded: number;
+  /** When some of it last shot. */
   shotAt: number;
   /** When it was last struck or shot. */
   hurt: number;
@@ -200,6 +213,8 @@ export interface Volley {
   t0: number;
   t1: number;
   damage: number;
+  /** How many shoot. */
+  men: number;
 }
 
 export interface Over {

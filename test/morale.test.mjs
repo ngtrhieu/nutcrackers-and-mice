@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { affect, feel } from '../src/sim/morale.ts';
 import { isEdge } from '../src/sim/map.ts';
-import { at, run, world } from './help.mjs';
+import { at, load, run, world } from './help.mjs';
 
 const ALONE = [1, 'gun', at(-11, -13)];
 const one = (type = 'guard', cell = at(0, 15)) => {
   const w = world([0, type, cell], [0, 'guard', at(11, -12)], [0, 'guard', at(11, -9)], ALONE);
-  w.squads[3].loaded = Infinity;
+  load(w.squads[3], Infinity);
   return [w, w.squads[0]];
 };
 const scare = (w, s) => affect(s, 'panic', [-200, 1], w.time);

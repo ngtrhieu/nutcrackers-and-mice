@@ -2,9 +2,9 @@
 import { struck } from './fight.ts';
 import { COUNT, GROUND, MIDDLE, NEAR, far, toward, turnTo } from './map.ts';
 import { EFFECT, FIT, affect } from './morale.ts';
-import { ready, share } from './ranks.ts';
+import { loaded, share } from './ranks.ts';
 import type { World } from './world.ts';
-import type { Cell, Side, Squad, Volley } from './types.ts';
+import type { Cell, Man, Side, Squad, Volley } from './types.ts';
 
 /** Up to this share of the range a shot does its full damage. From there it falls off to `EDGE`. */
 const SURE = 2 / 3,
@@ -130,11 +130,11 @@ export function targets(w: World, s: Squad): Squad[] {
 }
 export function volleys(w: World, s: Squad) {
   const gun = s.u.shoots;
-  if (!gun || w.time < s.loaded || w.time < s.turned + s.u.moves.aims || !free(w, s)) return;
-  let shot = false;
+  if (!gun || w.time < s.turned + s.u.moves.aims || !free(w, s)) return;
+  const shot: Man[] = [];
   for (const from of s.cells) {
-    const part = ready(s, from),
-      a = part ? choose(w, s, from) : null;
+    const men = loaded(w, s, from),
+      a = men.length ? choose(w, s, from) : null;
     if (!a || !inArc(from, a.cell, s.face)) continue;
     const t = a.target,
       d = far(from, a.cell);
@@ -154,14 +154,17 @@ export function volleys(w: World, s: Squad) {
       target: t.id,
       t0: w.time,
       t1: w.time + Math.max(0.35, d / gun.flies),
-      damage: gun.damage * FIT[s.cap] * falloff(d, range(s, from, a.cell)) * part,
+      damage:
+        gun.damage * FIT[s.cap] * falloff(d, range(s, from, a.cell)) * (men.length / s.men.length),
+      men: men.length,
     };
     w.volleys.push(v);
     w.say({ k: 'volley', side: s.side, x: s.x, z: s.z, id: s.id, type: s.type, volley: v });
-    shot = true;
+    shot.push(...men);
   }
-  if (!shot) return;
-  s.loaded = w.time + gun.every * (0.95 + w.rand() * 0.1);
+  if (!shot.length) return;
+  const again = w.time + gun.every * (0.95 + w.rand() * 0.1);
+  for (const m of shot) m.loaded = again;
   s.shotAt = w.time;
 }
 
