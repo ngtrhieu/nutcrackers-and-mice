@@ -1,5 +1,6 @@
 // The figures. The rules only know squads: how many figures stand for one, where each of them is and what it does with its arms
 // is decided here, and changes nothing.
+import { DOWN } from '../sim/fight.ts';
 import { arriving, pace as speed, swing, turning } from '../sim/march.ts';
 import { MIDDLE, W, angleOf, forward, rightOf, turnTo } from '../sim/map.ts';
 import type { Cell, Form, Point, Squad } from '../sim/types.ts';
@@ -21,8 +22,9 @@ export interface Fig {
   seed: number;
   /** When it last swung or shot, by the clock of the battle. */
   act: number;
-  /** When a charge knocked it down, by the same clock, and in which direction. */
+  /** When a charge knocked it down, by the same clock, when it is on its feet again, and in which direction it fell. */
   down: number;
+  up: number;
   fell: number;
   born: number;
   /** Where it was when the squad last began to change or to turn, from the middle of the squad's own hex. */
@@ -73,12 +75,11 @@ const RANKS: Record<string, { cols: number; gap: number; wide: number; far: numb
  * moment and gets up again. */
 export function lying(f: Fig, now: number) {
   const t = now - f.down,
-    up = 1.3 + f.seed * 0.5;
-  if (t <= 0 || t >= up + 0.45) return 0;
+    left = f.up - now;
+  if (t <= 0 || left <= 0) return 0;
   if (t < 0.26) return (t / 0.26) ** 2;
-  if (t < up)
-    return 1 - Math.max(0, Math.sin(((t - 0.26) / 0.2) * Math.PI)) * (t < 0.46 ? 0.14 : 0);
-  const k = 1 - (t - up) / 0.45;
+  if (left > 0.4) return 1 - (t < 0.46 ? Math.sin(((t - 0.26) / 0.2) * Math.PI) * 0.14 : 0);
+  const k = left / 0.4;
   return k * k * (3 - 2 * k);
 }
 
@@ -256,6 +257,7 @@ export class Troops {
           seed: X(),
           act: -9,
           down: -9,
+          up: -9,
           fell: 0,
           born: time - (go ? 0 : 1),
           from: [0, 0],
@@ -345,6 +347,8 @@ export class Troops {
       row = [...t.figs].sort((a, b) => a.x * dx + a.z * dz - b.x * dx - b.z * dz);
     row.slice(0, n).forEach((f, i) => {
       f.down = now + (i / t.figs.length) * 0.25;
+      // The last of them is up when the rules let the squad strike again.
+      f.up = now + DOWN - f.seed * 0.35;
       f.fell = away + (f.seed - 0.5) * 0.9;
     });
   }

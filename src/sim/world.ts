@@ -1,7 +1,7 @@
 // The rules of a battle, twenty steps a second. Everything counts by squad and by hex: figures only exist in the picture.
 // No drawing, no clock, no Math.random: the same start and the same orders give the same battle.
 // Moving is in march.ts, close fights in fight.ts, shooting in volley.ts and morale in morale.ts.
-import { fights, joined, leave, locked } from './fight.ts';
+import { fights, joined, leave, locked, trade } from './fight.ts';
 import { CHANGE, FORM, shape } from './forms.ts';
 import {
   COUNT,
@@ -96,6 +96,8 @@ export class World {
   tick = 0;
   /** The damage of this step. It is dealt at the end, so that nobody strikes first. */
   blows = new Map<Squad, number>();
+  /** Who strikes in this step, at whom, and with what share of the squad at each of them. */
+  strikers: { s: Squad; at: Squad[]; share: number }[] = [];
 
   constructor({
     seed = 1,
@@ -148,6 +150,8 @@ export class World {
       next: form,
       backs: false,
       strikes: 0,
+      down: 0,
+      floored: 0,
       run: 0,
       charge: 0,
       chargeAt: -99,
@@ -394,6 +398,7 @@ export class World {
     }
     for (const s of this.squads) turn(this, s);
     for (const s of this.squads) fights(this, s);
+    trade(this);
     for (const s of this.squads) volleys(this, s);
     this.volleys = this.volleys.filter((v) => {
       if (v.t1 > this.time) return true;

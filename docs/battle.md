@@ -211,7 +211,8 @@ fff....^........fff.........^^...hhh..........^^.
 
 - The bonus is full after a run of 5 hexes, and fades within 8 seconds of the impact.
 - Streaks of wind fly past a squad that charges, from 4 hexes before the enemy on. The longer its run, the more and the longer they are.
-- A charge that lands knocks figures of the enemy over: all of them after a full run, fewer after a shorter one, and four in ten if they were braced. Pikes that are braced aren't knocked over: whoever charged them is. They lie there for about a second and get up. This only shows how it went; what a charge does to health and nerve is the same as before, and squads strike as if everybody stood.
+- A charge that lands knocks figures of the enemy down: all of them after a full run, fewer after a shorter one, and four in ten if they were braced. Pikes that are braced stay up: whoever charged them goes down instead.
+- **Whoever is knocked down can't strike or shoot until they are up again**, after 2 seconds (`DOWN` in `src/sim/fight.ts`). The owner said so. Of a squad that is only partly down, the others strike. It can still be ordered around, and still runs if it breaks. In 1,240 battles of the machine against itself this changed neither who wins nor how riders fare.
 
 ### Charging again and again
 

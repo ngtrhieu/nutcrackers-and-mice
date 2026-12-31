@@ -9,7 +9,9 @@ import type { Angle, Squad } from './types.ts';
 const HARDER: Record<Angle, number> = { front: 1, any: 1, flank: 1.3, rear: 1.6 };
 /** Seconds of standing still before a squad is braced, and hexes to run for a full charge. */
 export const BRACED = 2,
-  FULL = 5;
+  FULL = 5,
+  /** Seconds until whoever a charge has knocked down is up again. */
+  DOWN = 2;
 const FADES = 8;
 
 /** Do these two stand next to each other? */
@@ -116,13 +118,29 @@ export function fights(w: World, s: Squad) {
   }
   strike(w, s, blows, share);
 }
-/** Strikes if it is time to, with this share of the squad at each of them. In between it still keeps them busy. */
+/** Wants to strike at these, with this share of the squad at each of them. Between two blows it still keeps them busy. */
 function strike(w: World, s: Squad, at: Squad[], share: number) {
   for (const q of at) q.by.set(s.id, w.time);
-  if (w.time < s.strikes) return;
-  s.strikes = w.time + s.u.every;
-  w.say({ k: 'strike', side: s.side, x: s.x, z: s.z, id: s.id });
-  for (const q of at) blow(w, s, q, share);
+  if (w.time >= s.strikes) w.strikers.push({ s, at, share });
+}
+/** The share of a squad that is on its feet. */
+export const standing = (w: World, s: Squad) => (w.time < s.down ? 1 - s.floored : 1);
+/** Everybody whose time it is strikes. That comes after all charges of this step, so that it makes no difference who was asked first:
+ * whoever has been knocked down can't strike until they are up again, and of a squad that is only partly down the others do. */
+export function trade(w: World) {
+  for (const { s, at, share } of w.strikers) {
+    const up = standing(w, s);
+    if (up < 0.01) continue;
+    s.strikes = w.time + s.u.every;
+    w.say({ k: 'strike', side: s.side, x: s.x, z: s.z, id: s.id });
+    for (const q of at) blow(w, s, q, share * up);
+  }
+  w.strikers = [];
+}
+/** A charge knocks this much of a squad down. */
+function floor(w: World, s: Squad, share: number) {
+  s.floored = Math.max(share, w.time < s.down ? s.floored : 0);
+  s.down = w.time + DOWN;
 }
 function blow(w: World, s: Squad, q: Squad, share: number) {
   const high = (o: Squad) => (GROUND[o.cell] === 'hill' ? 1 : 0),
@@ -163,6 +181,9 @@ function collide(w: World, s: Squad, t: Squad) {
   // Pikes that stand ready turn a charge against the riders.
   if (braced && t.type === 'pike' && s.type === 'rider') w.hit(s, s.u.impact * power);
   w.hit(t, s.u.impact * s.charge * HARDER[a]);
+  // Whoever got the worst of it goes down: those who were charged, or those who ran into pikes.
+  if (s.charge) floor(w, t, s.charge);
+  else floor(w, s, power);
   const heavy = s.type === 'rider' ? 1 : 0.5,
     e = EFFECT[a === 'rear' ? 'chargedRear' : a === 'flank' ? 'chargedFlank' : 'chargedFront'];
   if (s.charge) affect(t, 'charged', [e[0] * heavy * (braced ? 0.5 : 1), e[1]], w.time);

@@ -203,3 +203,56 @@ test('riders pull back three to five hexes in a straight line, and stay if they 
   assert.equal(back(4), 3);
   assert.equal(back(3), -1, 'they never left');
 });
+test('whoever is knocked down can’t strike until they are up again', () => {
+  // Riders with a full run at somebody. When does each of them strike, counted from the impact, and how much does the first blow cost?
+  const meet = (type, dir, side = 0) => {
+    const w = world(
+        ...(side ? [] : [[0, type, at(-5, 15), { dir }]]),
+        [1, 'rider', at(2, 15), { dir: 3 }],
+        ...(side ? [[0, type, at(-5, 15), { dir }]] : []),
+      ),
+      r = w.squads.find((s) => s.type === 'rider'),
+      t = w.squads.find((s) => s !== r);
+    r.cycle = false;
+    run(w, 3);
+    w.attack(r, t.id);
+    // It doesn't turn round to them.
+    if (dir) t.order = { kind: 'go', cell: t.cell, dir };
+    const first = {};
+    let hit = 0;
+    for (let i = 0; i < 400 && (!hit || w.time < hit + 4); i++) {
+      const health = [r, t].map((s) => s.health);
+      w.events.length = 0;
+      w.step();
+      const now = w.events.some((e) => e.k === 'impact');
+      if (now) hit = w.time;
+      if (!hit) continue;
+      for (const e of w.events)
+        if (e.k === 'strike' && !(e.id in first))
+          first[e.id] = {
+            after: w.time - hit,
+            cost: e.id === t.id ? health[0] - r.health : health[1] - t.health,
+          };
+    }
+    return { rider: first[r.id], other: first[t.id], down: [r.floored, t.floored] };
+  };
+  const pikes = meet('pike', 0);
+  assert.deepEqual(pikes.down, [1, 0]);
+  assert.ok(pikes.other.after < 0.1, 'the pikes strike at once');
+  assert.ok(pikes.rider.after > 1.9 && pikes.rider.after < 2.1, `${pikes.rider.after}`);
+  // Braced, four in ten go down, and the others strike.
+  const braced = meet('guard', 0);
+  assert.deepEqual(braced.down, [0, 0.4]);
+  assert.ok(braced.other.after < 0.1);
+  const whole = world([0, 'guard', HERE], [1, 'rider', AHEAD, { dir: 0 }]);
+  whole.squads[1].cycle = false;
+  whole.step();
+  assert.ok(Math.abs(braced.other.cost / lost(whole.squads[1]) - 0.6) < 0.01);
+  // Scattered can't brace: all of them. And it is the same whoever comes first in the list.
+  for (const side of [0, 1]) {
+    const loose = meet('shot', 3, side);
+    assert.equal(loose.down[1], 1);
+    assert.ok(!loose.other || loose.other.after > 1.9, `${loose.other?.after}`);
+    assert.ok(loose.rider.after < 0.1);
+  }
+});

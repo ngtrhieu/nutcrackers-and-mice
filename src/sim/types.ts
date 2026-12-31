@@ -121,6 +121,9 @@ export interface Squad extends Spot {
   backs: boolean;
   /** When it can strike again. */
   strikes: number;
+  /** Until when a charge has knocked it down, and how much of it: 0 to 1. */
+  down: number;
+  floored: number;
   /** How many hexes it has run. */
   run: number;
   /** How strong its charge was, 0 to 1, and when it hit. */

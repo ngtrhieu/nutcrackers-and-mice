@@ -119,6 +119,7 @@ const free = (w: World, s: Squad) =>
   !s.leaving &&
   !s.forming &&
   !s.foe &&
+  w.time >= s.down &&
   !struck(w, s).length;
 /** Whom this squad is shooting at. Each of its hexes looks for itself, so it can be more than one. */
 export function targets(w: World, s: Squad): Squad[] {
