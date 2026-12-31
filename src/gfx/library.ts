@@ -21,7 +21,7 @@ export function* stock(gfx: Renderer) {
   }
   const many: Record<string, number> = {
       edge: 700,
-      stripes: 300,
+      ban: 120,
       arrow: 80,
       flag: 12,
       pole: 12,
@@ -42,7 +42,7 @@ export function* stock(gfx: Renderer) {
     },
     see = [
       'edge',
-      'stripes',
+      'ban',
       'arrow',
       'dash',
       'chevron',

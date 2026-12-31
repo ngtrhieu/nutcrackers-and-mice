@@ -2,7 +2,20 @@
 // Like the rest of the view, it never changes the battle.
 import type { Vec3 } from '../gfx/kit.ts';
 import type { Renderer } from '../gfx/renderer.ts';
-import { COUNT, GROUND, MIDDLE, NEAR, R, W, angleOf, forward, height, isHome } from '../sim/map.ts';
+import {
+  COUNT,
+  GROUND,
+  MIDDLE,
+  NEAR,
+  R,
+  W,
+  angleOf,
+  colOf,
+  rowOf,
+  forward,
+  height,
+  isHome,
+} from '../sim/map.ts';
 import { beside } from '../sim/forms.ts';
 import { lay, reach } from '../sim/march.ts';
 import { blind, cover, rise, targets } from '../sim/volley.ts';
@@ -28,6 +41,8 @@ export const GOLD: Vec3 = [1, 0.72, 0.25],
   /** The way to an attack. */
   WAR: Vec3 = [0.95, 0.04, 0.06],
   RANGE: Vec3 = [1, 0.85, 0.6],
+  /** The signs for no shooting. */
+  NO: Vec3 = [0.8, 0.03, 0.03],
   /** Too near to shoot at. */
   DARK: Vec3 = [0.1, 0.05, 0.14],
   /** The edge of the zone where squads are placed. */
@@ -188,8 +203,8 @@ export class Field {
 
   // ---------- how far it shoots ----------
   /** A bright edge around everything the chosen squad can reach, on all sides: from where it stands, or from where the player is
-   * about to send it. What is too near for a cannon is dark and striped, and has no edge: that would be taken for the end of its
-   * range. */
+   * about to send it. What is too near for a cannon is dark, with signs that say no shooting. It has no edge: that would be taken
+   * for the end of its range. */
   range(ease: number) {
     const { world: w, aim, troops } = this.s,
       q = w.byId.get([...this.s.select][0] ?? 0),
@@ -199,7 +214,7 @@ export class Field {
         !q?.u.shoots || !t || q.mode === 'rout'
           ? []
           : (plan?.cells ?? (t.gone < 1 ? t.cells : q.cells)),
-      key = `${q?.id} ${from}`;
+      key = `${q?.id} ${from} ${w.started}`;
     if (key !== this.shooter) {
       this.shooter = key;
       this.edge.clear();
@@ -210,7 +225,8 @@ export class Field {
           NEAR[c].forEach((n, k) => {
             if (!inside.has(n)) this.edge.set(c * 7 + k, 0.9);
           });
-        for (const c of near) if (!from.includes(c)) this.edge.set(c * 7 + 6, 0.34);
+        // Before the start the signs would say that no squad can be placed there.
+        if (w.started) for (const c of near) if (!from.includes(c)) this.edge.set(c * 7 + 6, 1);
       }
     }
     // From hex to hex it fades over, like the marks under the squads.
@@ -225,7 +241,12 @@ export class Field {
       const [x, z] = MIDDLE[Math.floor(e / 7)],
         k = e % 7;
       if (k === 6) {
-        this.lay('stripes', x, z, 0, 1, R * 0.8, DARK, n, 0, 0);
+        this.lay('floor', x, z, FLAT, 1, R * 0.8, DARK, n * 0.32, 0, 0);
+        // A sign on every third hex, none of them side by side.
+        const c = Math.floor(e / 7),
+          row = rowOf(c);
+        if ((colOf(c) + 2 * row - Math.floor(row / 2)) % 3 === 0)
+          this.lay('ban', x, z, 0, 1, R * 0.5, NO, n, 0.03, 0.5);
         continue;
       }
       const a = ((k + 0.5) * Math.PI) / 3,
