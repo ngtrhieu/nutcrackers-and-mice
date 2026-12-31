@@ -27,8 +27,6 @@ export const ICON = {
   /** The way a squad looks. */
   face: 'M12 1.500L21 12.500h-5.500V22h-7v-9.500H3z',
   /** A needle: one half filled, the other one hollow. */
-  more: 'M10.400 4H13.600V10.400H20V13.600H13.600V20H10.400V13.600H4V10.400H10.400z',
-  less: 'M4 10.400H20V13.600H4z',
   north: 'M12 1L17 12L12 23L7 12zM12 19.200L15.200 12.600H8.800z',
   fear: 'M10.200 3h3.600l-.7 11h-2.200zM12 16.500a2.200 2.200 0 1 1 0 4.400 2.200 2.200 0 0 1 0-4.400z',
 };

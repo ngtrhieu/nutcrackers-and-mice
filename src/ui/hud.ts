@@ -7,7 +7,6 @@ import { ICON, svg, type IconKey } from './icons.ts';
 import { $ } from './page.ts';
 import { Compass } from './compass.ts';
 import { MiniMap } from './minimap.ts';
-import { Zoomer } from './zoomer.ts';
 import { Pad } from './pad.ts';
 import { SquadCards } from './squadcards.ts';
 import type { ScreenPoint } from './camera.ts';
@@ -37,7 +36,6 @@ export class Hud {
   pad: Pad;
   compass: Compass;
   map: MiniMap;
-  zoomer: Zoomer;
 
   constructor(game: Game) {
     this.g = game;
@@ -52,7 +50,6 @@ export class Hud {
     this.pad = new Pad(game);
     this.compass = new Compass(game);
     this.map = new MiniMap(game);
-    this.zoomer = new Zoomer(game);
     for (const el of document.querySelectorAll<HTMLElement>('[data-icon]'))
       el.insertAdjacentHTML('afterbegin', svg(el.dataset.icon as IconKey));
     const on = (q: string | HTMLElement, fn: () => void) =>
@@ -173,7 +170,6 @@ export class Hud {
     c.setTransform(k, 0, 0, k, 0, 0);
     c.clearRect(0, 0, W, H);
     this.compass.update(dt);
-    this.zoomer.update(dt);
     this.map.draw();
     // Smaller from far away, or they would cover each other.
     this.flagSize = clamp(300 / g.cam.now.dist, 7.5, 11.5) * (H < 500 ? 0.92 : 1);

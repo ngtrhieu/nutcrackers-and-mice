@@ -8,9 +8,9 @@ import type { Point } from '../sim/types.ts';
 
 const COLOR: Record<Ground, string> = {
   snow: '#dde4ee',
-  woods: '#7da08c',
-  hill: '#e9cf97',
-  cliff: '#6d7090',
+  woods: '#a9c2b6',
+  hill: '#ebdcb8',
+  cliff: '#9095b0',
 };
 /** How far away the frame of what is on the screen ends, if the view goes on to the horizon. */
 const HORIZON = 34;
@@ -18,8 +18,12 @@ const HORIZON = 34;
 export class MiniMap {
   g: Game;
   el = $<HTMLCanvasElement>('#map');
+  /** The same again beside the finger, which hides half of the map while it moves on it. */
+  echo = $<HTMLCanvasElement>('#echo');
   /** The finger on it. */
   hold: number | null = null;
+  /** It is a finger, and not a mouse, which hides nothing. */
+  touch = false;
   /** The ground, which stays the same, and what it was drawn for. */
   land = document.createElement('canvas');
   drawn = '';
@@ -32,6 +36,7 @@ export class MiniMap {
       game.wake();
       this.el.setPointerCapture?.(e.pointerId);
       this.hold = e.pointerId;
+      this.touch = e.pointerType !== 'mouse';
       this.el.classList.add('held');
       this.go(e);
     });
@@ -52,6 +57,7 @@ export class MiniMap {
   close() {
     this.hold = null;
     this.el.classList.remove('held');
+    this.echo.hidden = true;
   }
   /** 1, or -1 if the player sits on the other side of the table and sees everything the other way round. */
   get way() {
@@ -98,9 +104,16 @@ export class MiniMap {
       c.strokeStyle = color;
       c.stroke();
     }
+    // Where it goes, with lines to all four edges.
+    if (this.held) {
+      const [x, z] = at(g.cam.want.x, g.cam.want.z);
+      c.fillStyle = 'rgba(200,40,25,.85)';
+      c.fillRect(0, z - k, w, 2 * k);
+      c.fillRect(x - k, 0, 2 * k, h);
+    }
     // The chosen one last, on top of the others.
     const { sel } = g.controls,
-      size = (el.clientWidth / 36) * k,
+      size = (el.clientWidth / 34) * k,
       list = [...g.stage.troops.by.values()].sort((a, b) => +sel.has(a.s.id) - +sel.has(b.s.id));
     for (const { s, x, z } of list) {
       const on = sel.has(s.id);
@@ -113,6 +126,11 @@ export class MiniMap {
       c.strokeStyle = on ? '#ffc94d' : s.mode === 'rout' ? SIDES[s.side].color : '#2b1110';
       c.stroke();
     }
+    if (!this.held || !this.touch) return;
+    const { echo } = this;
+    if (echo.width !== w || echo.height !== h) [echo.width, echo.height] = [w, h];
+    echo.getContext('2d')!.drawImage(el, 0, 0);
+    echo.hidden = false;
   }
   ground(w: number, h: number, at: (x: number, z: number) => Point) {
     const what = [w, h, this.way].join();
