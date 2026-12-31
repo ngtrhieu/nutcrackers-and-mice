@@ -88,7 +88,7 @@ test('a held-back squad keeps its face to the enemy', () => {
   run(w, 3);
   assert.ok([2, 3, 4].includes(s.dir));
 });
-test('nobody walks sideways: a squad turns first, and ends a step before it turns round', () => {
+test('nobody walks sideways: a squad turns first, also after a change of mind in the middle of a step', () => {
   for (const form of ['compact', 'line'])
     for (const [row, col] of [
       [4, 22],

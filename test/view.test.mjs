@@ -444,3 +444,120 @@ test('when a cannon fires, its barrels point at whom it shoots at', () => {
     assert.equal(shots, 2);
   }
 });
+
+test('told to go back while it walks, a squad turns round at once, wherever it is, and nobody jumps', () => {
+  for (const [type, form, most] of [
+    ['guard', 'compact', 1.2],
+    ['guard', 'line', 1.5],
+    ['guard', 'scattered', 1.5],
+    ['rider', 'compact', 1.2],
+    ['rider', 'line', 1.5],
+    ['gun', 'compact', 2],
+    ['gun', 'line', 3],
+  ])
+    for (let n = 0; n < 24; n++) {
+      const w = world([0, type, at(5, 0), { dir: 0, form }], [1, 'guard', at(-24, 20)]),
+        s = w.squads[0],
+        troops = new Troops(),
+        what = `${type} ${form} ${n}`,
+        frame = () => {
+          const old = troops.by.get(s.id)?.figs.map((f) => [f, f.x, f.z]) ?? [];
+          w.step();
+          w.events.length = 0;
+          troops.update(
+            w,
+            1,
+            0.05,
+            w.time,
+            () => true,
+            () => {},
+          );
+          return Math.max(0, ...old.map(([f, x, z]) => Math.hypot(f.x - x, f.z - z)));
+        };
+      w.go(s, at(-18, 0), 0);
+      for (let i = 0; i < 80 / s.u.speed + n * 2; i++) frame();
+      const from = s.z,
+        before = w.time;
+      w.go(s, at(5, 0), 3);
+      while (s.z < from + 0.1 && w.time < before + 9) {
+        assert.ok(frame() < s.u.speed * W * 3 * 0.05, `${what}: nobody jumps`);
+        assert.ok(from - s.z < W * 0.2, `${what}: it goes on by ${from - s.z}`);
+      }
+      assert.ok(w.time - before < most, `${what}: it takes ${w.time - before} s`);
+    }
+});
+test('with a mountain in the way too: sent to its other side, riders don’t go on the old way first', () => {
+  const rock = [
+    [0, 0],
+    [0, 1],
+    [1, 0],
+    [1, 1],
+    [-1, 0],
+    [-1, 1],
+  ].map(([r, c]) => at(r, c));
+  for (const c of rock) GROUND[c] = 'cliff';
+  try {
+    let rounds = 0;
+    for (let n = 0; n < 30; n++) {
+      // Round the far side, on the way to the left, when they are sent to the near side.
+      const w = world([0, 'rider', at(-1, 3), { dir: 0 }], [1, 'guard', at(-24, 20)]),
+        s = w.squads[0];
+      w.go(s, at(-1, -3), 4);
+      for (let i = 0; i < 10 + n * 2; i++) w.step();
+      w.go(s, at(3, 0), 3);
+      if (!s.about) continue;
+      rounds++;
+      const [x, z] = [s.x, s.z];
+      let secs = 0;
+      while (Math.hypot(s.x - x, s.z - z) < 0.3 && secs < 5) {
+        w.step();
+        secs += 0.05;
+      }
+      assert.ok(secs < 1.5, `${n}: ${secs}`);
+    }
+    assert.ok(rounds > 5, `${rounds}`);
+  } finally {
+    for (const c of rock) GROUND[c] = 'snow';
+  }
+});
+
+test('sent back while it walks, no figure of a squad walks backwards, scattered ones neither', () => {
+  for (const [type, form] of [
+    ['guard', 'compact'],
+    ['guard', 'line'],
+    ['guard', 'scattered'],
+    ['rider', 'compact'],
+  ]) {
+    let steps = 0,
+      back = 0;
+    for (let n = 0; n < 6; n++) {
+      const w = world([0, type, at(5, 0), { dir: 0, form }], [1, 'guard', at(-24, 20)]),
+        s = w.squads[0],
+        troops = new Troops(),
+        frame = () => {
+          const old = troops.by.get(s.id)?.figs.map((f) => [f, f.x, f.z]) ?? [];
+          w.step();
+          w.events.length = 0;
+          troops.update(
+            w,
+            1,
+            0.05,
+            w.time,
+            () => true,
+            () => {},
+          );
+          return old.map(([f, x, z]) => [f, f.x - x, f.z - z]);
+        };
+      w.go(s, at(-14, 0), 0);
+      for (let i = 0; i < 80 / s.u.speed + n * 8; i++) frame();
+      w.go(s, at(17, 0), 3);
+      for (let i = 0; i < 160; i++)
+        for (const [f, dx, dz] of frame())
+          if (Math.hypot(dx, dz) > 0.03 * s.u.speed) {
+            steps++;
+            if (Math.abs(turnTo(f.dir, Math.atan2(dx, dz))) > 1.6) back++;
+          }
+    }
+    assert.ok(back < steps * 0.02, `${type} ${form}: ${back} of ${steps}`);
+  }
+});

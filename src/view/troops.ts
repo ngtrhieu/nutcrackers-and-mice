@@ -1,7 +1,7 @@
 // The figures. The rules only know squads: how many figures stand for one, where each of them is and what it does with its arms
 // is decided here, and changes nothing.
 import { DOWN } from '../sim/fight.ts';
-import { arriving, pace as speed, swing, turning } from '../sim/march.ts';
+import { arriving, pace as speed, place, swing, turning } from '../sim/march.ts';
 import { MIDDLE, W, angleOf, forward, rightOf, toward, turnTo } from '../sim/map.ts';
 import type { Cell, Form, Point, Squad, Volley } from '../sim/types.ts';
 import { targets } from '../sim/volley.ts';
@@ -254,7 +254,7 @@ export class Troops {
         base: Point = end
           ? MIDDLE[end.cell]
           : stands && !carried
-            ? MIDDLE[s.cell]
+            ? place(s, s.cell)
             : [x - s.off[0], z - s.off[1]],
         [ox, oz] = stands || end ? w.offset(s, cells) : s.off,
         walking = !stands && !end && s.mode !== 'rout',

@@ -162,13 +162,17 @@ export function march(w: World, s: Squad) {
   rush(w, s);
   if (s.into === null) {
     s.gait = 0;
+    if (!s.path.length) s.about = false;
     if (s.still < 0) s.still = w.time;
     if (w.time - s.still > 0.6 && !s.foe) s.run = 0;
     return;
   }
   s.still = -99;
   s.gait = Math.min(1, s.gait + DT / s.u.moves.gains);
-  s.step += pace(w, s) * DT;
+  // From where it stopped on its way, the next hex may be further than others are.
+  const [a, b] = [place(s, s.cell), place(s, s.into)],
+    long = Math.hypot(b[0] - a[0], b[1] - a[1]) / W;
+  s.step += (pace(w, s) * DT) / (long > 1.1 ? long : 1);
   while (s.step >= 1 && s.into !== null) {
     // It has arrived in the next hex.
     s.step -= 1;
@@ -232,6 +236,35 @@ export function arriving(s: Squad): { cell: Cell; dir: Facing; left: number } | 
   if (!steps || steps > LAST || far(s.cell, o.cell) !== steps) return null;
   return { cell: o.cell, dir: o.dir, left: steps - s.step };
 }
+/** A new order in the middle of a step that leads somewhere else entirely: the squad doesn't end that step first. It stops where it is,
+ * turns once, and goes straight on from there. `path` leads on from the hex it is stepping into, `find` looks for a way from the one it
+ * stands on then. Gives the way it takes. */
+export function about(w: World, s: Squad, path: Cell[], find: () => Cell[] | null): Cell[] {
+  const { into, step, cell } = s;
+  if (into === null || !path.length || s.mode === 'rout') return path;
+  const off = Math.abs(turnTo(heading(s, into), toward(into, path[0])));
+  if (off <= s.u.moves.bends) return path;
+  const at: Point = [s.x - s.off[0], s.z - s.off[1]];
+  s.into = null;
+  const back = find();
+  s.into = into;
+  // It counts for the hex that is on the shorter way.
+  const stays = back && back.length + step <= path.length + 1 - step,
+    old = s.cells;
+  w.lift(s);
+  s.into = null;
+  s.step = s.run = 0;
+  s.trail = [];
+  if (!stays) {
+    s.cell = into;
+    const cells = fit(w, s, old);
+    along(w, s, [cell, ...old.filter((c) => c !== cell)], cells);
+    w.stand(s, cells);
+  } else w.stand(s, old);
+  s.line.set(s.cell, at);
+  s.about = true;
+  return stays ? back : path;
+}
 /** It has somewhere to go, but has to turn that way first: nobody walks sideways. Those who run for their lives don't wait. */
 export function turning(s: Squad) {
   if (s.into !== null || !s.path.length || s.mode === 'rout' || arriving(s)) return false;
@@ -266,6 +299,7 @@ function begin(w: World, s: Squad) {
   if (turning(s)) return;
   s.path.shift();
   s.into = n;
+  s.about = false;
   s.foe = 0;
   along(w, s, s.cells, s.cells);
   w.stand(s, s.cells);
@@ -443,6 +477,8 @@ function flee(w: World, s: Squad) {
 /** How fast it turns, in radians a second. */
 export const swing = (s: Squad) => {
   let secs = s.mode === 'rout' ? 0.6 : FORM[s.form].turn * s.u.moves.turns;
+  // On the way they turn round in a moment, each where it stands, as those of a scattered squad always do.
+  if (s.about) secs = Math.min(secs, FORM.scattered.turn * s.u.moves.turns);
   // Getting out of a fight it turns its back in the time that takes.
   if (s.leaving && s.u.leave) secs = Math.min(secs, s.u.leave);
   return Math.PI / secs;
@@ -577,7 +613,12 @@ export function settle(w: World, s: Squad) {
   const to = w.offset(s, s.forming ? w.takes(s, s.next, s.want) : s.cells),
     // On the march too: the hexes beside it change at once, but nobody walks sideways for that.
     ease = 1 - Math.exp(-DT * (s.forming || s.into !== null ? 1.5 : 5));
-  s.off = [s.off[0] + (to[0] - s.off[0]) * ease, s.off[1] + (to[1] - s.off[1]) * ease];
+  const ox = (to[0] - s.off[0]) * ease,
+    oz = (to[1] - s.off[1]) * ease,
+    // Slower than it walks, or that would take it backwards.
+    slow =
+      s.into === null ? 1 : Math.min(1, (s.u.speed * W * 0.5 * DT) / (Math.hypot(ox, oz) || 1));
+  s.off = [s.off[0] + ox * slow, s.off[1] + oz * slow];
   // Never faster than it can run: a change of mind bends the way, it doesn't throw anybody across it.
   const dx = x + s.off[0] - s.x,
     dz = z + s.off[1] - s.z,

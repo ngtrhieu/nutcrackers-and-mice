@@ -131,7 +131,9 @@ export function steer(
     // Along with its place, and a little faster if it is late.
     const vx = vel[0] + ex * G.keen,
       vz = vel[1] + ez * G.keen;
-    if (!f.walks || (how === 'waits' && d < G.near * 2 && vx * ox + vz * oz < 0)) {
+    // It can only wait for a place that comes its way.
+    const comes = how === 'waits' && vel[0] * ox + vel[1] * oz > 0;
+    if (!f.walks || (comes && d < G.near * 2 && vx * ox + vz * oz < 0)) {
       f.v = Math.max(0, f.v - (pace / G.stops) * dt);
       const most = pace * G.shuffles + (backs ? drift : 0) + Math.max(0, d - G.near) * 2,
         step = Math.min(

@@ -11,9 +11,17 @@ export interface Battle {
   /** The machine's players. A side without one waits for somebody's orders. */
   minds: Machine[];
 }
+/** The nerve of an army that fights a player, as a part of what its squads have otherwise. With all of it, one pair of hands needs more
+ * than ten minutes now and then. */
+const TIMID = 0.8;
 /** A battle against the machine. It waits until the player has placed the squads: `world.started` begins it. */
 export function newBattle({ seed, side }: { seed: number; side: Side }): Battle {
   const world = new World({ seed, started: false });
+  for (const s of world.squads) {
+    if (s.side === side) continue;
+    s.u = { ...s.u, nerve: s.u.nerve * TIMID };
+    s.morale = s.u.nerve;
+  }
   return { world, minds: [new Machine(world, 1 - side)] };
 }
 /** The machine against itself. Both armies are dealt in the same disorder, one in the mirror of the other, so it is fair. */

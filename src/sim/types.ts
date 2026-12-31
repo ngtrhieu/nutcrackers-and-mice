@@ -183,6 +183,8 @@ export interface Squad extends Spot {
   cycle: boolean;
   phase: 'in' | 'out';
 
+  /** It got a new order in the middle of a step, has stopped there, and is turning to where it goes now. */
+  about: boolean;
   /** When it last turned. */
   turned: number;
   /** When some of it last shot. */

@@ -19,7 +19,7 @@ import {
   toward,
   within,
 } from './map.ts';
-import { follow, looking, march, reach, retreats, route, settle, turn } from './march.ts';
+import { about, follow, looking, march, reach, retreats, route, settle, turn } from './march.ts';
 import { BREAKS, EFFECT, PEACE, RUNS, WORN, affect, feel, shaken } from './morale.ts';
 import { fallIn, full, lose, muster } from './ranks.ts';
 import { ARMY, UNITS } from './units.ts';
@@ -150,6 +150,7 @@ export class World {
       forming: 0,
       next: form,
       gait: 0,
+      about: false,
       men: [],
       posts: new Map(),
       hurts: new Map(),
@@ -318,7 +319,7 @@ export class World {
       this.place(s, p.cells, p.dir);
       return null;
     }
-    if (p.cell === s.cell) {
+    if (p.cell === s.cell && s.into === null) {
       if (!locked(this, s)) {
         s.order = null;
         s.path = [];
@@ -335,7 +336,10 @@ export class World {
     this.begin(s);
     s.order = { kind: 'go', cell: p.cell, dir: p.dir };
     s.goal = p.cells;
-    follow(s, p.path);
+    follow(
+      s,
+      about(this, s, p.path, () => (p.cell === s.cell ? [] : route(this, s, p.cell))),
+    );
     s.backs = retreats(this, s, p.cell);
     return null;
   }
@@ -352,6 +356,11 @@ export class World {
     this.begin(s);
     // Whoever is sent after somebody who runs goes on until it is dead or gone. Otherwise the job is done once the target breaks.
     s.order = { kind: 'attack', target, hunts: t.mode === 'rout' };
+    // In the middle of a step it only finds its way once that is done, unless that is a sharp turn anyway.
+    if (s.into !== null) {
+      const way = about(this, s, reach(this, s, t) ?? [], () => reach(this, s, t));
+      if (s.about) follow(s, way);
+    }
     return null;
   }
   /** A new order: forget the old one. */
@@ -361,7 +370,7 @@ export class World {
     s.goal = s.cells;
     s.phase = 'in';
     s.look = 0;
-    s.backs = false;
+    s.backs = s.about = false;
   }
   change(s: Squad, form: Form): string | null {
     if (s.type === 'hero' || (s.type === 'gun' && form === 'scattered'))
@@ -520,6 +529,7 @@ export class World {
     this.begin(s);
     this.lift(s);
     s.into = null;
+    s.about = false;
     s.step = 0;
     s.trail = [];
     s.mode = 'rout';
