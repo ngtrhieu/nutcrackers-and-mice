@@ -18,6 +18,7 @@ import {
   within,
 } from './map.ts';
 import { shaken } from './morale.ts';
+import { along } from './ranks.ts';
 import { reaches } from './volley.ts';
 import { DT, type World } from './world.ts';
 import type { Cell, Facing, Point, Side, Squad } from './types.ts';
@@ -154,6 +155,8 @@ export function march(w: World, s: Squad) {
     s.form = s.next;
     reshape(w, s);
   }
+  // It takes the hexes of the new formation at once, and its figures go there one by one.
+  if (s.forming && s.into === null) reshape(w, s);
   if (s.into === null) decide(w, s);
   if (s.into === null) begin(w, s);
   rush(w, s);
@@ -177,7 +180,9 @@ export function march(w: World, s: Squad) {
     s.into = null;
     if (w.time >= s.ready) s.run++;
     s.cells = [];
-    w.stand(s, s.mode === 'rout' ? [s.cell] : fit(w, s, old));
+    const cells = s.mode === 'rout' ? [s.cell] : fit(w, s, old);
+    s.posts = along(s, old, cells);
+    w.stand(s, cells);
     if (s.mode === 'rout' && isEdge(s.cell)) {
       w.say({ k: 'fled', side: s.side, x: s.x, z: s.z, id: s.id, type: s.type });
       w.remove(s);
@@ -195,7 +200,7 @@ const fit = (w: World, s: Squad, now: Cell[]) =>
 export function reshape(w: World, s: Squad) {
   const cells = w.takes(
     s,
-    s.form,
+    s.forming ? s.next : s.form,
     (s.path.length && !turning(s)) || s.into !== null ? s.dir : s.want,
   );
   if (cells.length === s.cells.length && cells.every((c) => s.cells.includes(c))) return;
@@ -262,6 +267,7 @@ function begin(w: World, s: Squad) {
   s.path.shift();
   s.into = n;
   s.foe = 0;
+  s.posts = along(s, s.cells, s.cells);
   w.stand(s, s.cells);
 }
 
@@ -340,7 +346,13 @@ function decide(w: World, s: Squad) {
   if (locked(w, s)) return;
   const shared = s.cells.some((c) =>
     w.on[c].some(
-      (q) => q !== s && q.side === s.side && q.mode !== 'rout' && !q.order && q.id < s.id,
+      (q) =>
+        q !== s &&
+        q.cells.includes(c) &&
+        q.side === s.side &&
+        q.mode !== 'rout' &&
+        !q.order &&
+        q.id < s.id,
     ),
   );
   if (shared) {
@@ -579,10 +591,10 @@ export function settle(w: World, s: Squad) {
   s.mode =
     now < s.leaving
       ? 'leave'
-      : s.forming
-        ? 'form'
-        : s.foe || (s.into === null && struck(w, s).length)
-          ? 'fight'
+      : s.foe || (s.into === null && struck(w, s).length)
+        ? 'fight'
+        : s.forming
+          ? 'form'
           : s.into !== null || s.path.length
             ? 'march'
             : s.u.shoots && s.shotAt > now - s.u.shoots.every - 1

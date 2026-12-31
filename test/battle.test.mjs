@@ -30,6 +30,8 @@ test('whole battles end, and the books are right at every step', () => {
         assert.ok(s.morale <= s.u.nerve);
         assert.ok(Number.isFinite(s.x + s.z + s.face));
         assert.ok(s.cells.length >= 1 && s.cells.includes(s.cell));
+        assert.ok(Math.abs([...s.posts.values()].reduce((n, p) => n + p.n, 0) - 1) < 1e-6);
+        for (const p of s.posts.values()) assert.ok(p.set >= 0 && p.set <= p.n + 1e-9);
         for (const c of s.cells) {
           assert.notEqual(GROUND[c], 'cliff');
           assert.ok(w.on[c].includes(s));
@@ -41,7 +43,7 @@ test('whole battles end, and the books are right at every step', () => {
       }
       const known = w.on.flat().length,
         due = w.squads.reduce(
-          (n, s) => n + s.cells.length + (s.into !== null && !s.cells.includes(s.into) ? 1 : 0),
+          (n, s) => n + new Set([...s.cells, ...s.posts.keys(), s.into ?? s.cell]).size,
           0,
         );
       assert.equal(known, due);

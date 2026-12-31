@@ -8,11 +8,11 @@ export const SIDES = [
   { name: 'The Mice', short: 'Mice', color: '#6b55d8' },
 ];
 
-const FOOT = { gains: 0.1, turns: 1, bends: 1.6, aims: 0, steps: true },
+const FOOT = { gains: 0.1, turns: 1, bends: 1.6, aims: 0, steps: true, sorts: 1 },
   /** They need a run-up to their speed, and slow down for bends. */
-  HORSE = { gains: 0.8, turns: 0.75, bends: 1.2, aims: 0, steps: false },
+  HORSE = { gains: 0.8, turns: 0.75, bends: 1.2, aims: 0, steps: false, sorts: 2.8 },
   /** They only roll straight ahead. For anything else they stop and turn. */
-  WHEEL = { gains: 1.5, turns: 1.4, bends: 0.8, aims: 0.4, steps: false };
+  WHEEL = { gains: 1.5, turns: 1.4, bends: 0.8, aims: 0.4, steps: false, sorts: 5.5 };
 const BASE: Record<UnitKey, Omit<Unit, 'key' | 'name' | 'plural' | 'text'>> = {
   guard: {
     figures: 12,

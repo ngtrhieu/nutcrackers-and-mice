@@ -288,7 +288,7 @@ test('through a gap a line closes up while it walks, and opens again behind it',
     for (const c of wall) GROUND[c] = 'snow';
   }
 });
-test('while a squad changes formation its figures walk there together, and are there when it is done', () => {
+test('while a squad changes formation its figures all set off at once, each straight to its place, and are there when it is done', () => {
   for (const [from, to] of [
     ['compact', 'line'],
     ['line', 'scattered'],
@@ -299,8 +299,10 @@ test('while a squad changes formation its figures walk there together, and are t
     assert.equal(w.change(s, to), null);
     let most = 0,
       half = [];
+    const early = [];
     for (let i = 0; i < 59; i++) {
       most = Math.max(most, frame());
+      if (i === 9) early.push(...went(start));
       if (i === 29) half = went(start);
     }
     assert.equal(s.form, from, 'the rules are not done yet');
@@ -309,7 +311,10 @@ test('while a squad changes formation its figures walk there together, and are t
     for (let i = 0; i < 40; i++) most = Math.max(most, frame());
     assert.equal(s.form, to);
     assert.ok(most < 0.12, `${from} to ${to}: nobody jumps, ${most}`);
-    whole.forEach((d, i) => near(half[i], d / 2, 0.12, `${from} to ${to}: halfway at half time`));
+    whole.forEach((d, i) => {
+      if (d > 0.3) assert.ok(early[i] > 0.02, `${from} to ${to}: nobody waits, ${early[i]}`);
+      near(half[i], d, 0.2, `${from} to ${to}: nearly there at half time`);
+    });
     assert.ok(Math.max(...went(there)) < 0.1, `${from} to ${to}: in place at the end`);
   }
 });

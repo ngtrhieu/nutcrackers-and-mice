@@ -178,7 +178,8 @@ fff....^........fff.........^^...hhh..........^^.
 ### Hexes and formations
 
 - Scattered takes 3 hexes. The hero always takes 1.
-- **One rule for squads on several hexes:** the squad is divided evenly over them. Each hex strikes, shoots and is hit for its share. A volley that hits one hex of a scattered squad does a third of the damage it would do to a compact one.
+- **One rule for squads on several hexes:** a squad knows how many of its figures are on which of its hexes, and how many of those are in their places (the owner's wish; `src/sim/ranks.ts`). At rest it is divided evenly. Each hex strikes and shoots with those who are in place there, so the damage is smaller while others are still on their way. A hex waits until half of its figures are ready, or a handful would use up everybody's blow.
+- What lands on a hex hits the figures there, all alike. So a volley on one hex of a scattered squad does a third of the damage it would do to a compact one, and a hex nobody has reached yet can't be hit. Afterwards there are fewer on that hex, and others close up. The rules count figures as shares of the squad; they still don't know them one by one.
 - A squad faces a corner of its hex, which leaves clear sides. These are the hexes an enemy can stand on next to it:
 
 | | Front | Flank | Rear | In all |
@@ -190,7 +191,7 @@ fff....^........fff.........^^...hhh..........^^.
 - From one blow to the next it takes 1.2 seconds (hero), 1.4 (riders), 1.6 (swords), 1.8 (pikes) or 2 (shooters and cannon crews): `every` in `src/sim/units.ts`. Two squads that fight each other keep each other busy between the blows too.
 - A squad only strikes enemies in front of it. Scattered strikes in every direction, a third at a time.
 - Compact takes less damage in a close fight than line, so that it wins head-on, but slowly.
-- Changing formation takes about 3 seconds. Meanwhile the squad can't attack. Its figures and the marks under it go over during that time: each figure gets the nearest free place in the new formation, and all walk at once, in one smooth movement. A squad that turns on the spot does the same. On the hexes it is going to, no friend can stop. It can't change in a fight, or where there is no room.
+- Changing formation takes about 3 seconds. Each figure gets the nearest free place in the new formation. All set off at once, each goes straight there at its own speed, and whoever has arrived can strike or shoot. Those on foot are there after about a second, horses after two or three. Cannons have to turn, roll and turn back: the first can shoot after about four, both after five or six. The new formation protects them, or not, once the 3 seconds are over. A squad that turns on the spot wheels in one smooth movement. On the hexes it is going to, no friend can stop. It can't change in a fight, or where there is no room.
 - Turning right around takes about 2.5 seconds in compact, 6 in line and under 1 in scattered. Squads turn towards a threat by themselves. One that is pulled back keeps facing the enemy.
 
 ### Movement

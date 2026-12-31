@@ -222,14 +222,17 @@ export class Troops {
             : (Math.max(top * 0.3, Math.min(v, top * 2 - v)) / t.wide) * 0.7 * go;
       t.dir += Math.max(-most, Math.min(most, by));
       while (t.figs.length > n) {
-        // Whoever falls stood near the enemy.
-        const f = foe
-          ? t.figs.reduce((a, b) =>
-              (a.x - foe.x) ** 2 + (a.z - foe.z) ** 2 < (b.x - foe.x) ** 2 + (b.z - foe.z) ** 2
-                ? a
-                : b,
-            )
-          : t.figs[Math.floor(X() * t.figs.length)];
+        // Whoever falls stood on the hex that was hit, near the enemy.
+        const [sx, sz] = MIDDLE[s.sore],
+          there = t.figs.filter((f) => Math.hypot(f.x - sx, f.z - sz) < W * 0.6),
+          some = there.length ? there : t.figs,
+          f = foe
+            ? some.reduce((a, b) =>
+                (a.x - foe.x) ** 2 + (a.z - foe.z) ** 2 < (b.x - foe.x) ** 2 + (b.z - foe.z) ** 2
+                  ? a
+                  : b,
+              )
+            : some[Math.floor(X() * some.length)];
         fall(s, f, foe ? Math.atan2(x - foe.x, z - foe.z) : X() * 7);
         t.figs.splice(t.figs.indexOf(f), 1);
       }
@@ -295,7 +298,8 @@ export class Troops {
             : '';
       if (plan !== t.plan) {
         t.plan = plan;
-        t.old = s.cells;
+        // The rules take the hexes of a new formation at once.
+        t.old = changing ? t.cells : s.cells;
         t.cells = cells;
         t.k = 0;
         t.flows = !!end || walking;
@@ -322,11 +326,13 @@ export class Troops {
       }
       // Each figure walks to its place by itself, as well as its legs, hooves or wheels let it.
       const pace = s.u.speed * W,
-        prey = s.u.shoots && s.into === null && !changing ? targets(w, s)[0] : undefined;
+        prey = s.u.shoots && s.into === null ? targets(w, s)[0] : undefined;
       t.figs.forEach((f, i) => {
-        const at: Point = [
-            lerp(base[0] + f.from[0], places[i][0], t.k) + px,
-            lerp(base[1] + f.from[1], places[i][1], t.k) + pz,
+        // Into a new formation everybody goes straight to their place, and is there when they are there.
+        const k = changing && !carried ? 1 : t.k,
+          at: Point = [
+            lerp(base[0] + f.from[0], places[i][0], k) + px,
+            lerp(base[1] + f.from[1], places[i][1], k) + pz,
           ],
           // Whoever shoots looks at whom they shoot at.
           mark = prey ?? (form === 'scattered' ? foe : undefined),
@@ -340,11 +346,11 @@ export class Troops {
           return;
         }
         if (!go) return;
-        const k = 1 - Math.exp(-go * 20),
+        const e = 1 - Math.exp(-go * 20),
           v: Point = [(at[0] - f.at[0]) / go, (at[1] - f.at[1]) / go],
           // It may have been given another place just now: that isn't a speed.
           jump = Math.min(1, (pace * 2) / (Math.hypot(...v) || 1));
-        f.vel = [lerp(f.vel[0], v[0] * jump, k), lerp(f.vel[1], v[1] * jump, k)];
+        f.vel = [lerp(f.vel[0], v[0] * jump, e), lerp(f.vel[1], v[1] * jump, e)];
         f.at = at;
         // Whoever lies on the snow stays there, even if the others run. They get up first.
         if (lying(f, w.time) > 0.3) f.v = f.spin = f.going = 0;
@@ -362,13 +368,26 @@ export class Troops {
       });
     }
   }
+  /** Those of a squad who can strike or shoot from this hex, or from any: they are there, and in their places. */
+  ready(t: Troop, from?: Cell) {
+    const on = (f: Fig) =>
+        t.s.cells.reduce((a, b) =>
+          (f.x - MIDDLE[a][0]) ** 2 + (f.z - MIDDLE[a][1]) ** 2 <=
+          (f.x - MIDDLE[b][0]) ** 2 + (f.z - MIDDLE[b][1]) ** 2
+            ? a
+            : b,
+        ),
+      late = (f: Fig) => Math.hypot(f.at[0] - f.x, f.at[1] - f.z);
+    return t.figs.filter((f) => late(f) < 0.3 && (from === undefined || on(f) === from));
+  }
   /** The front ranks of this squad strike, not quite at once. */
   strike(id: number, now: number) {
     const t = this.by.get(id);
     if (!t) return;
-    const near = t.s.form === 'scattered' ? Infinity : RANKS[t.s.type].cols * 2;
+    const up = new Set(this.ready(t)),
+      near = t.s.form === 'scattered' ? Infinity : RANKS[t.s.type].cols * 2;
     t.figs.forEach((f, i) => {
-      if (i < near) f.act = now + f.seed * 0.45;
+      if (i < near && up.has(f)) f.act = now + f.seed * 0.45;
     });
   }
   /** A charge throws these over, away from where it came from, the nearest first. The harder it hits, the more of them. */
@@ -385,9 +404,12 @@ export class Troops {
       f.fell = away + (f.seed - 0.5) * 0.9;
     });
   }
-  /** Everybody of this squad shoots, not quite at once. */
-  shoot(id: number, now: number) {
-    for (const f of this.by.get(id)?.figs ?? []) f.act = now + f.seed * 0.35;
+  /** Everybody on this hex who is ready shoots, not quite at once. */
+  shoot(id: number, from: Cell, now: number) {
+    const t = this.by.get(id),
+      figs = t ? this.ready(t, t.s.cells.length > 1 ? from : undefined) : [];
+    for (const f of figs) f.act = now + f.seed * 0.35;
+    return figs;
   }
   flash(id: number) {
     const l = this.by.get(id)?.figs;

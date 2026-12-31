@@ -57,8 +57,9 @@ test('changing formation takes three seconds, and room', () => {
     s = w.squads[0];
   assert.equal(w.change(s, 'line'), null);
   run(w, 2);
-  assert.equal(s.cells.length, 1);
+  assert.equal(s.form, 'compact');
   run(w, 2);
+  assert.equal(s.form, 'line');
   assert.equal(s.cells.length, 2);
   w.change(s, 'scattered');
   run(w, 4);

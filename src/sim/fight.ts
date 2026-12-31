@@ -2,9 +2,10 @@
 import { FORM, angle } from './forms.ts';
 import { GROUND, NEAR } from './map.ts';
 import { EFFECT, FIT, affect } from './morale.ts';
+import { ready, settled } from './ranks.ts';
 import { BONUS } from './units.ts';
 import { DT, type World } from './world.ts';
-import type { Angle, Squad } from './types.ts';
+import type { Angle, Cell, Squad } from './types.ts';
 
 const HARDER: Record<Angle, number> = { front: 1, any: 1, flank: 1.3, rear: 1.6 };
 /** Seconds of standing still before a squad is braced, and hexes to run for a full charge. */
@@ -60,14 +61,14 @@ export function fights(w: World, s: Squad) {
   if (s.leaving && w.time >= s.leaving) s.leaving = 0;
   // Whoever hunts somebody who runs strikes on the way, as soon as it has caught up.
   const prey = s.order?.kind === 'attack' && s.order.hunts ? w.byId.get(s.order.target) : null;
-  if (prey?.mode === 'rout' && !s.u.shoots && !s.leaving && !s.forming && !struck(w, s).length)
+  if (prey?.mode === 'rout' && !s.u.shoots && !s.leaving && !struck(w, s).length)
     if (w.apart(s, prey) <= 1) {
       s.foe = 0;
       if (s.rush) spend(w, s);
-      strike(w, s, [prey], 1);
+      strike(w, s, [{ q: prey, share: settled(s) }]);
       return;
     }
-  if (s.mode === 'rout' || s.into !== null || s.leaving || s.forming) {
+  if (s.mode === 'rout' || s.into !== null || s.leaving) {
     s.foe = 0;
     return;
   }
@@ -76,12 +77,12 @@ export function fights(w: World, s: Squad) {
     s.foe = 0;
     return;
   }
-  const share = 1 / s.cells.length,
-    want = s.order?.kind === 'attack' ? s.order.target : 0;
+  const want = s.order?.kind === 'attack' ? s.order.target : 0;
   let main: Squad | null = null;
-  const blows: Squad[] = [];
+  const blows: Blow[] = [];
   for (const c of s.cells) {
     let best: Squad | null = null,
+      there: Cell = c,
       worth = -1;
     // Of two that are as good, the two armies take mirrored ones.
     for (let i = 0; i < 6; i++) {
@@ -101,11 +102,12 @@ export function fights(w: World, s: Squad) {
         if (v > worth) {
           worth = v;
           best = q;
+          there = n;
         }
       }
     }
     if (!best) continue;
-    blows.push(best);
+    blows.push({ q: best, at: there, share: ready(s, c) });
     if (!main || (best as Squad).id === want) main = best;
   }
   if (!main) {
@@ -122,24 +124,30 @@ export function fights(w: World, s: Squad) {
     s.foe = t.id;
     collide(w, s, t);
   }
-  strike(w, s, blows, share);
+  strike(w, s, blows);
 }
-/** Wants to strike at these, with this share of the squad at each of them. Between two blows it still keeps them busy. */
-function strike(w: World, s: Squad, at: Squad[], share: number) {
-  for (const q of at) q.by.set(s.id, w.time);
-  if (w.time >= s.strikes) w.strikers.push({ s, at, share });
+/** Whom it strikes at, on which of their hexes, and with what share of the squad. */
+export interface Blow {
+  q: Squad;
+  at?: Cell;
+  share: number;
+}
+/** Wants to strike at these. Between two blows, and before enough of its figures are in their places, it still keeps them busy. */
+function strike(w: World, s: Squad, blows: Blow[]) {
+  for (const { q } of blows) q.by.set(s.id, w.time);
+  if (w.time >= s.strikes && blows.some((b) => b.share)) w.strikers.push({ s, blows });
 }
 /** The share of a squad that is on its feet. */
 export const standing = (w: World, s: Squad) => (w.time < s.down ? 1 - s.floored : 1);
 /** Everybody whose time it is strikes. That comes after all charges of this step, so that it makes no difference who was asked first:
  * whoever has been knocked down can't strike until they are up again, and of a squad that is only partly down the others do. */
 export function trade(w: World) {
-  for (const { s, at, share } of w.strikers) {
+  for (const { s, blows } of w.strikers) {
     const up = standing(w, s);
     if (up < 0.01) continue;
     s.strikes = w.time + s.u.every;
     w.say({ k: 'strike', side: s.side, x: s.x, z: s.z, id: s.id });
-    for (const q of at) blow(w, s, q, share * up);
+    for (const b of blows) if (b.share) blow(w, s, b, up);
   }
   w.strikers = [];
 }
@@ -148,13 +156,13 @@ function floor(w: World, s: Squad, share: number) {
   s.floored = Math.max(share, w.time < s.down ? s.floored : 0);
   s.down = w.time + DOWN;
 }
-function blow(w: World, s: Squad, q: Squad, share: number) {
+function blow(w: World, s: Squad, { q, at, share }: Blow, up: number) {
   const high = (o: Squad) => (GROUND[o.cell] === 'hill' ? 1 : 0),
     a = from(s, q),
     slope = 1 + 0.12 * (high(s) - high(q)),
     woods = s.type === 'rider' && GROUND[q.cell] === 'woods' ? 0.7 : 1,
     good = BONUS[s.type][q.type] ?? 1;
-  w.hit(q, force(w, s) * s.u.every * share * HARDER[a] * slope * woods * armour(q) * good);
+  w.hit(q, force(w, s) * s.u.every * share * up * HARDER[a] * slope * woods * armour(q) * good, at);
   if (a === 'flank' || a === 'rear') affect(q, 'flanked', EFFECT[a], w.time);
   w.say({ k: 'hurt', side: q.side, x: q.x, z: q.z, id: q.id, shot: false });
 }

@@ -2,6 +2,7 @@
 import { struck } from './fight.ts';
 import { COUNT, GROUND, MIDDLE, NEAR, far, toward, turnTo } from './map.ts';
 import { EFFECT, FIT, affect } from './morale.ts';
+import { ready, share } from './ranks.ts';
 import type { World } from './world.ts';
 import type { Cell, Side, Squad, Volley } from './types.ts';
 
@@ -86,6 +87,8 @@ function choose(w: World, s: Squad, from: Cell): Aim | null {
   for (const q of w.squads) {
     if (q.side === s.side) continue;
     for (const c of q.cells) {
+      // Its figures aren't there yet.
+      if (share(q, c) < 0.02) continue;
       if (!reaches(s, from, c) || (q.id !== want && !inArc(from, c, s.face))) continue;
       const d = far(from, c);
       // At those who run only if there is nobody else, or if told to.
@@ -117,7 +120,6 @@ const free = (w: World, s: Squad) =>
   s.into === null &&
   !s.path.length &&
   !s.leaving &&
-  !s.forming &&
   !s.foe &&
   w.time >= s.down &&
   !struck(w, s).length;
@@ -131,7 +133,8 @@ export function volleys(w: World, s: Squad) {
   if (!gun || w.time < s.loaded || w.time < s.turned + s.u.moves.aims || !free(w, s)) return;
   let shot = false;
   for (const from of s.cells) {
-    const a = choose(w, s, from);
+    const part = ready(s, from),
+      a = part ? choose(w, s, from) : null;
     if (!a || !inArc(from, a.cell, s.face)) continue;
     const t = a.target,
       d = far(from, a.cell);
@@ -151,7 +154,7 @@ export function volleys(w: World, s: Squad) {
       target: t.id,
       t0: w.time,
       t1: w.time + Math.max(0.35, d / gun.flies),
-      damage: (gun.damage * FIT[s.cap] * falloff(d, range(s, from, a.cell))) / s.cells.length,
+      damage: gun.damage * FIT[s.cap] * falloff(d, range(s, from, a.cell)) * part,
     };
     w.volleys.push(v);
     w.say({ k: 'volley', side: s.side, x: s.x, z: s.z, id: s.id, type: s.type, volley: v });
@@ -165,9 +168,9 @@ export function volleys(w: World, s: Squad) {
 export function land(w: World, v: Volley) {
   const gun = w.byId.get(v.squad)?.u.shoots,
     wide = v.type === 'gun';
-  // A squad on several hexes only gets what falls on one of them.
+  // It hits those on the hex, all alike. The fewer of a squad are there, the less it loses.
   const strike = (q: Squad, c: Cell, k: number) =>
-    w.hit(q, (v.damage * k * (GROUND[c] === 'woods' ? COVER : 1)) / q.cells.length);
+    w.hit(q, v.damage * k * (GROUND[c] === 'woods' ? COVER : 1) * share(q, c), c);
   const enemy = (q: Squad) => {
     if (gun) q.shotBy = v.squad;
     // They were shot in the back, and run on.
@@ -180,7 +183,7 @@ export function land(w: World, v: Volley) {
       if (c < 0) continue;
       const k = i ? 0.5 : 1;
       for (const q of w.on[c]) {
-        if (!q.cells.includes(c)) continue;
+        if (!share(q, c)) continue;
         if (q.side === v.side) {
           if (q.mode !== 'rout') strike(q, c, k * SPILL);
           continue;
@@ -193,12 +196,12 @@ export function land(w: World, v: Volley) {
     return;
   }
   const t = w.byId.get(v.target);
-  let hit = t?.cells
-    .filter((c) => far(c, v.to) <= SPREAD)
+  let hit = [...(t?.posts.keys() ?? [])]
+    .filter((c) => far(c, v.to) <= SPREAD && share(t!, c) >= 0.02)
     .sort((a, b) => far(a, v.to) - far(b, v.to))[0];
   let who = t;
   if (hit === undefined) {
-    who = w.on[v.to].find((q) => q.side !== v.side && q.cells.includes(v.to));
+    who = w.on[v.to].find((q) => q.side !== v.side && share(q, v.to) > 0);
     if (who) hit = v.to;
   }
   if (who && hit !== undefined) {

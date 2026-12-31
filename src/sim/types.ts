@@ -54,6 +54,8 @@ export interface Moves {
   aims: number;
   /** It can walk backwards, and sideways over the last steps. */
   steps: boolean;
+  /** Seconds until its figures have changed places in the squad. A cannon has to turn, roll and turn back. */
+  sorts: number;
 }
 export interface Shooting {
   /** In hexes. */
@@ -76,6 +78,11 @@ export type Order =
   | { kind: 'attack'; target: number; hunts: boolean };
 export type Mode = 'idle' | 'march' | 'fight' | 'shoot' | 'leave' | 'form' | 'rout';
 
+/** Those of a squad who are on one hex, as shares of the whole squad: all of them, and those in their places. */
+export interface Post {
+  n: number;
+  set: number;
+}
 export interface Squad extends Spot {
   id: number;
   side: Side;
@@ -95,6 +102,14 @@ export interface Squad extends Spot {
   cell: Cell;
   /** All the hexes it stands on. */
   cells: Cell[];
+  /** Who is where. While it regroups, some are still on hexes that it has given up. */
+  posts: Map<Cell, Post>;
+  /** All the hexes where somebody of it is, or that it is stepping into. */
+  held: Cell[];
+  /** Until when its figures have only set off for other places, and nobody is there. */
+  loose: number;
+  /** The hex where it was hit last. */
+  sore: Cell;
   dir: Facing;
   /** The way it really faces, while it turns. */
   face: number;

@@ -1,7 +1,7 @@
 // The rules of a battle, twenty steps a second. Everything counts by squad and by hex: figures only exist in the picture.
 // No drawing, no clock, no Math.random: the same start and the same orders give the same battle.
 // Moving is in march.ts, close fights in fight.ts, shooting in volley.ts and morale in morale.ts.
-import { fights, joined, leave, locked, trade } from './fight.ts';
+import { fights, joined, leave, locked, trade, type Blow } from './fight.ts';
 import { CHANGE, FORM, shape } from './forms.ts';
 import {
   COUNT,
@@ -21,6 +21,7 @@ import {
 } from './map.ts';
 import { follow, looking, march, reach, retreats, route, settle, turn } from './march.ts';
 import { BREAKS, EFFECT, PEACE, RUNS, WORN, affect, feel, shaken } from './morale.ts';
+import { fallIn, full, loosen, lose } from './ranks.ts';
 import { ARMY, UNITS } from './units.ts';
 import { land, volleys } from './volley.ts';
 import type {
@@ -95,9 +96,9 @@ export class World {
   ids = 0;
   tick = 0;
   /** The damage of this step. It is dealt at the end, so that nobody strikes first. */
-  blows = new Map<Squad, number>();
+  blows = new Map<Squad, { all: number; at: Map<Cell, number> }>();
   /** Who strikes in this step, at whom, and with what share of the squad at each of them. */
-  strikers: { s: Squad; at: Squad[]; share: number }[] = [];
+  strikers: { s: Squad; blows: Blow[] }[] = [];
 
   constructor({
     seed = 1,
@@ -149,6 +150,10 @@ export class World {
       forming: 0,
       next: form,
       gait: 0,
+      posts: new Map(),
+      held: [],
+      loose: 0,
+      sore: cell,
       turned: -99,
       backs: false,
       strikes: 0,
@@ -200,15 +205,15 @@ export class World {
   stand(s: Squad, cells: Cell[]) {
     this.lift(s);
     s.cells = cells;
-    for (const c of cells) this.on[c].push(s);
-    if (s.into !== null && !cells.includes(s.into)) this.on[s.into].push(s);
+    if (!s.posts.size) s.posts = full(cells);
+    for (const c of cells) if (!s.posts.has(c)) s.posts.set(c, { n: 0, set: 0 });
+    // Whoever isn't on one of them yet keeps the hex under their feet.
+    s.held = [...new Set([...cells, ...s.posts.keys(), ...(s.into === null ? [] : [s.into])])];
+    for (const c of s.held) this.on[c].push(s);
   }
   lift(s: Squad) {
-    for (const c of s.into === null ? s.cells : [...s.cells, s.into]) {
-      const l = this.on[c],
-        i = l.indexOf(s);
-      if (i >= 0) l.splice(i, 1);
-    }
+    for (const c of s.held) this.on[c].splice(this.on[c].indexOf(s), 1);
+    s.held = [];
   }
   /** The enemy that keeps this side out of a hex. Those who run away keep nobody out. */
   enemy(c: Cell, side: Side) {
@@ -371,6 +376,7 @@ export class World {
     if (!s.order && cells.length < FORM[form].hexes) return 'There is no room for that here';
     s.next = form;
     s.forming = this.time + CHANGE;
+    loosen(this, s);
     // Its figures are already on their way there: no friend may stop on those hexes.
     if (!s.order) s.goal = cells;
     affect(s, 'forming', EFFECT.forming, this.time);
@@ -381,6 +387,7 @@ export class World {
     s.cell = cells[0];
     s.dir = s.want = dir;
     s.face = angleOf(dir);
+    s.posts = full(cells);
     this.stand(s, cells);
     s.goal = s.cells;
     s.line.clear();
@@ -401,6 +408,7 @@ export class World {
       if (this.byId.has(s.id)) march(this, s);
     }
     for (const s of this.squads) turn(this, s);
+    for (const s of this.squads) fallIn(this, s);
     for (const s of this.squads) fights(this, s);
     trade(this);
     for (const s of this.squads) volleys(this, s);
@@ -414,14 +422,19 @@ export class World {
     for (const s of this.squads) settle(this, s);
     this.judge();
   }
-  hit(s: Squad, damage: number) {
-    this.blows.set(s, (this.blows.get(s) ?? 0) + damage);
+  /** Without a hex it hits all of them alike. */
+  hit(s: Squad, damage: number, at?: Cell) {
+    const b = this.blows.get(s) ?? { all: 0, at: new Map<Cell, number>() };
+    b.all += damage;
+    if (at !== undefined) b.at.set(at, (b.at.get(at) ?? 0) + damage);
+    this.blows.set(s, b);
     s.hurt = this.time;
   }
   suffer() {
     for (const [s, d] of this.blows) {
       if (!this.byId.has(s.id)) continue;
-      s.health -= d;
+      lose(s, d.at);
+      s.health -= d.all;
       const left = s.health / s.u.health;
       // Below each step the most it can recover to is that step.
       s.cap = Math.min(s.cap, left < 0.3 ? 0.3 : left < 0.5 ? 0.5 : left < 0.8 ? 0.8 : 1);
@@ -508,6 +521,7 @@ export class World {
     s.mode = 'rout';
     s.foe = 0;
     s.leaving = s.forming = 0;
+    s.posts = full([s.cell]);
     this.stand(s, [s.cell]);
     this.say({
       k: 'break',
