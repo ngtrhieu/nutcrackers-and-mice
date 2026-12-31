@@ -183,11 +183,14 @@ export class Pad {
       W = innerWidth,
       H = innerHeight,
       p = cam.screen(s.x, height(s.x, s.z), s.z, W, H),
-      eye = $('#eye').getBoundingClientRect(),
+      // What moves the camera lies at the left edge, and may cover it too.
+      over = ['#eye', '#north']
+        .map((q) => $(q).getBoundingClientRect())
+        .find((r) => p && p[1] > r.top - 20 && p[1] < r.bottom + 20),
       left = !this.about.hidden
         ? this.about.offsetLeft + this.about.offsetWidth + 95
-        : p && p[1] < eye.bottom + 20
-          ? eye.right + 25
+        : over
+          ? over.right + 25
           : 40,
       right = this.hold?.kind === 'face' ? 170 : 230,
       top = Math.min(110, H * 0.3),

@@ -10,6 +10,7 @@ import { GROUND, HALF_W, MIDDLE, W, height, turnTo } from '../src/sim/map.ts';
 import { arriving } from '../src/sim/march.ts';
 import { Troops, lying } from '../src/view/troops.ts';
 import { stick } from '../src/ui/compass.ts';
+import { Across } from '../src/ui/minimap.ts';
 import { Field } from '../src/view/field.ts';
 import { at, world } from './help.mjs';
 
@@ -397,4 +398,26 @@ test('the compass is as fast to every side, even right at the edge of the screen
   assert.deepEqual(stick(5, 3, near), [0, 0], 'a tap is no push');
   const [x, y] = stick(20, 4, free);
   assert.ok(x > 0 && x < 1 && y === 0, 'nearly to the side is to the side');
+});
+test('the small map grows around the finger: nothing jumps, and every place can be reached', () => {
+  // As on a phone: 84 pixels wide, 22 from the edge of the screen.
+  for (const part of [0, 0.1, 0.5, 0.85, 1]) {
+    const from = 22 + 84 * part,
+      a = new Across(from, 22, 84);
+    assert.ok(Math.abs(a.at(from) - part) < 1e-9, 'where it came down');
+    assert.ok(a.lo >= 0 && Math.abs(a.hi - a.lo - 126) < 1e-9);
+    assert.equal(a.at(a.lo), 0);
+    assert.equal(a.at(a.hi), 1);
+    for (let x = 0; x < 200; x++) assert.ok(a.at(x + 1) >= a.at(x));
+    // Finer than on the small one, to both sides.
+    for (const by of [-1, 1]) {
+      const went = Math.abs(a.at(from + by) - part);
+      assert.ok(went < 1 / 84 + 1e-9, `${part} ${by}: ${went}`);
+    }
+  }
+  // From the middle it is as fast to both sides.
+  const mid = new Across(64, 22, 84),
+    left = 0.5 - mid.at(54),
+    right = mid.at(74) - 0.5;
+  assert.ok(Math.abs(left - right) < 1e-3, `${left} ${right}`);
 });

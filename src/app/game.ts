@@ -27,8 +27,6 @@ export interface Start {
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
-/** How far the army is from the middle of the screen at the start. */
-const ASIDE = 3;
 export class Game {
   state: State;
   paused: boolean;
@@ -159,15 +157,14 @@ export class Game {
     this.cam.go(this.lines());
     this.audio.play('march', true);
   }
-  /** Before the start all rows the player can use, then the player's army, clear of the cards and a little to the right, clear of the
-   * tray of the camera. */
+  /** Before the start all rows the player can use, then the player's army, clear of the cards. */
   lines() {
     const back = this.you ? -1 : 1,
       mine = this.world.mine(this.you).filter((s) => s.mode !== 'rout');
     if (!this.world.started || !mine.length)
-      return { x: -ASIDE * back, z: (HALF_H - 13.3) * back, dist: this.cam.usual };
+      return { x: 0, z: (HALF_H - 13.3) * back, dist: this.cam.usual };
     const mean = (k: 'x' | 'z') => mine.reduce((sum, s) => sum + s[k], 0) / mine.length;
-    return { x: mean('x') - ASIDE * back, z: mean('z') + 1 * back, dist: this.cam.usual };
+    return { x: mean('x'), z: mean('z') + 1 * back, dist: this.cam.usual };
   }
   /** The squads are where the player wants them. */
   begin() {

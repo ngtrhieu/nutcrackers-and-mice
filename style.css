@@ -297,73 +297,63 @@ body.bare #tip {
 body.paused #b-pause {
   background: var(--gold) !important;
 }
-/* everything that moves the view, on a tray like that of the squad's buttons: the small map to go somewhere, and the compass to turn
-   and tilt. A fingertip covers 45 pixels and more, so there are only these two, and both are big. The compass is in the middle, in
-   from the edge, so that a thumb can push it as far to every side */
+/* What moves the view, in the top left corner: the small map to go somewhere, and well below it the compass, to turn and tilt. A
+   fingertip covers 45 pixels and more: the map grows while it is held, and the compass is big. Both are in from the edge, so that a
+   finger has as much room to every side: the map by as much as half of it grows */
 #eye {
-  --m: 170px;
-  --n: 60px;
-  left: 12px;
-  top: 12px;
-  padding: 7px;
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  border-radius: 13px;
-  background: linear-gradient(rgba(74, 28, 24, 0.94), rgba(43, 17, 16, 0.94));
+  --m: 128px;
+  left: 27px;
+  top: 23px;
+  z-index: 3;
+  padding: 5px;
+  border-radius: 10px;
+  background: rgba(58, 22, 20, 0.94);
   box-shadow:
-    inset 0 0 0 1.5px rgba(226, 172, 69, 0.6),
+    0 0 0 1.5px rgba(226, 172, 69, 0.6),
     0 4px 14px rgba(20, 5, 5, 0.4);
+  transform-origin: 0 0;
+  transition: transform 0.12s ease-out;
   pointer-events: auto;
   touch-action: none;
 }
+#eye.held {
+  box-shadow:
+    0 0 0 1.5px var(--gold),
+    0 4px 18px rgba(20, 5, 5, 0.6);
+}
 #map {
+  display: block;
   width: var(--m);
   height: calc(var(--m) * 0.872);
   border-radius: 6px;
   cursor: crosshair;
   touch-action: none;
 }
-/* The same again beside the finger, which covers half of the map while it moves on it. */
-#echo {
-  position: absolute;
-  left: calc(100% + 12px);
-  top: 7px;
-  z-index: 3;
-  width: var(--m);
-  height: calc(var(--m) * 0.872);
-  border-radius: 6px;
-  box-shadow:
-    0 0 0 2px var(--gold),
-    0 4px 16px rgba(20, 5, 5, 0.6);
-  pointer-events: none;
-}
-#echo[hidden] {
-  display: none;
-}
-#map.held {
-  box-shadow: 0 0 0 2px var(--gold);
-}
 #north {
-  position: relative;
+  --n: 58px;
+  left: 67px;
+  top: 194px;
   width: var(--n);
   height: var(--n);
   border-radius: 50%;
   background: var(--cream);
   color: var(--side);
-  box-shadow: 0 3px 12px rgba(20, 5, 5, 0.35);
+  /* a round tray of its own */
+  box-shadow:
+    0 0 0 7px rgba(58, 22, 20, 0.94),
+    0 0 0 8.5px rgba(226, 172, 69, 0.6),
+    0 4px 16px 6px rgba(20, 5, 5, 0.4);
   touch-action: none;
 }
-/* The finger may miss it: what is beside it on the tray listens too. */
+/* The finger may miss it a little. */
 #north::before {
   content: '';
   position: absolute;
-  inset: -4px -26px -7px;
+  inset: -20px;
 }
 /* Held, it is as wide as the stick goes. */
 #north::after {
   content: '';
-  /* it lies over the map, which hears its own touches */
   pointer-events: none;
   position: absolute;
   inset: -16px;
@@ -1085,13 +1075,16 @@ body.fan :is(#note, #pad, #placing) {
     top: 8px;
   }
   #eye {
-    --m: 136px;
+    --m: 84px;
+    left: 18px;
+    top: 15px;
+    padding: 4px;
+    border-radius: 8px;
+  }
+  #north {
     --n: 54px;
-    left: 8px;
-    top: 8px;
-    padding: 5px;
-    gap: 6px;
-    border-radius: 10px;
+    left: 37px;
+    top: 132px;
   }
   #pad {
     --b: min(52px, 14vh);
@@ -1138,20 +1131,11 @@ body.fan :is(#note, #pad, #placing) {
 }
 /* the smallest ones: what is printed at the top moves over, away from the camera's tray */
 @media (orientation: landscape) and (max-height: 480px) and (max-width: 640px) {
-  #eye {
-    --m: 120px;
-    --n: 50px;
-  }
   #placing {
-    left: calc(50% + 68px);
+    left: calc(50% + 45px);
   }
   #placing p {
     font-size: 15px;
-  }
-  #alert {
-    left: calc(50% - 8px);
-    width: 226px;
-    margin-left: -113px;
   }
 }
 @media (max-width: 760px) and (orientation: portrait) {

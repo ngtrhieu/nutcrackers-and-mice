@@ -1,5 +1,6 @@
 // The whole board, small, in the top left corner, with the player's own side at the bottom. It shows the ground, the squads, and
-// what is on the screen now. Held, it takes the view along with the finger, and time slows as with a squad in hand. A tap goes there.
+// what is on the screen now. Held, it takes the view along with the finger, and time slows as with a squad in hand. It grows a little
+// then, around the finger, so that the finger can be more exact. A tap goes there.
 import { GROUND, HALF_H, HALF_W, MIDDLE, R, W, height, type Ground } from '../sim/map.ts';
 import { SIDES } from '../sim/units.ts';
 import { $ } from './page.ts';
@@ -13,17 +14,42 @@ const COLOR: Record<Ground, string> = {
   cliff: '#9095b0',
 };
 /** How far away the frame of what is on the screen ends, if the view goes on to the horizon. */
-const HORIZON = 34;
+const HORIZON = 34,
+  /** How much it grows while it is held. */
+  GROWS = 1.5;
+
+/** One way across the map, while it is held. It grew around the finger, so nothing jumps, and it stays on the screen. */
+export class Across {
+  /** Where the finger came down, and which part of the map that was, 0 to 1. */
+  from: number;
+  part: number;
+  /** Where the big map begins and ends. */
+  lo: number;
+  hi: number;
+  constructor(from: number, start: number, size: number) {
+    this.from = from;
+    this.part = Math.min(1, Math.max(0, (from - start) / size));
+    this.lo = Math.max(0, from - this.part * size * GROWS);
+    this.hi = this.lo + size * GROWS;
+  }
+  /** The part of the map for a finger here. If the edge of the screen pushed the big map aside, the way to that side is a little
+   * shorter, but still leads to the end of the map. */
+  at(to: number) {
+    const { from, part, lo, hi } = this,
+      p =
+        to < from
+          ? (part * (to - lo)) / Math.max(1, from - lo)
+          : part + ((1 - part) * (to - from)) / Math.max(1, hi - from);
+    return Math.min(1, Math.max(0, p));
+  }
+}
 
 export class MiniMap {
   g: Game;
   el = $<HTMLCanvasElement>('#map');
-  /** The same again beside the finger, which hides half of the map while it moves on it. */
-  echo = $<HTMLCanvasElement>('#echo');
+  tray = $('#eye');
   /** The finger on it. */
-  hold: number | null = null;
-  /** It is a finger, and not a mouse, which hides nothing. */
-  touch = false;
+  hold: { id: number; x: Across; y: Across } | null = null;
   /** The ground, which stays the same, and what it was drawn for. */
   land = document.createElement('canvas');
   drawn = '';
@@ -35,16 +61,23 @@ export class MiniMap {
       e.preventDefault();
       game.wake();
       this.el.setPointerCapture?.(e.pointerId);
-      this.hold = e.pointerId;
-      this.touch = e.pointerType !== 'mouse';
-      this.el.classList.add('held');
+      const m = this.el.getBoundingClientRect(),
+        t = this.tray.getBoundingClientRect(),
+        x = new Across(e.clientX, m.left, m.width),
+        y = new Across(e.clientY, m.top, m.height);
+      this.hold = { id: e.pointerId, x, y };
+      // The tray grows with it, from its own corner.
+      const move = (lo: number, tray: number, map: number) =>
+        `${(lo - tray - (map - tray) * GROWS).toFixed(1)}px`;
+      this.tray.style.transform = `translate(${move(x.lo, t.left, m.left)}, ${move(y.lo, t.top, m.top)}) scale(${GROWS})`;
+      this.tray.classList.add('held');
       this.go(e);
     });
     addEventListener('pointermove', (e) => {
-      if (e.pointerId === this.hold) this.go(e);
+      if (e.pointerId === this.hold?.id) this.go(e);
     });
     const end = (e: PointerEvent) => {
-      if (e.pointerId === this.hold) this.close();
+      if (e.pointerId === this.hold?.id) this.close();
     };
     addEventListener('pointerup', end);
     addEventListener('pointercancel', end);
@@ -56,8 +89,8 @@ export class MiniMap {
   }
   close() {
     this.hold = null;
-    this.el.classList.remove('held');
-    this.echo.hidden = true;
+    this.tray.classList.remove('held');
+    this.tray.style.transform = '';
   }
   /** 1, or -1 if the player sits on the other side of the table and sees everything the other way round. */
   get way() {
@@ -65,19 +98,19 @@ export class MiniMap {
   }
   /** The view goes to where the finger is, or to the nearest place on the board. */
   go(e: PointerEvent) {
-    const r = this.el.getBoundingClientRect(),
-      part = (v: number, from: number, size: number) =>
-        Math.min(1, Math.max(-1, ((v - from) / size) * 2 - 1)) * this.way;
+    const { hold, way } = this;
+    if (!hold) return;
     this.g.cam.go({
-      x: part(e.clientX, r.left, r.width) * HALF_W,
-      z: part(e.clientY, r.top, r.height) * HALF_H,
+      x: (hold.x.at(e.clientX) * 2 - 1) * way * HALF_W,
+      z: (hold.y.at(e.clientY) * 2 - 1) * way * HALF_H,
     });
   }
   /** Every frame. */
   draw() {
     const { el, g, way } = this;
     if (this.held && !g.playing) this.close();
-    const k = Math.min(3, devicePixelRatio || 1),
+    // Finer while it is big.
+    const k = Math.min(3, devicePixelRatio || 1) * (this.held ? GROWS : 1),
       w = Math.round(el.clientWidth * k),
       h = Math.round(el.clientHeight * k);
     if (!w || !h) return;
@@ -97,8 +130,8 @@ export class MiniMap {
     c.fill();
     c.lineJoin = 'round';
     for (const [width, color] of [
-      [3, 'rgba(43,17,16,.55)'],
-      [1.4, '#fff'],
+      [2.4, 'rgba(43,17,16,.55)'],
+      [1.1, '#fff'],
     ] as const) {
       c.lineWidth = width * k;
       c.strokeStyle = color;
@@ -113,7 +146,7 @@ export class MiniMap {
     }
     // The chosen one last, on top of the others.
     const { sel } = g.controls,
-      size = (el.clientWidth / 34) * k,
+      size = (el.clientWidth / 32) * k,
       list = [...g.stage.troops.by.values()].sort((a, b) => +sel.has(a.s.id) - +sel.has(b.s.id));
     for (const { s, x, z } of list) {
       const on = sel.has(s.id);
@@ -126,11 +159,6 @@ export class MiniMap {
       c.strokeStyle = on ? '#ffc94d' : s.mode === 'rout' ? SIDES[s.side].color : '#2b1110';
       c.stroke();
     }
-    if (!this.held || !this.touch) return;
-    const { echo } = this;
-    if (echo.width !== w || echo.height !== h) [echo.width, echo.height] = [w, h];
-    echo.getContext('2d')!.drawImage(el, 0, 0);
-    echo.hidden = false;
   }
   ground(w: number, h: number, at: (x: number, z: number) => Point) {
     const what = [w, h, this.way].join();

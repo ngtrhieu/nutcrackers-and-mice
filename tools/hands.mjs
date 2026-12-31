@@ -345,17 +345,18 @@ async function battle(touch) {
     );
     // The small map takes the view along, and time slows.
     const [mx, my] = await E('middle("#map")'),
-      far = await E('document.querySelector("#map").clientWidth / 4');
+      wide = await E('document.querySelector("#map").clientWidth'),
+      far = (wide * 1.5) / 4;
     check(
-      `${who} all of the small map can be touched, and both are big enough for a finger`,
+      `${who} the compass is big enough for a finger, and far from the small map`,
       await E(`(() => {
         const box = (q) => document.querySelector(q).getBoundingClientRect(),
           [r, n] = [box('#map'), box('#north')],
           hit = (x, y) => document.elementFromPoint(x, y)?.closest('#map, #north')?.id;
-        return Math.min(r.width, r.height) > 100 && Math.min(n.width, n.height) >= 48 &&
+        return Math.min(n.width, n.height) >= 48 && n.top - r.bottom >= 30 &&
           [0.04, 0.5, 0.96].every((a) =>
             [0.04, 0.5, 0.96].every((b) => hit(r.left + r.width * a, r.top + r.height * b) === 'map')) &&
-          [-20, n.width + 20].every((x) => hit(n.left + x, n.top + n.height / 2) === 'north');
+          [-14, n.width + 14].every((x) => hit(n.left + x, n.top + n.height / 2) === 'north');
       })()`),
     );
     await E('look()');
@@ -366,16 +367,17 @@ async function battle(touch) {
       'and takes the view along',
       'Math.abs(game.cam.want.x / 21 - 1) < .1 && Math.abs(game.cam.want.z) < 2',
     );
-    await is('while time runs slowly', 'game.tempo.slow && game.tempo.factor === .1');
-    check(
-      `${who} and the map shows again beside the finger`,
-      await E(
-        `(() => { const r = document.querySelector('#echo').getBoundingClientRect(); return r.width > 100 && r.left > ${mx + far} + 40; })()`,
-      ),
+    await is(
+      'and is bigger while it is held',
+      `document.querySelector('#map').getBoundingClientRect().width > ${wide} * 1.45`,
     );
+    await is('while time runs slowly', 'game.tempo.slow && game.tempo.factor === .1');
     await up([mx + far, my]);
     await is('until it is let go', '!game.tempo.slow && !game.hud.map.held');
-    check(`${who} and only while it is held`, await E('document.querySelector("#echo").hidden'));
+    await is(
+      'and small again',
+      `document.querySelector('#map').getBoundingClientRect().width < ${wide} * 1.02`,
+    );
     await E('look()');
     check(`${who} and nobody was sent there`, !(await E('W().mine(0).some((s) => s.order)')));
     await E('look()');
