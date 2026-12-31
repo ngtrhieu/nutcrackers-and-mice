@@ -158,11 +158,13 @@ export function march(w: World, s: Squad) {
   if (s.into === null) begin(w, s);
   rush(w, s);
   if (s.into === null) {
+    s.gait = 0;
     if (s.still < 0) s.still = w.time;
     if (w.time - s.still > 0.6 && !s.foe) s.run = 0;
     return;
   }
   s.still = -99;
+  s.gait = Math.min(1, s.gait + DT / s.u.moves.gains);
   s.step += pace(w, s) * DT;
   while (s.step >= 1 && s.into !== null) {
     // It has arrived in the next hex.
@@ -206,8 +208,12 @@ export function pace(w: World, s: Squad) {
     up = g === 'hill' && GROUND[s.cell] !== 'hill' ? 0.8 : 1,
     off = s.into === null ? 0 : Math.abs(turnTo(s.face, toward(s.cell, s.into))),
     easy = s.mode === 'rout' || s.form === 'scattered' || arriving(s),
-    back = off > 1.35 && !easy ? 0.6 : 1;
-  return s.u.speed * woods * up * back * (rushes(w, s) ? RUNNING : 1);
+    back = off > 1.35 && !easy ? 0.6 : 1,
+    // Horses can't take a bend at full speed.
+    bend = s.u.moves.steps || off < 0.6 || back < 1 ? 1 : 0.7;
+  return (
+    s.u.speed * (0.25 + 0.75 * s.gait) * woods * up * back * bend * (rushes(w, s) ? RUNNING : 1)
+  );
 }
 /** On the last hexes a squad already takes up the front it is to have there: everybody walks straight to their own place, instead of
  * all of them marching there and then wheeling around. A move that is no longer than this needs no turning at all. */
@@ -215,7 +221,7 @@ const LAST = 3;
 export function arriving(s: Squad): { cell: Cell; dir: Facing; left: number } | null {
   const o = s.order;
   if (o?.kind !== 'go' || o.dir === null || s.mode === 'rout' || s.goal[0] !== o.cell) return null;
-  if (s.backs || s.leaving || s.slipped.size || s.forming) return null;
+  if (s.backs || s.leaving || s.slipped.size || s.forming || s.type === 'gun') return null;
   const steps = s.path.length + (s.into === null ? 0 : 1);
   // Only straight there. Round a corner they would walk through whatever is in the way.
   if (!steps || steps > LAST || far(s.cell, o.cell) !== steps) return null;
@@ -228,12 +234,13 @@ export function turning(s: Squad) {
     return false;
   const off = Math.abs(turnTo(s.face, heading(s, s.path[0])));
   // Who is walking already takes a bend in its stride.
-  return off > (s.still < 0 && s.trail.length ? 1.6 : 0.8);
+  return off > (s.still < 0 && s.trail.length ? s.u.moves.bends : 0.8);
 }
-/** Whether going there is a step or two straight back from the enemy, face to face with it. */
+/** Whether going there is a step or two straight back from the enemy, face to face with it. Only those on foot can do that. */
 export function retreats(w: World, s: Squad, to: Cell) {
   const t = w.threat(s, 5);
   return (
+    s.u.moves.steps &&
     !!t &&
     s.path.length > 0 &&
     s.path.length < 3 &&
@@ -322,11 +329,6 @@ function decide(w: World, s: Squad) {
       s.path = s.path.slice(0, first + 1);
     else follow(s, reach(w, s, t) ?? []);
     s.goal = [s.path.at(-1) ?? s.cell];
-    // A cannon that makes room between them rolls back with its muzzle to them.
-    s.backs =
-      nigh(s, t) &&
-      s.path.length > 0 &&
-      Math.abs(turnTo(toward(s.cell, t.cell), toward(s.cell, s.goal[0]))) > 2.2;
     if (!s.path.length) reshape(w, s);
     return;
   }
@@ -428,7 +430,7 @@ function flee(w: World, s: Squad) {
 // ---------- which way to face ----------
 /** How fast it turns, in radians a second. */
 export const swing = (s: Squad) => {
-  let secs = s.mode === 'rout' ? 0.6 : FORM[s.form].turn / (s.type === 'rider' ? 1.4 : 1);
+  let secs = s.mode === 'rout' ? 0.6 : FORM[s.form].turn * s.u.moves.turns;
   // Getting out of a fight it turns its back in the time that takes.
   if (s.leaving && s.u.leave) secs = Math.min(secs, s.u.leave);
   return Math.PI / secs;
@@ -437,6 +439,7 @@ export function turn(w: World, s: Squad) {
   s.want = aim(w, s);
   let d = turnTo(s.face, angleOf(s.want));
   if (!d) return;
+  s.turned = w.time;
   // Right round: the two armies turn mirrored ways.
   if (Math.abs(d) > Math.PI - 1e-6) d = s.side ? -Math.PI : Math.PI;
   const most = swing(s) * DT;
@@ -484,7 +487,7 @@ function aim(w: World, s: Squad): Facing {
     const end = s.path.at(-1) ?? s.into!;
     // A squad that is pulled back a little keeps its face to the enemy.
     if (s.backs) {
-      const t = (s.order?.kind === 'attack' && w.byId.get(s.order.target)) || w.threat(s, 5);
+      const t = w.threat(s, 5);
       return t ? lean(s, toward(s.cell, t.cell)) : s.want;
     }
     const there = arriving(s);
@@ -560,7 +563,8 @@ export function settle(w: World, s: Squad) {
   }
   // While it changes formation, its middle goes over slowly, as its figures do.
   const to = w.offset(s, s.forming ? w.takes(s, s.next, s.want) : s.cells),
-    ease = 1 - Math.exp(-DT * (s.forming ? 1.5 : 5));
+    // On the march too: the hexes beside it change at once, but nobody walks sideways for that.
+    ease = 1 - Math.exp(-DT * (s.forming || s.into !== null ? 1.5 : 5));
   s.off = [s.off[0] + (to[0] - s.off[0]) * ease, s.off[1] + (to[1] - s.off[1]) * ease];
   // Never faster than it can run: a change of mind bends the way, it doesn't throw anybody across it.
   const dx = x + s.off[0] - s.x,

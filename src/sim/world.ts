@@ -148,6 +148,8 @@ export class World {
       slipped: new Set(),
       forming: 0,
       next: form,
+      gait: 0,
+      turned: -99,
       backs: false,
       strikes: 0,
       down: 0,

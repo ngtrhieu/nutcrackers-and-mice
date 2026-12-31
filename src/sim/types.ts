@@ -31,6 +31,8 @@ export interface Unit {
   every: number;
   /** Hexes a second. */
   speed: number;
+  /** How it gets going and turns. */
+  moves: Moves;
   /** The most morale it can have. */
   nerve: number;
   /** How much harder it strikes after a full run. */
@@ -40,6 +42,18 @@ export interface Unit {
   /** Seconds to get out of a fight. Null: it can't. */
   leave: number | null;
   shoots?: Shooting;
+}
+export interface Moves {
+  /** Seconds until it goes at its full speed. */
+  gains: number;
+  /** How much longer than infantry it takes to turn on the spot. */
+  turns: number;
+  /** How sharp a bend it takes without stopping, in radians. For any other it stops and turns first. */
+  bends: number;
+  /** Seconds to take aim after it has turned. */
+  aims: number;
+  /** It can walk backwards, and sideways over the last steps. */
+  steps: boolean;
 }
 export interface Shooting {
   /** In hexes. */
@@ -117,6 +131,8 @@ export interface Squad extends Spot {
   forming: number;
   next: Form;
 
+  /** How much of its speed it has by now, 0 to 1. */
+  gait: number;
   /** It goes back a step or two and keeps its face to the enemy. */
   backs: boolean;
   /** When it can strike again. */
@@ -138,6 +154,8 @@ export interface Squad extends Spot {
   cycle: boolean;
   phase: 'in' | 'out';
 
+  /** When it last turned. */
+  turned: number;
   /** When it can shoot again, and when it last did. */
   loaded: number;
   shotAt: number;

@@ -8,6 +8,11 @@ export const SIDES = [
   { name: 'The Mice', short: 'Mice', color: '#6b55d8' },
 ];
 
+const FOOT = { gains: 0.1, turns: 1, bends: 1.6, aims: 0, steps: true },
+  /** They need a run-up to their speed, and slow down for bends. */
+  HORSE = { gains: 0.8, turns: 0.75, bends: 1.2, aims: 0, steps: false },
+  /** They only roll straight ahead. For anything else they stop and turn. */
+  WHEEL = { gains: 1.5, turns: 1.4, bends: 0.8, aims: 0.4, steps: false };
 const BASE: Record<UnitKey, Omit<Unit, 'key' | 'name' | 'plural' | 'text'>> = {
   guard: {
     figures: 12,
@@ -15,6 +20,7 @@ const BASE: Record<UnitKey, Omit<Unit, 'key' | 'name' | 'plural' | 'text'>> = {
     strike: 0.29,
     every: 1.6,
     speed: 0.55,
+    moves: FOOT,
     nerve: 60,
     charge: 0.3,
     impact: 1.5,
@@ -26,6 +32,7 @@ const BASE: Record<UnitKey, Omit<Unit, 'key' | 'name' | 'plural' | 'text'>> = {
     strike: 0.23,
     every: 1.8,
     speed: 0.52,
+    moves: FOOT,
     nerve: 55,
     charge: 0.15,
     impact: 1,
@@ -37,6 +44,7 @@ const BASE: Record<UnitKey, Omit<Unit, 'key' | 'name' | 'plural' | 'text'>> = {
     strike: 0.12,
     every: 2,
     speed: 0.55,
+    moves: FOOT,
     nerve: 40,
     charge: 0,
     impact: 0,
@@ -49,6 +57,7 @@ const BASE: Record<UnitKey, Omit<Unit, 'key' | 'name' | 'plural' | 'text'>> = {
     strike: 0.26,
     every: 1.4,
     speed: 1.1,
+    moves: HORSE,
     nerve: 50,
     charge: 1,
     impact: 4.5,
@@ -60,6 +69,7 @@ const BASE: Record<UnitKey, Omit<Unit, 'key' | 'name' | 'plural' | 'text'>> = {
     strike: 0.08,
     every: 2,
     speed: 0.35,
+    moves: WHEEL,
     nerve: 35,
     charge: 0,
     impact: 0,
@@ -72,6 +82,7 @@ const BASE: Record<UnitKey, Omit<Unit, 'key' | 'name' | 'plural' | 'text'>> = {
     strike: 0.41,
     every: 1.2,
     speed: 0.65,
+    moves: FOOT,
     nerve: 100,
     charge: 0.4,
     impact: 2.5,

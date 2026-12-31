@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GROUND, MIDDLE, NEAR, angleOf, far, turnTo } from '../src/sim/map.ts';
+import { GROUND, MIDDLE, NEAR, far, toward, turnTo } from '../src/sim/map.ts';
 import { blind, cover, falloff, line, targets } from '../src/sim/volley.ts';
 import { at, run, world } from './help.mjs';
 
@@ -204,7 +204,7 @@ test('whom a squad says it shoots at is whom it shoots at', () => {
   run(w, 2);
   assert.deepEqual(targets(w, s), [], 'nobody while it walks');
 });
-test('a cannon told to shoot at somebody too near rolls straight back first, its muzzle to them', () => {
+test('a cannon told to shoot at somebody too near turns round, goes straight away from them, turns back and shoots', () => {
   for (const side of [0, 1]) {
     const s = side ? -1 : 1,
       dir = side ? 0 : 3,
@@ -216,14 +216,15 @@ test('a cannon told to shoot at somebody too near rolls straight back first, its
     foe.loaded = Infinity;
     gun.loaded = 0;
     w.attack(gun, foe.id);
-    let turned = 0;
     const e = run(w, 25, () => {
-      turned = Math.max(turned, Math.abs(turnTo(angleOf(dir), gun.face)));
+      // It only ever rolls the way it looks, give or take what lies between two facings.
+      if (gun.into !== null)
+        assert.ok(Math.abs(turnTo(gun.face, toward(gun.cell, gun.into))) < 1.35, `${gun.face}`);
       return false;
     });
     assert.equal(far(gun.cell, foe.cell), 5, 'no further than it has to');
-    assert.ok(turned < 0.8, `it never turns its back: ${turned}`);
-    assert.ok(Math.abs(MIDDLE[gun.cell][0] - MIDDLE[foe.cell][0]) < 1.5, 'straight back');
+    assert.ok(Math.abs(MIDDLE[gun.cell][0] - MIDDLE[foe.cell][0]) < 1.5, 'straight away');
+    assert.ok(Math.abs(turnTo(gun.face, toward(gun.cell, foe.cell))) < 0.8, 'and looks at them');
     assert.ok(e.some((x) => x.k === 'volley' && x.id === gun.id) && lost(foe) > 0);
   }
 });

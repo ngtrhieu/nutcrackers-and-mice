@@ -207,7 +207,10 @@ async function battle(touch) {
   await drag(await E('flag(G)'), await E(foe));
   await is('a cannon aims at an enemy too near for it', 'game.stage.aim?.target === foe.id');
   await up(await E(foe));
-  await is('and rolls back to shoot', 'gun.backs && gun.path.length > 0');
+  await is(
+    'and turns round to get away from it first',
+    'gun.path.length > 0 && Math.abs(gun.want - 3) > 1',
+  );
   // Back again, or it would start fights here and nobody could turn or change formation.
   await E(
     'W().begin(gun); W().place(foe, stood, 0); for (const s of W().squads) { s.foe = 0; s.by.clear(); }',

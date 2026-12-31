@@ -128,7 +128,7 @@ export function targets(w: World, s: Squad): Squad[] {
 }
 export function volleys(w: World, s: Squad) {
   const gun = s.u.shoots;
-  if (!gun || w.time < s.loaded || !free(w, s)) return;
+  if (!gun || w.time < s.loaded || w.time < s.turned + s.u.moves.aims || !free(w, s)) return;
   let shot = false;
   for (const from of s.cells) {
     const a = choose(w, s, from);

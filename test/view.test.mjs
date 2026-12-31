@@ -398,3 +398,44 @@ test('the compass is as fast to every side, even right at the edge of the screen
   const [x, y] = stick(20, 4, free);
   assert.ok(x > 0 && x < 1 && y === 0, 'nearly to the side is to the side');
 });
+
+test('when a cannon fires, its barrels point at whom it shoots at', () => {
+  // Too near, so that it has to turn round and back; to the side; and behind it.
+  for (const [row, col, dir] of [
+    [-3, 0, 3],
+    [-2, 1, 3],
+    [0, 9, 3],
+    [8, 0, 3],
+    [-8, -5, 1],
+  ]) {
+    const w = world([0, 'gun', at(0, 0), { dir }], [1, 'shot', at(row, col), { dir: 0 }]),
+      [gun, foe] = w.squads,
+      troops = new Troops();
+    foe.loaded = Infinity;
+    gun.loaded = 0;
+    w.attack(gun, foe.id);
+    let shots = 0;
+    for (let i = 0; i < 1200 && shots < 2; i++) {
+      w.step();
+      // The picture is a step behind.
+      for (const e of w.events)
+        if (e.k === 'volley' && e.id === gun.id) {
+          shots++;
+          for (const f of troops.by.get(gun.id).figs) {
+            const off = Math.abs(turnTo(f.dir, Math.atan2(foe.x - f.x, foe.z - f.z)));
+            assert.ok(off < 0.3, `${[row, col]}, shot ${shots}: ${off}`);
+          }
+        }
+      w.events.length = 0;
+      troops.update(
+        w,
+        1,
+        0.05,
+        w.time,
+        () => true,
+        () => {},
+      );
+    }
+    assert.equal(shots, 2);
+  }
+});

@@ -4,15 +4,12 @@ import { DOWN } from '../sim/fight.ts';
 import { arriving, pace as speed, swing, turning } from '../sim/march.ts';
 import { MIDDLE, W, angleOf, forward, rightOf, turnTo } from '../sim/map.ts';
 import type { Cell, Form, Point, Squad } from '../sim/types.ts';
+import { targets } from '../sim/volley.ts';
 import { DT, type World } from '../sim/world.ts';
+import { GAITS, steer, type Walker } from './steer.ts';
 
 /** One figure. */
-export interface Fig {
-  x: number;
-  z: number;
-  dir: number;
-  /** How fast it goes. */
-  going: number;
+export interface Fig extends Walker {
   phase: number;
   /** How far its weapon is up. */
   ready: number;
@@ -29,6 +26,9 @@ export interface Fig {
   born: number;
   /** Where it was when the squad last began to change or to turn, from the middle of the squad's own hex. */
   from: Point;
+  /** Where its place is now, and how that moves. */
+  at: Point;
+  vel: Point;
 }
 export interface Troop {
   id: number;
@@ -154,7 +154,10 @@ export class Troops {
           again = true;
         }
     }
-    for (const f of figs) f.from = [f.x - base[0], f.z - base[1]];
+    for (const f of figs) {
+      f.from = [f.x - base[0], f.z - base[1]];
+      f.at = [f.x, f.z];
+    }
     t.t0 = now;
     t.t1 = now + secs;
   }
@@ -204,13 +207,19 @@ export class Troops {
       t.z = z;
       // Round a corner the shape turns as a whole: the outer ones hurry, the inner ones wait. It turns no faster than that, or the
       // inner ones would have to go backwards and the outer ones fly.
-      const by = turnTo(t.dir, s.face) * (carried ? 1 : 1 - Math.exp(-go * 9)),
+      // On the march it looks just where it goes, not in one of the six directions of the rules.
+      const marches =
+          s.into !== null && s.mode !== 'rout' && !s.backs && !s.leaving && !arriving(s),
+        ahead = marches ? Math.atan2(s.x - s.px, s.z - s.pz) : s.face,
+        by =
+          turnTo(t.dir, Math.abs(turnTo(s.face, ahead)) < 0.7 ? ahead : s.face) *
+          (carried ? 1 : 1 - Math.exp(-go * 9)),
         top = s.u.speed * W,
         v = Math.hypot(s.x - s.px, s.z - s.pz) / DT,
         most =
           s.into === null || s.mode === 'rout'
             ? Infinity
-            : (Math.max(top * 0.3, Math.min(v, top * 2 - v)) / t.wide) * go;
+            : (Math.max(top * 0.3, Math.min(v, top * 2 - v)) / t.wide) * 0.7 * go;
       t.dir += Math.max(-most, Math.min(most, by));
       while (t.figs.length > n) {
         // Whoever falls stood near the enemy.
@@ -261,6 +270,11 @@ export class Troops {
           fell: 0,
           born: time - (go ? 0 : 1),
           from: [0, 0],
+          at: [cx + a, cz + b],
+          vel: [0, 0],
+          v: 0,
+          spin: 0,
+          walks: false,
         });
       }
       t.wide = 0.3;
@@ -306,26 +320,45 @@ export class Troops {
         px = ((foe.x - x) / d) * k;
         pz = ((foe.z - z) / d) * k;
       }
+      // Each figure walks to its place by itself, as well as its legs, hooves or wheels let it.
       const pace = s.u.speed * W,
-        walks = s.into !== null || s.path.length > 0;
+        prey = s.u.shoots && s.into === null && !changing ? targets(w, s)[0] : undefined;
       t.figs.forEach((f, i) => {
-        const dx = lerp(base[0] + f.from[0], places[i][0], t.k) + px - f.x,
-          dz = lerp(base[1] + f.from[1], places[i][1], t.k) + pz - f.z,
-          d = Math.hypot(dx, dz),
-          // Whoever lies on the snow stays there, even if the others run. They get up first.
-          stays = lying(f, w.time) > 0.3,
-          step = carried ? d : stays ? 0 : Math.min(d, (pace * 1.5 + 0.35 + d * 2.2) * go, d * 0.9);
-        if (d > 1e-4) {
-          f.x += (dx / d) * step;
-          f.z += (dz / d) * step;
+        const at: Point = [
+            lerp(base[0] + f.from[0], places[i][0], t.k) + px,
+            lerp(base[1] + f.from[1], places[i][1], t.k) + pz,
+          ],
+          // Whoever shoots looks at whom they shoot at.
+          mark = prey ?? (form === 'scattered' ? foe : undefined),
+          own = mark ? Math.atan2(mark.x - f.x, mark.z - f.z) : t.dir;
+        if (carried) {
+          [f.x, f.z] = f.at = at;
+          f.vel = [0, 0];
+          f.dir = own;
+          f.v = f.spin = f.going = 0;
+          f.walks = false;
+          return;
         }
-        const v = go && !carried ? step / go : 0;
-        if (go) f.going += (v - f.going) * (1 - Math.exp(-go * 12));
-        const own = form === 'scattered' && foe ? Math.atan2(foe.x - f.x, foe.z - f.z) : t.dir,
-          to = f.going > pace * (end ? 0.25 : 0.45) && d > 1e-3 && walks ? Math.atan2(dx, dz) : own,
-          // Straight back they go without turning round, if it is only a step or two.
-          turn = turnTo(f.dir, !end && Math.abs(turnTo(own, to)) > 2.4 ? own : to);
-        f.dir += turn * (carried ? 1 : 1 - Math.exp(-go * 10));
+        if (!go) return;
+        const k = 1 - Math.exp(-go * 20),
+          v: Point = [(at[0] - f.at[0]) / go, (at[1] - f.at[1]) / go],
+          // It may have been given another place just now: that isn't a speed.
+          jump = Math.min(1, (pace * 2) / (Math.hypot(...v) || 1));
+        f.vel = [lerp(f.vel[0], v[0] * jump, k), lerp(f.vel[1], v[1] * jump, k)];
+        f.at = at;
+        // Whoever lies on the snow stays there, even if the others run. They get up first.
+        if (lying(f, w.time) > 0.3) f.v = f.spin = f.going = 0;
+        else
+          steer(
+            f,
+            at,
+            f.vel,
+            own,
+            pace,
+            GAITS[s.type],
+            go,
+            s.backs && s.into !== null ? 'backs' : walking ? 'waits' : '',
+          );
       });
     }
   }
